@@ -257,7 +257,7 @@ func newRootCommand(opts *options) *cobra.Command {
 			newTokenCommand(opts), newTSIGCommand(opts), newIDPCommand(opts), newSettingsCommand(opts),
 		}},
 		{"run", "Run a server:", []*cobra.Command{
-			newServeCommand(opts), newClusterCommand(opts), newConfigCommand(opts),
+			newServeCommand(opts), newClusterCommand(opts), newCertificateCommand(opts), newConfigCommand(opts),
 		}},
 	}
 	for _, g := range groups {

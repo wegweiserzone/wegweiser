@@ -1178,6 +1178,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Say which certificate this member answers under
+         * @description The certificate served at the next connection, where it came from,
+         *     and a request waiting for its certificate when there is one
+         *     (docs/decisions/d55-the-api-speaks-tls.md). Its key is not part of
+         *     the answer, here or anywhere else.
+         */
+        get: operations["getCertificate"];
+        /**
+         * Answer under an uploaded certificate
+         * @description The chain and its private key, both PEM, are served from the next
+         *     connection on, without a restart. The key may be ECDSA P-256 or
+         *     P-384, or RSA of at least 2048 bits, in PKCS#1, PKCS#8 or SEC1 form.
+         *     A chain whose first certificate has expired or belongs to another key
+         *     is refused with 422 (docs/decisions/d55-the-api-speaks-tls.md).
+         */
+        put: operations["uploadCertificate"];
+        post?: never;
+        /**
+         * Go back to the member's own certificate
+         * @description The self-signed certificate the member made on its first start is
+         *     served again, the same one as before, so a fingerprint pinned on it
+         *     holds. A request waiting for its certificate keeps waiting
+         *     (docs/decisions/d55-the-api-speaks-tls.md).
+         */
+        delete: operations["resetCertificate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/certificate/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Answer under the chain signed for the waiting request
+         * @description The chain a CA signed for the waiting request is served from the next
+         *     connection on, with the key made for it, and the request is done. A
+         *     chain for another key is refused with 422, and so is one sent while
+         *     no request waits (docs/decisions/d55-the-api-speaks-tls.md).
+         */
+        put: operations["completeCertificateRequest"];
+        /**
+         * Make a key and a signing request for it
+         * @description The member makes a P-256 key, which stays on it, and a certificate
+         *     signing request for the names given, the first of them its common
+         *     name. A name is a DNS name, a wildcard allowed as its whole first
+         *     label, or an IP address. One request waits at a time, and a new one
+         *     replaces it. What is served does not change until the signed chain
+         *     comes back (docs/decisions/d55-the-api-speaks-tls.md).
+         */
+        post: operations["requestCertificate"];
+        /**
+         * Forget the waiting request and its key
+         * @description Nothing that is served changes. Dropping a request when none waits
+         *     is not an error (docs/decisions/d55-the-api-speaks-tls.md).
+         */
+        delete: operations["dropCertificateRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/commits": {
         parameters: {
             query?: never;
@@ -2423,6 +2498,69 @@ export interface components {
             address: string;
             /** @description The reverse zone that would be needed. */
             zoneName: string;
+        };
+        /**
+         * @description The certificate a member answers under, without its key
+         *     (docs/decisions/d55-the-api-speaks-tls.md).
+         */
+        CertificateState: {
+            /**
+             * @description Where it came from: the one the member made for itself, an
+             *     upload, a request this member wrote, or ACME.
+             * @enum {string}
+             */
+            source: "selfSigned" | "upload" | "request" | "acme";
+            /** @description The DNS names and IP addresses it is valid for. */
+            names: string[];
+            issuer: string;
+            /** Format: date-time */
+            notBefore: string;
+            /** Format: date-time */
+            notAfter: string;
+            /**
+             * @description The SHA-256 of its public key, which is what `weg` pins. A renewal
+             *     that keeps the key keeps the fingerprint.
+             * @example sha256:5f0c3c6f8e2a9d4b7a1e0c2d3b4a5968778695a4b3c2d1e0f9e8d7c6b5a49382
+             */
+            fingerprint: string;
+            /**
+             * @description The member that answered, present when it is one of a cluster.
+             * @example ns1
+             */
+            member?: string;
+            pending?: components["schemas"]["CertificatePending"];
+        };
+        /** @description A request waiting for the chain a CA signs for it. */
+        CertificatePending: {
+            names: string[];
+            /** @description The certificate signing request, PEM. */
+            csr: string;
+            /** Format: date-time */
+            since: string;
+        };
+        CertificateUpload: {
+            /** @description The certificate first and its intermediates after it, PEM. */
+            chain: string;
+            /** @description The certificate's private key, PEM. It is never read back. */
+            key: string;
+        };
+        CertificateRequest: {
+            /**
+             * @description The names to request, the first of them the common name.
+             * @example [
+             *       "ns1.example.com",
+             *       "192.0.2.1"
+             *     ]
+             */
+            names: string[];
+        };
+        CertificateRequestCreated: {
+            /** @description The certificate signing request, PEM. */
+            csr: string;
+        };
+        CertificateChain: {
+            /** @description The certificate first and its intermediates after it, PEM. */
+            chain: string;
         };
     };
     responses: {
@@ -3808,6 +3946,142 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The member has been taken out. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The certificate this member answers under. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateState"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateUpload"];
+            };
+        };
+        responses: {
+            /** @description The certificate now served. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateState"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    resetCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The self-signed certificate, served again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateState"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    completeCertificateRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateChain"];
+            };
+        };
+        responses: {
+            /** @description The certificate now served. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateState"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    requestCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateRequest"];
+            };
+        };
+        responses: {
+            /** @description The signing request, for a CA to sign. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRequestCreated"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    dropCertificateRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No request waits. */
             204: {
                 headers: {
                     [name: string]: unknown;

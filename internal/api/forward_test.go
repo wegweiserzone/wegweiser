@@ -256,6 +256,13 @@ func TestEveryRouteIsSortedForForwarding(t *testing.T) {
 		"POST /identity-providers/check": true,
 		// Writes nothing: what it issues is sealed, and kept by nobody.
 		"POST /identity-providers/{providerId}/try-sign-in": true,
+		// A member's certificate is its own, and asked of it (D55).
+		"GET /certificate":            true,
+		"PUT /certificate":            true,
+		"DELETE /certificate":         true,
+		"POST /certificate/request":   true,
+		"PUT /certificate/request":    true,
+		"DELETE /certificate/request": true,
 	}
 
 	spec, err := gen.GetSpec()

@@ -73,6 +73,13 @@ tags:
       the `admin` scope: a member can rewrite every zone the cluster holds.
       A node whose configuration file has no cluster section has none of this
       (docs/decisions/d42-membership-lives-in-the-log.md).
+  - name: certificate
+    description: |
+      The certificate the API and the interface answer under. Each member
+      holds its own, so these routes describe the member asked and are never
+      handed to the leader; another member's certificate is managed by asking
+      it. Managing one needs the `admin` scope, and a private key is never
+      read back (docs/decisions/d55-the-api-speaks-tls.md).
   - name: health
     description: Whether the server is fit to answer.
   - name: metrics
@@ -1521,6 +1528,123 @@ paths:
       responses:
         "204":
           description: The member has been taken out.
+        default: { $ref: "#/components/responses/Problem" }
+
+  /certificate:
+    get:
+      operationId: getCertificate
+      tags: [certificate]
+      summary: Say which certificate this member answers under
+      description: |
+        The certificate served at the next connection, where it came from,
+        and a request waiting for its certificate when there is one
+        (docs/decisions/d55-the-api-speaks-tls.md). Its key is not part of
+        the answer, here or anywhere else.
+      responses:
+        "200":
+          description: The certificate this member answers under.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CertificateState" }
+        default: { $ref: "#/components/responses/Problem" }
+
+    put:
+      operationId: uploadCertificate
+      tags: [certificate]
+      summary: Answer under an uploaded certificate
+      description: |
+        The chain and its private key, both PEM, are served from the next
+        connection on, without a restart. The key may be ECDSA P-256 or
+        P-384, or RSA of at least 2048 bits, in PKCS#1, PKCS#8 or SEC1 form.
+        A chain whose first certificate has expired or belongs to another key
+        is refused with 422 (docs/decisions/d55-the-api-speaks-tls.md).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CertificateUpload" }
+      responses:
+        "200":
+          description: The certificate now served.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CertificateState" }
+        default: { $ref: "#/components/responses/Problem" }
+
+    delete:
+      operationId: resetCertificate
+      tags: [certificate]
+      summary: Go back to the member's own certificate
+      description: |
+        The self-signed certificate the member made on its first start is
+        served again, the same one as before, so a fingerprint pinned on it
+        holds. A request waiting for its certificate keeps waiting
+        (docs/decisions/d55-the-api-speaks-tls.md).
+      responses:
+        "200":
+          description: The self-signed certificate, served again.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CertificateState" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /certificate/request:
+    post:
+      operationId: requestCertificate
+      tags: [certificate]
+      summary: Make a key and a signing request for it
+      description: |
+        The member makes a P-256 key, which stays on it, and a certificate
+        signing request for the names given, the first of them its common
+        name. A name is a DNS name, a wildcard allowed as its whole first
+        label, or an IP address. One request waits at a time, and a new one
+        replaces it. What is served does not change until the signed chain
+        comes back (docs/decisions/d55-the-api-speaks-tls.md).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CertificateRequest" }
+      responses:
+        "201":
+          description: The signing request, for a CA to sign.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CertificateRequestCreated" }
+        default: { $ref: "#/components/responses/Problem" }
+
+    put:
+      operationId: completeCertificateRequest
+      tags: [certificate]
+      summary: Answer under the chain signed for the waiting request
+      description: |
+        The chain a CA signed for the waiting request is served from the next
+        connection on, with the key made for it, and the request is done. A
+        chain for another key is refused with 422, and so is one sent while
+        no request waits (docs/decisions/d55-the-api-speaks-tls.md).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CertificateChain" }
+      responses:
+        "200":
+          description: The certificate now served.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CertificateState" }
+        default: { $ref: "#/components/responses/Problem" }
+
+    delete:
+      operationId: dropCertificateRequest
+      tags: [certificate]
+      summary: Forget the waiting request and its key
+      description: |
+        Nothing that is served changes. Dropping a request when none waits
+        is not an error (docs/decisions/d55-the-api-speaks-tls.md).
+      responses:
+        "204":
+          description: No request waits.
         default: { $ref: "#/components/responses/Problem" }
 
   /commits:
@@ -3149,3 +3273,85 @@ components:
         zoneName:
           type: string
           description: The reverse zone that would be needed.
+
+    CertificateState:
+      type: object
+      description: |
+        The certificate a member answers under, without its key
+        (docs/decisions/d55-the-api-speaks-tls.md).
+      required: [source, names, issuer, notBefore, notAfter, fingerprint]
+      properties:
+        source:
+          type: string
+          enum: [selfSigned, upload, request, acme]
+          description: |
+            Where it came from: the one the member made for itself, an
+            upload, a request this member wrote, or ACME.
+        names:
+          type: array
+          description: The DNS names and IP addresses it is valid for.
+          items: { type: string }
+        issuer: { type: string }
+        notBefore: { type: string, format: date-time }
+        notAfter: { type: string, format: date-time }
+        fingerprint:
+          type: string
+          description: |
+            The SHA-256 of its public key, which is what `weg` pins. A renewal
+            that keeps the key keeps the fingerprint.
+          example: "sha256:5f0c3c6f8e2a9d4b7a1e0c2d3b4a5968778695a4b3c2d1e0f9e8d7c6b5a49382"
+        member:
+          type: string
+          description: The member that answered, present when it is one of a cluster.
+          example: ns1
+        pending: { $ref: "#/components/schemas/CertificatePending" }
+
+    CertificatePending:
+      type: object
+      description: A request waiting for the chain a CA signs for it.
+      required: [names, csr, since]
+      properties:
+        names:
+          type: array
+          items: { type: string }
+        csr:
+          type: string
+          description: The certificate signing request, PEM.
+        since: { type: string, format: date-time }
+
+    CertificateUpload:
+      type: object
+      required: [chain, key]
+      properties:
+        chain:
+          type: string
+          description: The certificate first and its intermediates after it, PEM.
+        key:
+          type: string
+          description: The certificate's private key, PEM. It is never read back.
+
+    CertificateRequest:
+      type: object
+      required: [names]
+      properties:
+        names:
+          type: array
+          description: The names to request, the first of them the common name.
+          items: { type: string }
+          example: [ns1.example.com, 192.0.2.1]
+
+    CertificateRequestCreated:
+      type: object
+      required: [csr]
+      properties:
+        csr:
+          type: string
+          description: The certificate signing request, PEM.
+
+    CertificateChain:
+      type: object
+      required: [chain]
+      properties:
+        chain:
+          type: string
+          description: The certificate first and its intermediates after it, PEM.

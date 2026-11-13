@@ -15,6 +15,13 @@ public API is unstable and may change without a deprecation period.
 - The API and the web interface answer over HTTPS on the port they already listen on, under a
   certificate each server makes for itself on its first start. Its fingerprint is written to
   the log at start.
+- `/certificate` says which certificate a server answers under, replaces it with an uploaded
+  one or with one signed from a request the server writes, and goes back to the server's own.
+  A private key is never read back.
+
+#### CLI
+
+- `weg certificate` shows and replaces the certificate a server answers under.
 
 #### Observation
 

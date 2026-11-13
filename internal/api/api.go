@@ -22,6 +22,7 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
 	"github.com/wegweiserzone/wegweiser/internal/apply"
 	"github.com/wegweiserzone/wegweiser/internal/buildinfo"
+	"github.com/wegweiserzone/wegweiser/internal/certs"
 	"github.com/wegweiserzone/wegweiser/internal/cluster"
 	"github.com/wegweiserzone/wegweiser/internal/dns"
 	"github.com/wegweiserzone/wegweiser/internal/metrics"
@@ -152,6 +153,11 @@ type Config struct {
 	// then this node is a single server and every cluster endpoint says so.
 	Cluster Cluster
 
+	// Certs is the certificate this member answers under, which the
+	// certificate routes manage (D55). Nil only where nothing serves one, a
+	// test of something else, and then those routes say so.
+	Certs *certs.Manager
+
 	// UI decides whether the embedded web interface is served alongside the
 	// API. False serves only the API and answers everything else with a
 	// problem document saying so (docs/decisions/ D16).
@@ -177,6 +183,7 @@ type Server struct {
 	notifier    Notifier
 	secondaries Secondaries
 	cluster     Cluster
+	certs       *certs.Manager
 	metrics     *metrics.Metrics
 
 	// forwardTransport carries writes to the leader; nil without a cluster.
@@ -234,6 +241,7 @@ func New(cfg Config) (*Server, http.Handler, error) {
 		notifier:    cfg.Notifier,
 		secondaries: cfg.Secondaries,
 		cluster:     cfg.Cluster,
+		certs:       cfg.Certs,
 		metrics:     cfg.Metrics,
 		stream:      cfg.Stream,
 		onError:     cfg.OnError,

@@ -396,6 +396,7 @@ func runServe(ctx context.Context, opts *options, cfg *config.Config, join joinF
 		Notifier:    notifyPublishers{notifier: notifier, prober: prober},
 		Secondaries: prober,
 		Cluster:     member,
+		Certs:       certManager,
 		Metrics:     met,
 		Stream:      tail,
 		UI:          cfg.APIUI.Value,
