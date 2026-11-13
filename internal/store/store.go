@@ -132,6 +132,11 @@ type Reader interface {
 	// replaces it (docs/decisions/d42-membership-lives-in-the-log.md).
 	MemberID(ctx context.Context) (string, error)
 
+	// NodeSetting returns one node-local value, and nil when nothing is stored.
+	// Like the member identifier it is node-local: no log snapshot carries it
+	// and no restore replaces it (docs/decisions/d55-the-api-speaks-tls.md).
+	NodeSetting(ctx context.Context, key string) ([]byte, error)
+
 	// ExportReplicated streams everything a cluster replicates, which is what a
 	// log snapshot is made of
 	// (docs/decisions/d30-what-a-log-snapshot-contains.md). Call it inside
@@ -224,6 +229,10 @@ type Writer interface {
 	// nothing, and setting another returns [ErrConflict], because a member
 	// whose identifier changed would graft one member's history onto another's.
 	SetMemberID(ctx context.Context, id string) error
+
+	// PutNodeSetting stores a node-local value, replacing any previous one.
+	// The bytes are the caller's to encode.
+	PutNodeSetting(ctx context.Context, key string, value []byte) error
 }
 
 // Tx is a read-write transaction. Reads inside it see its own uncommitted

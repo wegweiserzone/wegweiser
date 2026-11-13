@@ -35,6 +35,7 @@ func Run(t *testing.T, open Open) {
 		"Settings":        testSettings,
 		"AppliedIndex":    testAppliedIndex,
 		"MemberID":        testMemberID,
+		"NodeSettings":    testNodeSettings,
 		"ReplicatedOut":   testReplicatedExport,
 		"ReplicatedIn":    testReplicatedRestore,
 		"Transactions":    testTransactions,
