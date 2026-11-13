@@ -12,6 +12,7 @@ package certs
 
 import (
 	"context"
+	"crypto"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -66,9 +67,6 @@ type pending struct {
 	Since time.Time `json:"since"`
 }
 
-// acmeState is filled in by the ACME path.
-type acmeState struct{}
-
 // state is what is persisted under [settingKey]. A nil Active means the
 // self-signed pair is the one served.
 type state struct {
@@ -84,6 +82,11 @@ type Manager struct {
 	st  store.Store
 	now func() time.Time
 
+	// newCA, after and wake drive [Manager.Run]; the tests replace the first two.
+	newCA func(directory string, key crypto.Signer, account string) ca
+	after func(time.Duration) <-chan time.Time
+	wake  chan struct{}
+
 	// mu serializes changes; s is the state last persisted.
 	mu sync.Mutex
 	s  state
@@ -97,7 +100,7 @@ type Manager struct {
 // name of the certificate. Stored state it cannot read makes Open fail, and
 // the stored bytes stay as they were: a pin is never silently replaced.
 func Open(ctx context.Context, st store.Store, listen string, now func() time.Time) (*Manager, error) {
-	m := &Manager{st: st, now: now}
+	m := &Manager{st: st, now: now, newCA: newACMEClient, after: time.After, wake: make(chan struct{}, 1)}
 
 	raw, err := st.NodeSetting(ctx, settingKey)
 	if err != nil {

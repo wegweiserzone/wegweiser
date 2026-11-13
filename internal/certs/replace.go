@@ -29,7 +29,8 @@ func invalid(format string, args ...any) error {
 
 // Upload serves the given chain and key from now on (D55). The key may be
 // ECDSA P-256 or P-384, or RSA of at least 2048 bits, in PKCS#1, PKCS#8 or
-// SEC1 PEM. The leaf must be unexpired and belong to the key.
+// SEC1 PEM. The leaf must be unexpired and belong to the key. ACME is turned
+// off, so that a renewal does not replace the upload.
 func (m *Manager) Upload(ctx context.Context, chain, key []byte) (Info, error) {
 	signer, err := parseKey(key)
 	if err != nil {
@@ -44,24 +45,16 @@ func (m *Manager) Upload(ctx context.Context, chain, key []byte) (Info, error) {
 	defer m.mu.Unlock()
 
 	s := m.s
-	s.Active, s.Source = &p, SourceUpload
+	s.Active, s.Source, s.ACME = &p, SourceUpload, s.ACME.off()
 	return m.commit(ctx, s)
 }
 
 // Request makes a new P-256 key and a certificate signing request for names,
 // the first of them the common name. It replaces a request still waiting (D55).
 func (m *Manager) Request(ctx context.Context, names []string) ([]byte, error) {
-	tmpl, names, err := csrTemplate(names)
+	key, der, names, err := newRequest(names)
 	if err != nil {
 		return nil, err
-	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return nil, fmt.Errorf("certs: generate key: %w", err)
-	}
-	der, err := x509.CreateCertificateRequest(rand.Reader, tmpl, key)
-	if err != nil {
-		return nil, fmt.Errorf("certs: sign request: %w", err)
 	}
 	keyPEM, err := encodeKey(key)
 	if err != nil {
@@ -78,6 +71,31 @@ func (m *Manager) Request(ctx context.Context, names []string) ([]byte, error) {
 		return nil, perr
 	}
 	return slices.Clone(csr), nil
+}
+
+// newRequest makes a new key and a DER certificate signing request for names,
+// which are returned normalized.
+func newRequest(names []string) (key *ecdsa.PrivateKey, csr []byte, norm []string, err error) {
+	tmpl, norm, err := csrTemplate(names)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if key, err = newRequestKey(); err != nil {
+		return nil, nil, nil, err
+	}
+	if csr, err = x509.CreateCertificateRequest(rand.Reader, tmpl, key); err != nil {
+		return nil, nil, nil, fmt.Errorf("certs: sign request: %w", err)
+	}
+	return key, csr, norm, nil
+}
+
+// newRequestKey makes a P-256 key.
+func newRequestKey() (*ecdsa.PrivateKey, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("certs: generate key: %w", err)
+	}
+	return key, nil
 }
 
 // csrTemplate checks names and puts them into a request template. The
@@ -153,7 +171,8 @@ func (m *Manager) Pending() (names []string, csr []byte, since time.Time, ok boo
 }
 
 // Complete serves chain, which a CA made for the waiting request. The leaf
-// must belong to the request's key. The request is cleared (D55).
+// must belong to the request's key. The request is cleared and ACME is turned
+// off (D55).
 func (m *Manager) Complete(ctx context.Context, chain []byte) (Info, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -171,7 +190,7 @@ func (m *Manager) Complete(ctx context.Context, chain []byte) (Info, error) {
 		return Info{}, err
 	}
 	s := m.s
-	s.Active, s.Source, s.Pending = &pr, SourceRequest, nil
+	s.Active, s.Source, s.Pending, s.ACME = &pr, SourceRequest, nil, s.ACME.off()
 	return m.commit(ctx, s)
 }
 
@@ -191,7 +210,7 @@ func (m *Manager) Reset(ctx context.Context) (Info, error) {
 	defer m.mu.Unlock()
 
 	s := m.s
-	s.Active, s.Source, s.ACME = nil, SourceSelfSigned, nil
+	s.Active, s.Source, s.ACME = nil, SourceSelfSigned, s.ACME.off()
 	return m.commit(ctx, s)
 }
 
