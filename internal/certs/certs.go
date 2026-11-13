@@ -20,6 +20,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -56,11 +57,17 @@ type pair struct {
 	Key   []byte `json:"key"`
 }
 
-// pending and acmeState are filled in by the request and ACME paths.
-type (
-	pending   struct{}
-	acmeState struct{}
-)
+// pending is a request waiting for its certificate: the key made for it stays
+// here until a chain for that key comes back.
+type pending struct {
+	Names []string  `json:"names"`
+	Key   []byte    `json:"key"`
+	CSR   []byte    `json:"csr"`
+	Since time.Time `json:"since"`
+}
+
+// acmeState is filled in by the ACME path.
+type acmeState struct{}
 
 // state is what is persisted under [settingKey]. A nil Active means the
 // self-signed pair is the one served.
@@ -74,16 +81,23 @@ type state struct {
 
 // Manager owns the certificate and serves it to the TLS stack.
 type Manager struct {
-	st      store.Store
+	st  store.Store
+	now func() time.Time
+
+	// mu serializes changes; s is the state last persisted.
+	mu sync.Mutex
+	s  state
+
 	current atomic.Pointer[tls.Certificate]
 	info    atomic.Pointer[Info]
 }
 
 // Open loads the persisted state, or makes the self-signed certificate and
 // stores it. listen is the API's listen address; a specific IP in it becomes a
-// name of the certificate.
+// name of the certificate. Stored state it cannot read makes Open fail, and
+// the stored bytes stay as they were: a pin is never silently replaced.
 func Open(ctx context.Context, st store.Store, listen string, now func() time.Time) (*Manager, error) {
-	m := &Manager{st: st}
+	m := &Manager{st: st, now: now}
 
 	raw, err := st.NodeSetting(ctx, settingKey)
 	if err != nil {
@@ -113,26 +127,35 @@ func Open(ctx context.Context, st store.Store, listen string, now func() time.Ti
 		}
 	}
 
-	if lerr := m.load(s); lerr != nil {
-		return nil, lerr
+	cert, info, berr := build(s)
+	if berr != nil {
+		return nil, berr
 	}
+	m.s = s
+	m.publish(cert, info)
 	return m, nil
 }
 
-// load makes the active pair of s the one being served.
-func (m *Manager) load(s state) error {
+// build makes the served certificate and its description from the active
+// pair of s. It refuses an active pair without a known source.
+func build(s state) (*tls.Certificate, *Info, error) {
 	p, source := s.SelfSigned, SourceSelfSigned
 	if s.Active != nil {
+		switch s.Source {
+		case SourceUpload, SourceRequest, SourceACME:
+		default:
+			return nil, nil, fmt.Errorf("certs: stored certificate has source %q", s.Source)
+		}
 		p, source = *s.Active, s.Source
 	}
 
 	cert, err := tls.X509KeyPair(p.Chain, p.Key)
 	if err != nil {
-		return fmt.Errorf("certs: load certificate: %w", err)
+		return nil, nil, fmt.Errorf("certs: load certificate: %w", err)
 	}
 	leaf, err := x509.ParseCertificate(cert.Certificate[0])
 	if err != nil {
-		return fmt.Errorf("certs: parse certificate: %w", err)
+		return nil, nil, fmt.Errorf("certs: parse certificate: %w", err)
 	}
 	cert.Leaf = leaf
 
@@ -140,16 +163,50 @@ func (m *Manager) load(s state) error {
 	for _, ip := range leaf.IPAddresses {
 		names = append(names, ip.String())
 	}
-	m.info.Store(&Info{
+	return &cert, &Info{
 		Source:      source,
 		Names:       names,
 		Issuer:      leaf.Issuer.String(),
 		NotBefore:   leaf.NotBefore,
 		NotAfter:    leaf.NotAfter,
 		Fingerprint: Fingerprint(leaf),
-	})
-	m.current.Store(&cert)
+	}, nil
+}
+
+// publish makes cert the served one. info goes first, so a reader never sees
+// a description older than the certificate.
+func (m *Manager) publish(cert *tls.Certificate, info *Info) {
+	m.info.Store(info)
+	m.current.Store(cert)
+}
+
+// persist stores s without changing what is served. The caller holds m.mu.
+func (m *Manager) persist(ctx context.Context, s state) error {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return fmt.Errorf("certs: encode state: %w", err)
+	}
+	if uerr := m.st.Update(ctx, func(tx store.Tx) error {
+		return tx.PutNodeSetting(ctx, settingKey, raw)
+	}); uerr != nil {
+		return fmt.Errorf("certs: store state: %w", uerr)
+	}
+	m.s = s
 	return nil
+}
+
+// commit persists s and then publishes it, so a failed write leaves the served
+// certificate unchanged. The caller holds m.mu.
+func (m *Manager) commit(ctx context.Context, s state) (Info, error) {
+	cert, info, err := build(s)
+	if err != nil {
+		return Info{}, err
+	}
+	if perr := m.persist(ctx, s); perr != nil {
+		return Info{}, perr
+	}
+	m.publish(cert, info)
+	return *info, nil
 }
 
 // GetCertificate serves the current certificate. It is meant for
