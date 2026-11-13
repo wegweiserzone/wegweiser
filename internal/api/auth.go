@@ -97,6 +97,9 @@ type subject struct {
 	tokenID store.TokenID
 	name    string
 	scopes  []Scope
+	// system marks the server's own requests, which the journal records as
+	// its own doing rather than a caller's. No credential sets it.
+	system bool
 }
 
 // allows reports whether the subject may do something needing the given scope.

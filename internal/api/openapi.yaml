@@ -1647,6 +1647,33 @@ paths:
           description: No request waits.
         default: { $ref: "#/components/responses/Problem" }
 
+  /certificate/acme:
+    put:
+      operationId: useACME
+      tags: [certificate]
+      summary: Order the certificate through ACME from now on
+      description: |
+        The member orders a certificate for the names given from the ACME
+        directory, at once and again once a third of its lifetime is left. A
+        failed order is tried again an hour later. The challenge is DNS-01,
+        answered with a TXT record this server writes into its own zone and
+        takes away again, so every name has to lie in a zone this server
+        holds; one that does not is refused with 422. The answer comes before
+        the order is settled, and `GET /certificate` says how it went. The EAB
+        key is never read back (docs/decisions/d55-the-api-speaks-tls.md).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CertificateACME" }
+      responses:
+        "202":
+          description: ACME is set up, and the first order is under way.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CertificateState" }
+        default: { $ref: "#/components/responses/Problem" }
+
   /commits:
     get:
       operationId: listCommits
@@ -3305,6 +3332,58 @@ components:
           description: The member that answered, present when it is one of a cluster.
           example: ns1
         pending: { $ref: "#/components/schemas/CertificatePending" }
+        acme: { $ref: "#/components/schemas/CertificateACMEState" }
+
+    CertificateACMEState:
+      type: object
+      description: How the certificate is ordered through ACME, present while it is.
+      required: [directory, names, eab]
+      properties:
+        directory:
+          type: string
+          description: The directory URL, a preset resolved.
+        email: { type: string }
+        names:
+          type: array
+          items: { type: string }
+        eab:
+          type: boolean
+          description: Whether an external account binding is used. Its key is never read back.
+        lastAttempt: { type: string, format: date-time }
+        lastError:
+          type: string
+          description: Why the last order failed, absent when it did not.
+        nextRenewal:
+          type: string
+          format: date-time
+          description: When the next order is due, the retry after a failure included.
+
+    CertificateACME:
+      type: object
+      required: [directory, names]
+      properties:
+        directory:
+          type: string
+          description: |
+            `letsencrypt`, `letsencrypt-staging`, or the https URL of any ACME
+            directory.
+          example: letsencrypt
+        email:
+          type: string
+          description: The account's contact address.
+        names:
+          type: array
+          description: |
+            The DNS names to order, a wildcard allowed as the whole first label.
+            Each has to lie in a zone this server holds.
+          items: { type: string }
+          example: [ns1.example.com]
+        eabKeyId:
+          type: string
+          description: The key identifier of an external account binding, for a CA that wants one.
+        eabKey:
+          type: string
+          description: The HMAC key of the external account binding, base64url as the CA hands it out.
 
     CertificatePending:
       type: object

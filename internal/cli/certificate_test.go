@@ -219,3 +219,57 @@ func TestCertificateRefusals(t *testing.T) {
 		}
 	})
 }
+
+func TestCertificateACME(t *testing.T) {
+	t.Parallel()
+	srv := certServer(t)
+	mustRun(t, srv, "zone", "create", "example.com")
+
+	keyFile := filepath.Join(t.TempDir(), "eab.key")
+	if err := os.WriteFile(keyFile, []byte("dGhlLWhtYWMta2V5LXRoZS1jYS1oYW5kZWQtb3V0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := mustRun(t, srv, "certificate", "acme", "ns1.example.com", "*.example.com",
+		"--directory", "letsencrypt-staging", "--email", "hostmaster@example.com",
+		"--eab-key-id", "kid-1", "--eab-key-file", keyFile)
+	if strings.Contains(out, "dGhlLWhtYWMta2V5") {
+		t.Errorf("acme printed the key back:\n%s", out)
+	}
+	for _, want := range []string{"acme-staging-v02", "ns1.example.com, *.example.com", "next renewal"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("acme does not say %q:\n%s", want, out)
+		}
+	}
+	if st := showCertificate(t, srv); st.Acme == nil || !st.Acme.Eab {
+		t.Errorf("show --output json reads ACME as %+v", st.Acme)
+	}
+	if out := mustRun(t, srv, "certificate", "show"); !strings.Contains(out, "acme-staging-v02") {
+		t.Errorf("show says nothing about ACME:\n%s", out)
+	}
+
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"a key id without its key", []string{"--eab-key-id", "kid-1"}},
+		{"a key without its id", []string{"--eab-key-file", keyFile}},
+		{"no directory", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := []string{"certificate", "acme", "example.com"}
+			if tc.args != nil {
+				args = append(append(args, "--directory", "letsencrypt"), tc.args...)
+			}
+			if code, _, errOut := run(t, srv, args...); code != ExitUsage {
+				t.Errorf("code = %d, stderr: %s", code, errOut)
+			}
+		})
+	}
+
+	t.Run("a name no zone holds", func(t *testing.T) {
+		code, _, errOut := run(t, srv, "certificate", "acme", "www.example.org", "--directory", "letsencrypt")
+		if code == ExitOK || !strings.Contains(errOut, "www.example.org") {
+			t.Errorf("code = %d, stderr: %s", code, errOut)
+		}
+	})
+}

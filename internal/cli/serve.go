@@ -448,6 +448,18 @@ func runServe(ctx context.Context, opts *options, cfg *config.Config, join joinF
 		err = errors.Join(err, httpSrv.Shutdown(drain))
 	}()
 
+	// ACME orders and renews the certificate when it is set up, answering the
+	// challenges through the API (D55). Stopped before anything it writes
+	// through, and waited for: an order cancelled by the shutdown still takes
+	// its records away.
+	ordering, stopOrdering := context.WithCancel(ctx)
+	var acme sync.WaitGroup
+	acme.Go(func() { certManager.Run(ordering, apiSrv.ACMEPresenter(), report) })
+	defer func() {
+		stopOrdering()
+		acme.Wait()
+	}()
+
 	// What the first load built, which is what the server is answering from.
 	first := snapshots.Snapshot()
 	status := serveStatus{

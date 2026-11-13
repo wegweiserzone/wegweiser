@@ -18,10 +18,16 @@ public API is unstable and may change without a deprecation period.
 - `/certificate` says which certificate a server answers under, replaces it with an uploaded
   one or with one signed from a request the server writes, and goes back to the server's own.
   A private key is never read back.
+- A server orders its certificate through ACME, from Let's Encrypt or any directory named by
+  its URL, with external account binding where the CA wants one, and renews it once a third
+  of its lifetime is left. The challenge is answered from the server's own zones, as a commit
+  that is taken away again, so every name has to be in a zone the server holds.
+- `PUT /certificate/acme` sets it up, and `/certificate` says how the last attempt went.
 
 #### CLI
 
 - `weg certificate` shows and replaces the certificate a server answers under.
+- `weg certificate acme` sets it up.
 
 #### Observation
 

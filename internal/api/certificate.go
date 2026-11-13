@@ -128,5 +128,22 @@ func (s *Server) certificateState(info certs.Info) gen.CertificateState {
 	if names, csr, since, ok := s.certs.Pending(); ok {
 		out.Pending = &gen.CertificatePending{Names: names, Csr: string(csr), Since: since}
 	}
+	// The EAB key is not part of what ACMEStatus hands out.
+	if cfg, last, lastErr, next, ok := s.certs.ACMEStatus(); ok {
+		a := &gen.CertificateACMEState{Directory: cfg.Directory, Names: cfg.Names, Eab: cfg.EABKeyID != ""}
+		if cfg.Email != "" {
+			a.Email = &cfg.Email
+		}
+		if !last.IsZero() {
+			a.LastAttempt = &last
+		}
+		if lastErr != "" {
+			a.LastError = &lastErr
+		}
+		if !next.IsZero() {
+			a.NextRenewal = &next
+		}
+		out.Acme = a
+	}
 	return out
 }

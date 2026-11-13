@@ -337,6 +337,9 @@ func (s *Server) meta(ctx context.Context, comment string) apply.Meta {
 	}
 	if sub := subjectOf(ctx); sub != nil {
 		m.Actor = sub.name
+		if sub.system {
+			m.Source = journal.SourceSystem
+		}
 	}
 	return m
 }

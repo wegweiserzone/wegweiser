@@ -263,6 +263,7 @@ func TestEveryRouteIsSortedForForwarding(t *testing.T) {
 		"POST /certificate/request":   true,
 		"PUT /certificate/request":    true,
 		"DELETE /certificate/request": true,
+		"PUT /certificate/acme":       true,
 	}
 
 	spec, err := gen.GetSpec()

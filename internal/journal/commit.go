@@ -86,8 +86,9 @@ type Commit struct {
 
 	Kind   Kind
 	Source Source
-	// Actor names who caused the change: an API token's name, a shell user, or
-	// empty for the system itself.
+	// Actor names who caused the change: an API token's name or a shell user.
+	// A change of the system's own leaves it empty, or names the part of the
+	// server that made it, such as "acme on ns1".
 	Actor   string
 	Comment string
 

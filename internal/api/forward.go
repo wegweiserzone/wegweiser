@@ -64,6 +64,8 @@ type forwardedSubject struct {
 	TokenID string  `json:"tokenId"`
 	Name    string  `json:"name"`
 	Scopes  []Scope `json:"scopes"`
+	// System is a request the forwarding member made on its own (D55).
+	System bool `json:"system,omitempty"`
 
 	// Ends is the session a member hands over to be recorded as ended.
 	Ends *ending `json:"ends,omitempty"`
@@ -73,7 +75,7 @@ type forwardedSubject struct {
 // made for.
 func forwardedAs(sub *subject) (string, error) {
 	identity, err := json.Marshal(forwardedSubject{
-		TokenID: string(sub.tokenID), Name: sub.name, Scopes: sub.scopes,
+		TokenID: string(sub.tokenID), Name: sub.name, Scopes: sub.scopes, System: sub.system,
 	})
 	return string(identity), err
 }
@@ -179,7 +181,7 @@ func (s *Server) forwardedIdentity(next http.Handler) http.Handler {
 			writeProblem(w, r, badRequest("a forwarded write has to say who it is from: %v", err))
 			return
 		}
-		sub := &subject{tokenID: store.TokenID(in.TokenID), name: in.Name, scopes: in.Scopes}
+		sub := &subject{tokenID: store.TokenID(in.TokenID), name: in.Name, scopes: in.Scopes, system: in.System}
 		if need := scopeNeeded(r); !sub.allows(need) {
 			writeProblem(w, r, notAllowed(need))
 			return

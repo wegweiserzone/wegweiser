@@ -107,6 +107,7 @@ func TestCertificateRoutesNeedAdmin(t *testing.T) {
 		{http.MethodPost, "/certificate/request", gen.CertificateRequest{Names: []string{"dns.example.org"}}},
 		{http.MethodPut, "/certificate/request", gen.CertificateChain{Chain: "x"}},
 		{http.MethodDelete, "/certificate/request", nil},
+		{http.MethodPut, "/certificate/acme", gen.CertificateACME{Directory: "letsencrypt", Names: []string{"dns.example.org"}}},
 	} {
 		resp := h.do(tc.method, tc.path, tc.body, as)
 		if resp.StatusCode != http.StatusForbidden {

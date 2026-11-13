@@ -1,0 +1,394 @@
+package api
+
+import (
+	"context"
+	"encoding/base64"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/wegweiserzone/wegweiser/internal/api/gen"
+	"github.com/wegweiserzone/wegweiser/internal/dns"
+	"github.com/wegweiserzone/wegweiser/internal/store"
+	"github.com/wegweiserzone/wegweiser/internal/zone"
+)
+
+// standings stands in for the prober, answering with whatever its function
+// says at the moment it is asked.
+type standings func() []dns.ProbeStanding
+
+func (f standings) Standing() []dns.ProbeStanding { return f() }
+
+// serialOf is the serial a zone stands at in a harness's store.
+func serialOf(t *testing.T, h *harness, apex string) zone.Serial {
+	t.Helper()
+	z, err := h.store.ZoneByName(t.Context(), zone.MustParseName(apex))
+	if err != nil {
+		t.Fatalf("read %s: %v", apex, err)
+	}
+	return z.SOA.Serial
+}
+
+// challengeCommits are the zone's commits an ACME presenter made, newest
+// first, with their events.
+func challengeCommits(t *testing.T, h *harness, zid, actor string) []gen.Commit {
+	t.Helper()
+	var out []gen.Commit
+	all := h.commits(t, "?zoneId="+zid)
+	for i := range all {
+		if all[i].Actor == nil || *all[i].Actor != actor {
+			continue
+		}
+		var full gen.Commit
+		h.decode(h.do(http.MethodGet, "/commits/"+all[i].Id, nil), http.StatusOK, &full)
+		out = append(out, full)
+	}
+	return out
+}
+
+// presenterOf is the harness's presenter, its clock open to the test.
+func presenterOf(t *testing.T, h *harness) *challenges {
+	t.Helper()
+	c, ok := h.api.ACMEPresenter().(*challenges)
+	if !ok {
+		t.Fatalf("the presenter is a %T", h.api.ACMEPresenter())
+	}
+	return c
+}
+
+// hasEvent says whether a commit adds or removes a TXT record at name.
+func hasEvent(c gen.Commit, op gen.EventOp, name, data string) bool {
+	if c.Events == nil {
+		return false
+	}
+	return slices.ContainsFunc(*c.Events, func(e gen.Event) bool {
+		return e.Op == op && e.Name == name && e.Type == "TXT" && e.Data == data && e.Ttl == 60
+	})
+}
+
+func TestTheChallengeIsACommitAndGoes(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	z := h.createZone("example.com.")
+
+	const name = "_acme-challenge.www.example.com."
+	p := h.api.ACMEPresenter()
+	if err := p.Present(t.Context(), name, "challenge-value"); err != nil {
+		t.Fatalf("present: %v", err)
+	}
+	if got := h.answers(name, zone.TypeTXT); len(got) != 1 || !strings.Contains(got[0], `"challenge-value"`) {
+		t.Errorf("the zone answers %v, want the challenge", got)
+	}
+	if err := p.CleanUp(t.Context(), name); err != nil {
+		t.Fatalf("clean up: %v", err)
+	}
+	if got := h.answers(name, zone.TypeTXT); len(got) != 0 {
+		t.Errorf("the zone still answers %v once the challenge is taken away", got)
+	}
+
+	host, err := os.Hostname()
+	if err != nil || host == "" {
+		host = "acme"
+	}
+	got := challengeCommits(t, h, z.Id, "acme on "+host)
+	if len(got) != 2 {
+		t.Fatalf("%d commits by the presenter, want one adding the record and one removing it", len(got))
+	}
+	for i := range got {
+		if got[i].Source != gen.CommitSourceSystem {
+			t.Errorf("a challenge commit is recorded as %s, want the server's own doing", got[i].Source)
+		}
+	}
+	if !hasEvent(got[1], gen.EventOpAdd, name, `"challenge-value"`) {
+		t.Errorf("the first commit does not add the record: %+v", got[1].Events)
+	}
+	if !hasEvent(got[0], gen.EventOpDel, name, `"challenge-value"`) {
+		t.Errorf("the second commit does not remove it: %+v", got[0].Events)
+	}
+}
+
+func TestPresentReplacesWhatAnEarlierOrderLeft(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.createZone("example.com.")
+
+	const name = "_acme-challenge.example.com."
+	p := h.api.ACMEPresenter()
+	for _, v := range []string{"left-behind", "this-order"} {
+		if err := p.Present(t.Context(), name, v); err != nil {
+			t.Fatalf("present %s: %v", v, err)
+		}
+	}
+	if got := h.answers(name, zone.TypeTXT); len(got) != 1 || !strings.Contains(got[0], "this-order") {
+		t.Errorf("the zone answers %v, want the last value alone", got)
+	}
+}
+
+func TestPresentNeedsAZone(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.createZone("example.com.")
+
+	err := h.api.ACMEPresenter().Present(t.Context(), "_acme-challenge.www.example.org.", "v")
+	if err == nil || !strings.Contains(err.Error(), "www.example.org") {
+		t.Errorf("present outside every zone: %v, want an error naming the name", err)
+	}
+}
+
+func TestAFollowerHandsTheChallengeToTheLeader(t *testing.T) {
+	t.Parallel()
+	leader := newLeading(t)
+	f := newHarness(t, func(cfg *Config) { cfg.Cluster = &follower{leader: leader.port} })
+
+	// The log would bring the zone to the follower; these stores share none,
+	// so it is copied, identifier and all.
+	z := leader.createZone("example.com.")
+	held, err := leader.store.ZoneByName(t.Context(), zone.MustParseName("example.com."))
+	if err != nil {
+		t.Fatalf("read the leader's zone: %v", err)
+	}
+	if uerr := f.store.Update(t.Context(), func(tx store.Tx) error { return tx.CreateZone(t.Context(), held) }); uerr != nil {
+		t.Fatalf("copy the zone to the follower: %v", uerr)
+	}
+
+	const name = "_acme-challenge.example.com."
+	if perr := f.api.ACMEPresenter().Present(t.Context(), name, "from-ns2"); perr != nil {
+		t.Fatalf("present on the follower: %v", perr)
+	}
+	got := challengeCommits(t, leader.harness, z.Id, "acme on ns2")
+	if len(got) != 1 || !hasEvent(got[0], gen.EventOpAdd, name, `"from-ns2"`) ||
+		got[0].Source != gen.CommitSourceSystem {
+		t.Errorf("the leader holds %+v, want the follower's challenge under its name, as the server's own", got)
+	}
+}
+
+func TestPresentWaitsForTheSecondaries(t *testing.T) {
+	t.Parallel()
+	var asked atomic.Int32
+	var h *harness
+	h = newHarness(t, func(cfg *Config) {
+		cfg.Secondaries = standings(func() []dns.ProbeStanding {
+			st := dns.ProbeStanding{
+				Zone: zone.MustParseName("example.com."), Outcome: dns.ProbeBehind,
+				Serial: serialOf(t, h, "example.com."), Known: true,
+			}
+			// The first look finds the secondary behind, the second in step.
+			if asked.Add(1) > 1 {
+				st.Outcome = dns.ProbeInStep
+			}
+			return []dns.ProbeStanding{st, {Zone: zone.MustParseName("example.org."), Outcome: dns.ProbeSilent}}
+		})
+	})
+	h.createZone("example.com.")
+
+	p := presenterOf(t, h)
+	var waited atomic.Int32
+	p.after = func(time.Duration) <-chan time.Time {
+		waited.Add(1)
+		return time.After(0)
+	}
+	if err := p.Present(t.Context(), "_acme-challenge.example.com.", "v"); err != nil {
+		t.Fatalf("present: %v", err)
+	}
+	if asked.Load() != 2 || waited.Load() != 1 {
+		t.Errorf("asked %d times, waited %d times; want twice and once", asked.Load(), waited.Load())
+	}
+
+	t.Run("a secondary in step at the old serial is not done", func(t *testing.T) {
+		before := serialOf(t, h, "example.com.")
+		asked.Store(1)
+		h.api.secondaries = standings(func() []dns.ProbeStanding {
+			serial := before
+			if asked.Add(1) > 2 {
+				serial = serialOf(t, h, "example.com.")
+			}
+			return []dns.ProbeStanding{{
+				Zone: zone.MustParseName("example.com."), Outcome: dns.ProbeInStep, Serial: serial, Known: true,
+			}}
+		})
+		waited.Store(0)
+		if err := p.Present(t.Context(), "_acme-challenge.example.com.", "w"); err != nil {
+			t.Fatalf("present: %v", err)
+		}
+		if waited.Load() != 1 {
+			t.Errorf("waited %d times, want once for the secondary to reach the new serial", waited.Load())
+		}
+	})
+}
+
+func TestPresentGivesUpWaitingAfterTwoMinutes(t *testing.T) {
+	t.Parallel()
+	var (
+		mu       sync.Mutex
+		reported []error
+	)
+	h := newHarness(t, func(cfg *Config) {
+		cfg.Secondaries = standings(func() []dns.ProbeStanding {
+			return []dns.ProbeStanding{{Zone: zone.MustParseName("example.com."), Outcome: dns.ProbeSilent}}
+		})
+		cfg.OnError = func(err error) {
+			mu.Lock()
+			defer mu.Unlock()
+			reported = append(reported, err)
+		}
+	})
+	h.createZone("example.com.")
+
+	clock := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
+	p := presenterOf(t, h)
+	p.now = func() time.Time { return clock }
+	waits := 0
+	p.after = func(d time.Duration) <-chan time.Time {
+		waits++
+		clock = clock.Add(d)
+		return time.After(0)
+	}
+	if err := p.Present(t.Context(), "_acme-challenge.example.com.", "v"); err != nil {
+		t.Fatalf("a secondary that never catches up is not an error: %v", err)
+	}
+	if waits != 60 {
+		t.Errorf("waited %d times, want every 2 s for 2 min", waits)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(reported) != 1 || !strings.Contains(reported[0].Error(), "example.com") {
+		t.Errorf("reported %v, want the zone whose secondaries did not catch up", reported)
+	}
+}
+
+func TestPresentStopsWaitingWhenCancelled(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, func(cfg *Config) {
+		cfg.Secondaries = standings(func() []dns.ProbeStanding {
+			return []dns.ProbeStanding{{Zone: zone.MustParseName("example.com."), Outcome: dns.ProbeSilent}}
+		})
+	})
+	h.createZone("example.com.")
+
+	ctx, cancel := context.WithCancel(t.Context())
+	p := presenterOf(t, h)
+	p.after = func(time.Duration) <-chan time.Time {
+		cancel()
+		return nil
+	}
+	if err := p.Present(ctx, "_acme-challenge.example.com.", "v"); err == nil {
+		t.Error("a cancelled wait returned no error")
+	}
+}
+
+func TestACMERefusesANameNoZoneHolds(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, withCerts(t))
+	h.createZone("example.com.")
+
+	var problem gen.Problem
+	h.decode(h.do(http.MethodPut, "/certificate/acme", gen.CertificateACME{
+		Directory: "letsencrypt", Names: []string{"*.example.com", "www.example.org"},
+	}), http.StatusUnprocessableEntity, &problem)
+	if problem.Detail == nil || !strings.Contains(*problem.Detail, "www.example.org") {
+		t.Errorf("the refusal reads %+v, want it to name the name", problem)
+	}
+	var st gen.CertificateState
+	h.decode(h.do(http.MethodGet, "/certificate", nil), http.StatusOK, &st)
+	if st.Acme != nil {
+		t.Errorf("a refused configuration is in force: %+v", st.Acme)
+	}
+
+	t.Run("a zone that is switched off", func(t *testing.T) {
+		off := true
+		z := h.createZone("example.net.")
+		h.decode(h.do(http.MethodPatch, "/zones/"+z.Id, gen.UpdateZone{Disabled: &off}), http.StatusOK, nil)
+		var problem gen.Problem
+		h.decode(h.do(http.MethodPut, "/certificate/acme", gen.CertificateACME{
+			Directory: "letsencrypt", Names: []string{"www.example.net"},
+		}), http.StatusUnprocessableEntity, &problem)
+		if problem.Detail == nil || !strings.Contains(*problem.Detail, "switched off") {
+			t.Errorf("the refusal reads %+v, want it to say the zone is off", problem)
+		}
+	})
+}
+
+// A client cannot have its write recorded as the server's own: the header
+// that could say so is read on the cluster port alone, and overwritten on
+// the way there.
+func TestAClientCannotWriteAsTheServer(t *testing.T) {
+	t.Parallel()
+	leader := newLeading(t)
+	f := newHarness(t, func(cfg *Config) { cfg.Cluster = &follower{leader: leader.port} })
+	z := leader.createZone("example.com.")
+	claim := func(r *http.Request) {
+		r.Header.Set(forwardedHeader, `{"tokenId":"x","name":"acme on ns1","scopes":["write"],"system":true}`)
+	}
+
+	// A value of its own per path: replacing a set with what it holds is no
+	// commit, and would leave nothing to look at.
+	for _, tc := range []struct {
+		h     *harness
+		value string
+	}{{leader.harness, `"v"`}, {f, `"w"`}} {
+		body := gen.ReplaceRRsets{Rrsets: []gen.RRset{{
+			Name: "www.example.com.", Type: "TXT", Records: []gen.RRsetMember{{Data: tc.value}},
+		}}}
+		tc.h.decode(tc.h.do(http.MethodPut, "/zones/"+z.Id+"/rrsets", body, claim), http.StatusOK, nil)
+	}
+	edits := 0
+	for _, c := range leader.commits(t, "?zoneId="+z.Id+"&kind=edit") {
+		edits++
+		if c.Source == gen.CommitSourceSystem {
+			t.Errorf("a client's write is recorded as the server's own: %+v", c)
+		}
+	}
+	if edits != 2 {
+		t.Errorf("the leader holds %d edits, want one written here and one forwarded", edits)
+	}
+}
+
+func TestACMEIsSetUpAndItsKeyNeverAnswered(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, withCerts(t))
+	h.createZone("example.com.")
+
+	key := base64.RawURLEncoding.EncodeToString([]byte("the-hmac-key-the-ca-handed-out"))
+	keyID, email := "kid-1", "hostmaster@example.com"
+	var set gen.CertificateState
+	resp := h.do(http.MethodPut, "/certificate/acme", gen.CertificateACME{
+		Directory: "letsencrypt-staging", Email: &email,
+		Names:    []string{"ns1.example.com", "*.example.com"},
+		EabKeyId: &keyID, EabKey: &key,
+	})
+	body := bodyOf(t, resp, http.StatusAccepted)
+	h.decode(h.do(http.MethodGet, "/certificate", nil), http.StatusOK, &set)
+
+	a := set.Acme
+	if a == nil {
+		t.Fatal("the certificate says nothing about ACME once it is set up")
+	}
+	if a.Directory != "https://acme-staging-v02.api.letsencrypt.org/directory" ||
+		!slices.Equal(a.Names, []string{"ns1.example.com", "*.example.com"}) ||
+		!a.Eab || a.Email == nil || *a.Email != email || a.NextRenewal == nil {
+		t.Errorf("ACME reads %+v", a)
+	}
+	for _, b := range []string{body, bodyOf(t, h.do(http.MethodGet, "/certificate", nil), http.StatusOK)} {
+		if strings.Contains(b, key) {
+			t.Errorf("a body carries the EAB key:\n%s", b)
+		}
+	}
+
+	t.Run("a key that is not base64url is refused", func(t *testing.T) {
+		bad := "not base64url!"
+		h.decode(h.do(http.MethodPut, "/certificate/acme", gen.CertificateACME{
+			Directory: "letsencrypt", Names: []string{"example.com"}, EabKeyId: &keyID, EabKey: &bad,
+		}), http.StatusUnprocessableEntity, nil)
+	})
+	t.Run("padding is accepted", func(t *testing.T) {
+		padded := base64.URLEncoding.EncodeToString([]byte("a key of 32 bytes, padded at end"))
+		h.decode(h.do(http.MethodPut, "/certificate/acme", gen.CertificateACME{
+			Directory: "letsencrypt", Names: []string{"example.com"}, EabKeyId: &keyID, EabKey: &padded,
+		}), http.StatusAccepted, nil)
+	})
+}

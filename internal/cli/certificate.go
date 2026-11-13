@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,8 +27,8 @@ func newCertificateCommand(opts *options) *cobra.Command {
 		Long: "Every server answers over HTTPS under a certificate of its own, one it\n" +
 			"makes for itself on its first start. It is replaced with an uploaded\n" +
 			"one, or with one a CA signs from a request the server writes, so that\n" +
-			"the key never leaves it. `weg certificate reset` goes back to the\n" +
-			"server's own.\n\n" +
+			"the key never leaves it, or the server orders it through ACME itself.\n" +
+			"`weg certificate reset` goes back to the server's own.\n\n" +
 			"A certificate belongs to the member asked. In a cluster each member is\n" +
 			"asked for its own with --server. All of it needs the admin scope, and\n" +
 			"a private key is never read back.",
@@ -35,7 +36,8 @@ func newCertificateCommand(opts *options) *cobra.Command {
 		Example: "  weg certificate show\n" +
 			"  weg certificate upload --chain fullchain.pem --key privkey.pem\n" +
 			"  weg certificate request ns1.example.com --out ns1.csr\n" +
-			"  weg certificate complete --chain ns1.pem",
+			"  weg certificate complete --chain ns1.pem\n" +
+			"  weg certificate acme ns1.example.com --directory letsencrypt",
 		RunE: func(c *cobra.Command, _ []string) error { return c.Help() },
 	}
 	f.register(cmd)
@@ -45,6 +47,7 @@ func newCertificateCommand(opts *options) *cobra.Command {
 	cmd.AddCommand(newCertificateRequestCommand(opts, &f))
 	cmd.AddCommand(newCertificateCompleteCommand(opts, &f))
 	cmd.AddCommand(newCertificateCancelCommand(opts, &f))
+	cmd.AddCommand(newCertificateACMECommand(opts, &f))
 	cmd.AddCommand(newCertificateResetCommand(opts, &f))
 	return cmd
 }
@@ -206,6 +209,63 @@ func newCertificateCompleteCommand(opts *options, f *clientFlags) *cobra.Command
 	return cmd
 }
 
+func newCertificateACMECommand(opts *options, f *clientFlags) *cobra.Command {
+	var directory, email, keyID, keyFile string
+	cmd := &cobra.Command{
+		Use:   "acme NAME... --directory letsencrypt|letsencrypt-staging|URL",
+		Short: "Have the server order its certificate through ACME",
+		Long: "The server orders a certificate for the names given from the ACME\n" +
+			"directory, at once and again once a third of its lifetime is left. The\n" +
+			"directory is letsencrypt, letsencrypt-staging, or the https URL of any\n" +
+			"other. A CA that wants an external account binding hands out a key id\n" +
+			"and an HMAC key: the id goes to --eab-key-id, the key into a file that\n" +
+			"--eab-key-file names.\n\n" +
+			"The challenge is DNS-01, answered with a record the server writes into\n" +
+			"its own zone and takes away again, so every name has to lie in a zone\n" +
+			"the server holds, and the CA has to be able to ask it. The order runs\n" +
+			"after this returns; `weg certificate show` says how it went.",
+		Args: usageArgs(cobra.MinimumNArgs(1)),
+		Example: "  weg certificate acme ns1.example.com --directory letsencrypt --email hostmaster@example.com\n" +
+			"  weg certificate acme '*.example.com' --directory https://acme.example.net/directory \\\n" +
+			"      --eab-key-id kid-1 --eab-key-file eab.key",
+		RunE: func(c *cobra.Command, args []string) error {
+			if (keyID == "") != (keyFile == "") {
+				return usageError{errors.New("--eab-key-id and --eab-key-file go together, both or neither")}
+			}
+			body := gen.CertificateACME{Directory: directory, Names: args}
+			if email != "" {
+				body.Email = &email
+			}
+			if keyID != "" {
+				key, err := readFlagFile("--eab-key-file", keyFile)
+				if err != nil {
+					return err
+				}
+				key = strings.TrimSpace(key)
+				body.EabKeyId, body.EabKey = &keyID, &key
+			}
+			client, err := f.client()
+			if err != nil {
+				return err
+			}
+			resp, err := client.UseACMEWithResponse(c.Context(), body)
+			if err != nil {
+				return err
+			}
+			if resp.JSON202 == nil {
+				return apiError(resp.HTTPResponse.StatusCode, resp.Body)
+			}
+			return printCertificate(opts, resp.JSON202)
+		},
+	}
+	cmd.Flags().StringVar(&directory, "directory", "", "the ACME directory: letsencrypt, letsencrypt-staging or a URL")
+	cmd.Flags().StringVar(&email, "email", "", "the account's contact address")
+	cmd.Flags().StringVar(&keyID, "eab-key-id", "", "the key id of an external account binding")
+	cmd.Flags().StringVar(&keyFile, "eab-key-file", "", "the file holding the HMAC key of an external account binding")
+	mustRequire(cmd, "directory")
+	return cmd
+}
+
 // certificateCancelled is what cancelling a request reports.
 type certificateCancelled struct {
 	Cancelled bool `json:"cancelled"`
@@ -303,6 +363,19 @@ func printCertificate(opts *options, st *gen.CertificateState) error {
 			lines = append(lines, [2]string{"waiting", fmt.Sprintf(
 				"a request for %s, since %s; `weg certificate complete` takes its chain, `weg certificate cancel` forgets it",
 				strings.Join(p.Names, ", "), p.Since.Local().Format(time.DateOnly))})
+		}
+		if a := st.Acme; a != nil {
+			lines = append(lines, [2]string{"acme", strings.Join(a.Names, ", ") + " from " + a.Directory})
+			if a.LastAttempt != nil {
+				last := a.LastAttempt.Local().Format(time.DateTime) + ", succeeded"
+				if a.LastError != nil {
+					last = a.LastAttempt.Local().Format(time.DateTime) + ", failed: " + *a.LastError
+				}
+				lines = append(lines, [2]string{"last order", last})
+			}
+			if a.NextRenewal != nil {
+				lines = append(lines, [2]string{"next renewal", a.NextRenewal.Local().Format(time.DateTime)})
+			}
 		}
 		for _, line := range lines {
 			if _, err := fmt.Fprintf(w, "%-12s %s\n", line[0], line[1]); err != nil {

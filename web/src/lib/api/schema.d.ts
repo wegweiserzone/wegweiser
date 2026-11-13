@@ -1253,6 +1253,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/certificate/acme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order the certificate through ACME from now on
+         * @description The member orders a certificate for the names given from the ACME
+         *     directory, at once and again once a third of its lifetime is left. A
+         *     failed order is tried again an hour later. The challenge is DNS-01,
+         *     answered with a TXT record this server writes into its own zone and
+         *     takes away again, so every name has to lie in a zone this server
+         *     holds; one that does not is refused with 422. The answer comes before
+         *     the order is settled, and `GET /certificate` says how it went. The EAB
+         *     key is never read back (docs/decisions/d55-the-api-speaks-tls.md).
+         */
+        put: operations["useACME"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/commits": {
         parameters: {
             query?: never;
@@ -2529,6 +2556,47 @@ export interface components {
              */
             member?: string;
             pending?: components["schemas"]["CertificatePending"];
+            acme?: components["schemas"]["CertificateACMEState"];
+        };
+        /** @description How the certificate is ordered through ACME, present while it is. */
+        CertificateACMEState: {
+            /** @description The directory URL, a preset resolved. */
+            directory: string;
+            email?: string;
+            names: string[];
+            /** @description Whether an external account binding is used. Its key is never read back. */
+            eab: boolean;
+            /** Format: date-time */
+            lastAttempt?: string;
+            /** @description Why the last order failed, absent when it did not. */
+            lastError?: string;
+            /**
+             * Format: date-time
+             * @description When the next order is due, the retry after a failure included.
+             */
+            nextRenewal?: string;
+        };
+        CertificateACME: {
+            /**
+             * @description `letsencrypt`, `letsencrypt-staging`, or the https URL of any ACME
+             *     directory.
+             * @example letsencrypt
+             */
+            directory: string;
+            /** @description The account's contact address. */
+            email?: string;
+            /**
+             * @description The DNS names to order, a wildcard allowed as the whole first label.
+             *     Each has to lie in a zone this server holds.
+             * @example [
+             *       "ns1.example.com"
+             *     ]
+             */
+            names: string[];
+            /** @description The key identifier of an external account binding, for a CA that wants one. */
+            eabKeyId?: string;
+            /** @description The HMAC key of the external account binding, base64url as the CA hands it out. */
+            eabKey?: string;
         };
         /** @description A request waiting for the chain a CA signs for it. */
         CertificatePending: {
@@ -4087,6 +4155,31 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    useACME: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateACME"];
+            };
+        };
+        responses: {
+            /** @description ACME is set up, and the first order is under way. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateState"];
+                };
             };
             default: components["responses"]["Problem"];
         };
