@@ -8,7 +8,25 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+#### API
+
+- The API and the web interface answer over HTTPS on the port they already listen on, under a
+  certificate each server makes for itself on its first start. Its fingerprint is written to
+  the log at start.
+
+#### Observation
+
+- `weg_api_certificate_expiry_timestamp_seconds` says when the certificate the API answers
+  under runs out.
+
+### Changed
+
+#### API
+
+- Plain HTTP to the API from another machine is answered with a redirect to HTTPS. A proxy on
+  another machine has to speak HTTPS to it, and one on the same machine keeps working.
 
 ## [0.9.0] - 2026-11-01
 

@@ -48,7 +48,12 @@ api:
   # Where to serve the HTTP API and the web interface. Loopback by default,
   # because this API can change every zone this server answers for: exposing
   # it to a network is a decision to make on purpose rather than one to
-  # inherit from a default. Put a reverse proxy with TLS in front of it.
+  # inherit from a default.
+  #
+  # The port answers HTTPS under a certificate the server makes for itself on
+  # its first start; its fingerprint is written to the log at start, for a
+  # client to pin. Plain HTTP is served only to this machine, and anything from
+  # elsewhere is redirected to HTTPS. `weg certificate` replaces the certificate.
   # Environment: $WEG_API_LISTEN
   listen: "127.0.0.1:8053"
 

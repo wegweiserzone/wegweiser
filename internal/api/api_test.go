@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"bytes"
+	"crypto/tls"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -2966,5 +2967,29 @@ func TestQueryEventNamesTheClientAResolverAskedFor(t *testing.T) {
 				t.Errorf("for = %q, want %q", have, tc.want)
 			}
 		})
+	}
+}
+
+// TestASessionOpensOverTLSFromAnotherMachine is the case D55 makes possible: a
+// request that arrived over TLS from a non-loopback peer, as the API's own
+// listener now delivers it, is let through by the same check a plain one fails.
+func TestASessionOpensOverTLSFromAnotherMachine(t *testing.T) {
+	t.Parallel()
+
+	var secure bool
+	var from string
+	h := withFacts(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		secure, from = secureOf(r.Context()), sourceOf(r.Context())
+	}))
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/session", http.NoBody)
+	r.RemoteAddr = "203.0.113.7:5000"
+	r.TLS = &tls.ConnectionState{}
+	h.ServeHTTP(httptest.NewRecorder(), r)
+
+	if !secure || from != "203.0.113.7" {
+		t.Fatalf("facts = secure %v from %q, want secure from 203.0.113.7", secure, from)
+	}
+	if err := checkTransport(secure, from); err != nil {
+		t.Errorf("refused: %v", err)
 	}
 }

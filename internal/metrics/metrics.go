@@ -92,6 +92,10 @@ type Metrics struct {
 	// published the same way, and nil on a server in no cluster.
 	stalled atomic.Pointer[func() bool]
 
+	// certExpiry is when the certificate the API answers under runs out,
+	// published by the wiring, and nil until it is.
+	certExpiry atomic.Pointer[func() time.Time]
+
 	byTransport [2]transportMetrics
 }
 
@@ -224,10 +228,15 @@ func New() *Metrics {
 			"docs/decisions/d46-a-member-that-has-left.md).",
 	}, m.clusterBehind)
 
+	certExpiry := prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+		Namespace: namespace, Subsystem: "api", Name: "certificate_expiry_timestamp_seconds",
+		Help: "When the certificate the API answers under runs out, in Unix seconds (docs/decisions/d55-the-api-speaks-tls.md).",
+	}, m.certificateExpiry)
+
 	m.reg.MustRegister(
 		m.queries, m.dropped, m.truncated, m.duration, m.size, m.notify, m.refusals,
 		m.probes, m.lag, m.behind, m.unanswered,
-		m.zones, m.records, m.built, m.started, underLoad, clusterBehind,
+		m.zones, m.records, m.built, m.started, underLoad, clusterBehind, certExpiry,
 		buildInfo(),
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
@@ -282,6 +291,18 @@ func (m *Metrics) underLoad() float64 { return readFlag(&m.load) }
 func (m *Metrics) SetStallSource(stalled func() bool) { m.stalled.Store(&stalled) }
 
 func (m *Metrics) clusterBehind() float64 { return readFlag(&m.stalled) }
+
+// SetCertificateSource says where the API certificate's expiry is read from.
+// Until it is set the gauge reads zero.
+func (m *Metrics) SetCertificateSource(expiry func() time.Time) { m.certExpiry.Store(&expiry) }
+
+func (m *Metrics) certificateExpiry() float64 {
+	f := m.certExpiry.Load()
+	if f == nil {
+		return 0
+	}
+	return float64((*f)().Unix())
+}
 
 // readFlag reads a published yes or no as a gauge: 1 for yes, and 0 for no or
 // for nothing published yet.

@@ -16,6 +16,7 @@ import (
 
 	"github.com/wegweiserzone/wegweiser/internal/api"
 	"github.com/wegweiserzone/wegweiser/internal/apply"
+	"github.com/wegweiserzone/wegweiser/internal/certs"
 	"github.com/wegweiserzone/wegweiser/internal/cli/output"
 	"github.com/wegweiserzone/wegweiser/internal/cluster"
 	"github.com/wegweiserzone/wegweiser/internal/config"
@@ -378,6 +379,16 @@ func runServe(ctx context.Context, opts *options, cfg *config.Config, join joinF
 	if node != nil {
 		member = node
 	}
+	// The certificate the API answers under, made on a first start and kept in
+	// the node-local settings (D55).
+	certManager, err := certs.Open(ctx, st, cfg.APIListen.Value, time.Now)
+	if err != nil {
+		return err
+	}
+	met.SetCertificateSource(func() time.Time { return certManager.Current().NotAfter })
+	cert := certManager.Current()
+	log.Info("API certificate", "source", string(cert.Source), "fingerprint", cert.Fingerprint, "expires", cert.NotAfter)
+
 	apiSrv, handler, err := api.New(api.Config{
 		Store:       st,
 		Applier:     applier,
@@ -419,14 +430,14 @@ func runServe(ctx context.Context, opts *options, cfg *config.Config, join joinF
 		return fmt.Errorf("listen on %s for the API: %w", cfg.APIListen.Value, lerr)
 	}
 	httpSrv := &http.Server{
-		Handler: handler,
+		Handler: certs.Redirecting(handler),
 		// A header that never finishes arriving is how a connection is held
 		// open for free; the rest of the request is bounded by the handler.
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
 	go func() {
-		if serr := httpSrv.Serve(apiListener); serr != nil && !errors.Is(serr, http.ErrServerClosed) {
+		if serr := httpSrv.Serve(certs.Listen(apiListener, certManager.TLSConfig())); serr != nil && !errors.Is(serr, http.ErrServerClosed) {
 			report(serr)
 		}
 	}()

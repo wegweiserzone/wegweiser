@@ -195,6 +195,29 @@ func TestClusterBehindGauge(t *testing.T) {
 	}
 }
 
+func TestCertificateExpiryGauge(t *testing.T) {
+	t.Parallel()
+
+	m := New()
+	if got := m.certificateExpiry(); got != 0 {
+		t.Errorf("expiry = %v before a source was set, want 0", got)
+	}
+
+	at := time.Date(2036, time.January, 2, 3, 4, 5, 0, time.UTC)
+	m.SetCertificateSource(func() time.Time { return at })
+	if got, want := m.certificateExpiry(), float64(at.Unix()); got != want {
+		t.Errorf("expiry = %v, want %v", got, want)
+	}
+
+	var buf bytes.Buffer
+	if _, err := m.WriteTo(&buf); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+	if !strings.Contains(buf.String(), "weg_api_certificate_expiry_timestamp_seconds") {
+		t.Error("the scrape does not carry the certificate expiry")
+	}
+}
+
 func TestWriteTo(t *testing.T) {
 	t.Parallel()
 
