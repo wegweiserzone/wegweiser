@@ -139,8 +139,9 @@ the configuration that end needs, written for BIND and Knot
 secondaries what serial they hold ([D36](decisions/d36-probing-a-secondary.md));
 SQLite persistence with journal; DNS cookies, with a query carrying none refused while the
 server is under load ([D35](decisions/d35-cookieless-under-load.md),
-[D38](decisions/d38-under-load-is-what-the-kernel-says.md)); REST API with token auth;
-CLI core commands; GUI with zone overview, record editor and live query stream; Prometheus
+[D38](decisions/d38-under-load-is-what-the-kernel-says.md)); REST API with token auth, and
+accounts signed in through OpenID Connect and LDAP providers
+([D51](decisions/d51-accounts-come-from-an-identity-provider.md)); CLI core commands; GUI with zone overview, record editor and live query stream; Prometheus
 metrics and `/healthz`; a single node, or a cluster of them kept in step through Raft, in
 the shape [D25](decisions/d25-cluster-shape.md) gives it, with a write sent to any member
 reaching the leader ([D40](decisions/d40-a-write-reaches-the-leader.md)), and a witness
@@ -188,7 +189,6 @@ and the order is roughly what each costs against what it buys.
 | | Seam it uses |
 | --- | --- |
 | PostgreSQL | The `Store` interface, which is why persistence is an interface at all. |
-| Accounts, from OpenID Connect and LDAP providers | [D51](decisions/d51-accounts-come-from-an-identity-provider.md) says how: groups map to the scopes tokens carry, and a session is signed so that every member reads it. Tokens stay, because a program should not need an account. |
 | TLS on the API and the interface, without a proxy in front | The API listener, plain HTTP today. The certificate comes from ACME, is uploaded with its key, or is signed from a request the server writes, so that the key never leaves it. Each member answers under its own name, so each holds its own. |
 | RFC 2136 updates, for ACME's DNS-01 | `internal/apply`, so that an update is a commit like any other, and the TSIG keys of D28 to say who may send one. The scope fence does not list it, so it starts with a decision record. |
 | DNSSEC | Nothing yet. Signing touches the write path, the snapshot and the query path at once. |

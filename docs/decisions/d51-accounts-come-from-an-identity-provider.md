@@ -86,7 +86,7 @@ wrong, and both libraries are what most Go programs speaking them use.
 
 ## Where this stands
 
-Sessions are built as described, for the token sessions that exist: sealed in
+Sessions are built as described, whether opened with a token or through a provider: sealed in
 `internal/api/session.go` under the `session_keys` setting, rotated with the cookie secret's
 loop, and ended through the `ended_sessions` setting, which a member that does not lead hands
 to the leader. Providers and their group mappings are held in the `identity_providers`

@@ -83,8 +83,9 @@ There is no zone label. `ObserveNotify` had already settled that question in the
 and the other way round, because the zone count is what makes a label expensive, and a
 reason that holds for counting notifications holds here. What is exported is per secondary:
 `weg_secondary_serial_lag` is the furthest behind of its zones, `weg_secondary_zones_behind`
-how many they are, and the probe outcomes are counted beside them. Which zone it is, this
-record still owes, and it is owed to the API and the two clients rather than to a scrape.
+how many they are, and the probe outcomes are counted beside them. The zone is left to the
+API and the two clients, and they carry it: `GET /secondary-status`, `weg secondary status`
+and the interface's *Secondaries* say where each secondary stands on each zone.
 
 There are three gauges rather than the two above. A secondary that has gone quiet reports
 nothing behind, because nothing about it is known, and that is indistinguishable from health
@@ -99,4 +100,3 @@ first reading after every change is a `behind` that means only that the transfer
 finished yet. That is the noise the rule above exists to prevent, produced by the rule
 itself. What it wants is a short wait after the notification finishes rather than none, and
 what that wait should be derived from is not settled here.
-
