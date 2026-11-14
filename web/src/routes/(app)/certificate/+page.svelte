@@ -53,8 +53,27 @@
   const allowed = $derived(session.can("admin"));
 
   $effect(() => {
-    if (allowed) void load();
+    if (allowed) void load(true);
   });
+
+  // An order runs on the server after the answer to it, so the page asks again
+  // while it is under way, a bounded number of times rather than for ever.
+  let watching: ReturnType<typeof setTimeout> | undefined;
+  let gone = false;
+  $effect(() => () => {
+    gone = true;
+    clearTimeout(watching);
+  });
+
+  // 120 reads 5 s apart: ten minutes, longer than the secondaries are waited for.
+  function watchOrder(left = 120) {
+    clearTimeout(watching);
+    if (gone || left === 0 || !current?.acme || current.acme.lastAttempt) return;
+    watching = setTimeout(async () => {
+      await load();
+      watchOrder(left - 1);
+    }, 5000);
+  }
 
   const message = (err: unknown, fallback: string) =>
     err instanceof ApiError ? (err.detail ?? err.title) : fallback;
@@ -65,12 +84,14 @@
       .map((entry) => entry.trim())
       .filter(Boolean);
 
-  async function load() {
+  /** load reads the state. fill puts the ACME settings into the form, which
+   * otherwise keeps what was typed and not yet sent. */
+  async function load(fill = false) {
     try {
       current = await api.get("/certificate");
       failed = null;
       const acme = current.acme;
-      if (acme) {
+      if (acme && fill) {
         preset =
           acme.directory === letsencrypt
             ? "letsencrypt"
@@ -92,7 +113,7 @@
     refused = null;
     try {
       await change();
-      await load();
+      await load(what === "acme");
     } catch (err) {
       refused = { title, detail: message(err, "The server did not answer.") };
     } finally {
@@ -131,6 +152,7 @@
 
   const useACME = () =>
     run("acme", "ACME was not set up", async () => {
+      clearTimeout(watching);
       await api.put("/certificate/acme", {
         body: {
           directory: preset === "url" ? url.trim() : preset,
@@ -141,7 +163,7 @@
         },
       });
       eabKeyId = eabKey = "";
-    });
+    }).then(() => watchOrder());
 
   async function reset() {
     resetting = false;

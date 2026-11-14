@@ -42,7 +42,7 @@ export async function signIn(page: Page, server: Server, token = server.token) {
  */
 export async function seed(
   server: Server,
-  method: "POST" | "PATCH" | "DELETE",
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
 ): Promise<Record<string, unknown>> {
