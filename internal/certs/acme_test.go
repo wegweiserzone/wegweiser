@@ -246,9 +246,9 @@ func (f *fakeCA) WaitOrder(_ context.Context, u string) (*acme.Order, error) {
 	return &acme.Order{URI: u, Status: acme.StatusReady, FinalizeURL: "https://ca.test/finalize"}, nil
 }
 
-func (f *fakeCA) CreateOrderCert(_ context.Context, u string, csrDER []byte, bundle bool) (der [][]byte, certURL string, err error) {
-	if u != "https://ca.test/finalize" || !bundle {
-		return nil, "", fmt.Errorf("finalize %s bundle %v", u, bundle)
+func (f *fakeCA) CreateCertFromOrder(_ context.Context, o *acme.Order, csrDER []byte, bundle bool) (der [][]byte, certURL string, err error) {
+	if o.FinalizeURL != "https://ca.test/finalize" || o.URI != "https://ca.test/order" || !bundle {
+		return nil, "", fmt.Errorf("finalize %s order %s bundle %v", o.FinalizeURL, o.URI, bundle)
 	}
 	csr, err := x509.ParseCertificateRequest(csrDER)
 	if err != nil {

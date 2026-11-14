@@ -101,7 +101,7 @@ type ca interface {
 	Accept(ctx context.Context, chal *acme.Challenge) (*acme.Challenge, error)
 	WaitAuthorization(ctx context.Context, url string) (*acme.Authorization, error)
 	WaitOrder(ctx context.Context, url string) (*acme.Order, error)
-	CreateOrderCert(ctx context.Context, url string, csr []byte, bundle bool) (der [][]byte, certURL string, err error)
+	CreateCertFromOrder(ctx context.Context, order *acme.Order, csr []byte, bundle bool) (der [][]byte, certURL string, err error)
 	DNS01ChallengeRecord(token string) (string, error)
 }
 
@@ -398,7 +398,9 @@ func (m *Manager) order(ctx context.Context, p Presenter, a acmeState, report fu
 	if err != nil {
 		return pair{}, account, err
 	}
-	der, _, err := c.CreateOrderCert(ctx, o.FinalizeURL, csr, true)
+	// The order from AuthorizeOrder carries the order URL, which the library
+	// needs to poll a CA that answers a finalize as "processing" (Pebble does).
+	der, _, err := c.CreateCertFromOrder(ctx, o, csr, true)
 	if err != nil {
 		return pair{}, account, fmt.Errorf("the certificate was not issued: %w", err)
 	}
