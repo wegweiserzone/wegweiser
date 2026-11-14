@@ -61,7 +61,7 @@ func newClusterInitCommand(opts *options, f *clientFlags) *cobra.Command {
 			"The server needs a cluster section in its configuration file, and is\n" +
 			"refused if it is a member of a cluster already.",
 		Args:    usageArgs(cobra.NoArgs),
-		Example: "  weg cluster init\n  weg cluster init --server http://10.0.0.5:8053",
+		Example: "  weg cluster init\n  weg cluster init --server 10.0.0.5:8053",
 
 		RunE: func(c *cobra.Command, _ []string) error {
 			return runClusterInit(c.Context(), opts, f)
@@ -111,7 +111,7 @@ func newClusterStatusCommand(opts *options, f *clientFlags) *cobra.Command {
 		Args: usageArgs(cobra.NoArgs),
 		Example: "  weg cluster status\n" +
 			"  weg cluster status --watch\n" +
-			"  weg cluster status --server http://10.0.0.6:8053 --output json",
+			"  weg cluster status --server 10.0.0.6:8053 --output json",
 
 		RunE: func(c *cobra.Command, _ []string) error {
 			if watch {
@@ -319,7 +319,7 @@ func newClusterLeaveCommand(opts *options, f *clientFlags) *cobra.Command {
 			"take it out from another with `weg cluster remove`.\n\n" +
 			"More at https://wegweiser.zone/docs/cluster/",
 		Args:    usageArgs(cobra.NoArgs),
-		Example: "  weg cluster leave --server http://10.0.0.6:8053\n  weg cluster leave --yes",
+		Example: "  weg cluster leave --server 10.0.0.6:8053\n  weg cluster leave --yes",
 
 		RunE: func(c *cobra.Command, _ []string) error {
 			return runClusterLeave(c.Context(), opts, f, yes)

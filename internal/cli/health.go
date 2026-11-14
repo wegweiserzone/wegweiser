@@ -45,7 +45,7 @@ func newHealthCommand(opts *options) *cobra.Command {
 			"but serving, which is what makes it usable as a probe.",
 		Args: usageArgs(cobra.NoArgs),
 		Example: "  weg health\n" +
-			"  weg health --server http://10.0.0.5:8053\n" +
+			"  weg health --server 10.0.0.5:8053\n" +
 			"  weg health --output json",
 
 		RunE: func(c *cobra.Command, _ []string) error {

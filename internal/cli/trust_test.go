@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -8,6 +9,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"math/big"
@@ -95,7 +97,7 @@ func get(t *testing.T, url string, cfg *tls.Config) error {
 func TestAPinnedKeyIsTrusted(t *testing.T) {
 	srv, _ := tlsServer(t)
 	pin := certs.Fingerprint(srv.Certificate())
-	if err := get(t, srv.URL, trusted(srv.URL, pin, nil)); err != nil {
+	if err := get(t, srv.URL, trusted(srv.URL, pin, "", nil)); err != nil {
 		t.Fatalf("a request to the pinned key failed: %v", err)
 	}
 }
@@ -107,7 +109,7 @@ func TestAnotherKeyIsRefusedDespiteAPin(t *testing.T) {
 		"another key": certs.Fingerprint(other.Certificate()),
 		"no pin":      "",
 	} {
-		if err := get(t, srv.URL, trusted(srv.URL, pin, nil)); err == nil {
+		if err := get(t, srv.URL, trusted(srv.URL, pin, "", nil)); err == nil {
 			t.Errorf("%s: the request went through", name)
 		}
 	}
@@ -158,12 +160,12 @@ func TestAVerifiedCertificateNeedsNoPin(t *testing.T) {
 
 	roots := x509.NewCertPool()
 	roots.AddCert(ca)
-	if err := get(t, srv.URL, trusted(srv.URL, "", roots)); err != nil {
+	if err := get(t, srv.URL, trusted(srv.URL, "", "", roots)); err != nil {
 		t.Errorf("a certificate the roots verify needed a pin: %v", err)
 	}
 	// The same certificate under a name it was not issued for does not verify.
 	wrong := strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)
-	if err := get(t, wrong, trusted(wrong, "", roots)); err == nil {
+	if err := get(t, wrong, trusted(wrong, "", "", roots)); err == nil {
 		t.Error("a certificate was accepted for a name it does not carry")
 	}
 }
@@ -251,18 +253,90 @@ func TestAPinIsKeptBesideTheSessions(t *testing.T) {
 func TestAMismatchedPinIsReportedAsARefusalNotAnOutage(t *testing.T) {
 	srv, hits := tlsServer(t)
 	pin := "sha256:" + strings.Repeat("0", 64)
-	_, _, err := runWith(t, &options{configDir: t.TempDir()},
-		"zone", "list", "--server", srv.URL, "--token", "weg_x", "--fingerprint", pin)
-	if err == nil {
-		t.Fatal("a wrong pin was accepted")
+	kept := t.TempDir()
+	if err := writePins(filepath.Join(kept, fingerprintsFile), heldPins{Servers: map[string]string{srv.URL: pin}}); err != nil {
+		t.Fatal(err)
 	}
-	for _, want := range []string{certs.Fingerprint(srv.Certificate()), pin, "--fingerprint", fingerprintsFile} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("the error %q does not mention %q", err, want)
+	for name, tc := range map[string]struct {
+		dir, flag, env string
+		want, not      []string
+	}{
+		"named by the flag": {
+			dir: t.TempDir(), flag: pin,
+			want: []string{"named by --fingerprint", "--fingerprint"}, not: []string{fingerprintsFile},
+		},
+		"named by the variable": {
+			dir: t.TempDir(), env: pin,
+			want: []string{"named by $" + fingerprintEnv}, not: []string{fingerprintsFile},
+		},
+		"kept in the file": {
+			dir: kept, want: []string{"--fingerprint", "remove the entry", fingerprintsFile},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(fingerprintEnv, tc.env)
+			args := []string{"zone", "list", "--server", srv.URL, "--token", "weg_x"}
+			if tc.flag != "" {
+				args = append(args, "--fingerprint", tc.flag)
+			}
+			_, _, err := runWith(t, &options{configDir: tc.dir}, args...)
+			if err == nil {
+				t.Fatal("a wrong pin was accepted")
+			}
+			for _, want := range append([]string{certs.Fingerprint(srv.Certificate()), pin}, tc.want...) {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("the error %q does not mention %q", err, want)
+				}
+			}
+			for _, not := range tc.not {
+				if strings.Contains(err.Error(), not) {
+					t.Errorf("the error %q mentions %q, which did not name the pin", err, not)
+				}
+			}
+			if strings.Contains(err.Error(), "no Wegweiser server answered") || hits.Load() != 0 {
+				t.Errorf("a refused key was reported as an outage, or reached the server: %v", err)
+			}
+		})
+	}
+}
+
+func TestARedirectToHTTPSIsRefusedWithTheAddressToUse(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		http.Redirect(w, r, "https://"+r.Host+r.RequestURI, http.StatusPermanentRedirect)
+	}))
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	for _, cmd := range [][]string{
+		{"zone", "list", "--server", srv.URL, "--token", "weg_x"},
+		{"health", "--server", srv.URL},
+	} {
+		hits.Store(0)
+		_, _, err := runWith(t, &options{configDir: t.TempDir()}, cmd...)
+		if err == nil {
+			t.Fatalf("%s: the redirect was followed to success", cmd[0])
+		}
+		if !strings.Contains(err.Error(), "use https://"+host) || !strings.Contains(err.Error(), "unencrypted") ||
+			strings.Contains(err.Error(), "no Wegweiser server answered") {
+			t.Errorf("%s: the error does not name the https address and the leak, or reads as an outage: %v", cmd[0], err)
+		}
+		if hits.Load() != 1 {
+			t.Errorf("%s: the server saw %d requests, want 1", cmd[0], hits.Load())
 		}
 	}
-	if strings.Contains(err.Error(), "no Wegweiser server answered") || hits.Load() != 0 {
-		t.Errorf("a refused key was reported as an outage, or reached the server: %v", err)
+}
+
+func TestAnInterruptedProbeIsNotAskedAbout(t *testing.T) {
+	srv, hits := tlsServer(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	f := clientFlags{opts: &options{configDir: t.TempDir(), ctx: ctx}}
+	if _, err := f.transport(srv.URL); !errors.Is(err, context.Canceled) {
+		t.Errorf("transport = %v, want the interrupt", err)
+	}
+	if hits.Load() != 0 {
+		t.Error("a request was sent")
 	}
 }
 

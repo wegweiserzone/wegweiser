@@ -78,8 +78,9 @@ func writePins(path string, held heldPins) error {
 // when that fails is the leaf's key compared with the pin. Verification is done
 // here, because switching off the standard one is what lets a pin stand in for
 // it; an empty pin matches nothing, so no path ends in a connection that is
-// neither verified nor pinned.
-func trusted(server, pin string, roots *x509.CertPool) *tls.Config {
+// neither verified nor pinned. named is the flag or variable the pin came from,
+// empty when it was kept in the file, so that a refusal says where to change it.
+func trusted(server, pin, named string, roots *x509.CertPool) *tls.Config {
 	host := hostOf(server)
 	return &tls.Config{
 		MinVersion: tls.VersionTLS12,
@@ -91,34 +92,41 @@ func trusted(server, pin string, roots *x509.CertPool) *tls.Config {
 				return nil
 			}
 			if len(cs.PeerCertificates) == 0 {
-				return &refusedKeyError{msg: server + " presented no certificate"}
+				return &declinedError{msg: server + " presented no certificate"}
 			}
 			presented := certs.Fingerprint(cs.PeerCertificates[0])
 			if pin != "" && presented == pin {
 				return nil
 			}
-			return &refusedKeyError{msg: refusal(server, presented, pin)}
+			return &declinedError{msg: refusal(server, presented, pin, named)}
 		},
 	}
 }
 
-// refusedKeyError is a certificate weg declined to trust. It is a type of its own
-// so that the client can tell it from a server that did not answer.
-type refusedKeyError struct{ msg string }
+// declinedError is an answer weg declined: a certificate it does not trust, or
+// a redirect it will not follow. It is a type of its own so that the client can
+// tell it from a server that did not answer.
+type declinedError struct{ msg string }
 
-func (e *refusedKeyError) Error() string { return e.msg }
+func (e *declinedError) Error() string { return e.msg }
 
-// refusal says which key was presented, which one was pinned, and how to go on.
-func refusal(server, presented, pin string) string {
+// refusal says which key was presented, which one was pinned and where from,
+// and how to go on.
+func refusal(server, presented, pin, named string) string {
 	compare := "Compare the fingerprint with the one the server logged at start, or with its Certificate page"
-	if pin == "" {
+	switch {
+	case pin == "":
 		return fmt.Sprintf("the certificate at %s is not vouched for by any root, and no key is pinned for it. "+
 			"It presents the key %s. %s, then pass it with --fingerprint or $%s",
 			server, presented, compare, fingerprintEnv)
+	case named != "":
+		return fmt.Sprintf("the certificate at %s presents the key %s, not the %s named by %s. %s. To trust "+
+			"the new key, name it with --fingerprint or $%s instead",
+			server, presented, pin, named, compare, fingerprintEnv)
 	}
-	return fmt.Sprintf("the certificate at %s presents the key %s, not the pinned %s. %s. To trust "+
-		"the new key, pass it with --fingerprint or $%s, or remove the entry for this server from %s",
-		server, presented, pin, compare, fingerprintEnv, fingerprintsFile)
+	return fmt.Sprintf("the certificate at %s presents the key %s, not the %s kept for it in %s. %s. To trust "+
+		"the new key, pass it with --fingerprint or $%s, or remove the entry for this server from that file",
+		server, presented, pin, fingerprintsFile, compare, fingerprintEnv)
 }
 
 // checkPin turns what a person typed as a fingerprint into the form
@@ -159,7 +167,7 @@ func hostOf(server string) string {
 
 // probe connects once to see whether the chain verifies and which key the
 // server holds. Nothing is sent.
-func probe(server string, roots *x509.CertPool) (fingerprint string, verified bool, err error) {
+func probe(ctx context.Context, server string, roots *x509.CertPool) (fingerprint string, verified bool, err error) {
 	u, err := url.Parse(server)
 	if err != nil {
 		return "", false, err
@@ -183,7 +191,7 @@ func probe(server string, roots *x509.CertPool) (fingerprint string, verified bo
 		},
 	}
 	conn, err := (&tls.Dialer{NetDialer: &net.Dialer{Timeout: 10 * time.Second}, Config: cfg}).
-		DialContext(context.Background(), "tcp", net.JoinHostPort(host, port))
+		DialContext(ctx, "tcp", net.JoinHostPort(host, port))
 	if err != nil {
 		return "", false, err
 	}
@@ -212,7 +220,10 @@ func (f *clientFlags) transport(server string) (http.RoundTripper, error) {
 	}
 	tr := base.Clone()
 
-	pin, held, path := firstNonEmpty(f.fingerprint, os.Getenv(fingerprintEnv)), heldPins{}, ""
+	pin, named, held, path := f.fingerprint, "--fingerprint", heldPins{}, ""
+	if pin == "" {
+		pin, named = os.Getenv(fingerprintEnv), "$"+fingerprintEnv
+	}
 	if pin != "" {
 		if pin, err = checkPin(pin); err != nil {
 			return nil, err
@@ -223,12 +234,22 @@ func (f *clientFlags) transport(server string) (http.RoundTripper, error) {
 		if held, path, err = f.opts.readPins(); err != nil {
 			return nil, err
 		}
-		pin = held.Servers[server]
+		pin, named = held.Servers[server], ""
 	}
-	if pin == "" {
+	// Behind a proxy the probe would dial past it, so there it is left out and
+	// the request itself reports the key it is shown, with the same advice.
+	if pin == "" && !proxied(tr, u) {
+		ctx := f.opts.ctx
+		if ctx == nil {
+			ctx = context.Background()
+		}
 		// A probe that fails is left to the request, which fails the same way
-		// and says so with the advice.
-		if fp, verified, perr := probe(server, f.roots); perr == nil && !verified {
+		// and says so with the advice. An interrupt is not.
+		fp, verified, perr := probe(ctx, server, f.roots)
+		if errors.Is(perr, context.Canceled) {
+			return nil, perr
+		}
+		if perr == nil && !verified {
 			action := fmt.Sprintf("trust the certificate of %s, whose key has the fingerprint %s. "+
 				"Compare it with the one the server logged at start, or its Certificate page; trust it", server, fp)
 			if cerr := confirm(f.opts, action); cerr != nil {
@@ -247,6 +268,16 @@ func (f *clientFlags) transport(server string) (http.RoundTripper, error) {
 			}
 		}
 	}
-	tr.TLSClientConfig = trusted(server, pin, f.roots)
+	tr.TLSClientConfig = trusted(server, pin, named, f.roots)
 	return tr, nil
+}
+
+// proxied says whether a request to u goes through a proxy. A proxy setting
+// that cannot be read counts, because the request will report it.
+func proxied(tr *http.Transport, u *url.URL) bool {
+	if tr.Proxy == nil {
+		return false
+	}
+	p, err := tr.Proxy(&http.Request{URL: u})
+	return err != nil || p != nil
 }

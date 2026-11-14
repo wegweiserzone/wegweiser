@@ -116,7 +116,7 @@ func (f *clientFlags) openClient(timeout time.Duration) (*gen.ClientWithResponse
 		return nil, err
 	}
 	return gen.NewClientWithResponses(server+basePath,
-		gen.WithHTTPClient(advising{&http.Client{Timeout: timeout, Transport: rt}, server, check}))
+		gen.WithHTTPClient(advising{httpClient(rt, timeout), server, check}))
 }
 
 // address is where the server is, by the precedence of D11, and what to check
@@ -164,12 +164,37 @@ func (f *clientFlags) dial(timeout time.Duration) (string, []gen.ClientOption, e
 	}
 
 	return server + basePath, []gen.ClientOption{
-		gen.WithHTTPClient(advising{&http.Client{Timeout: timeout, Transport: rt}, server, check}),
+		gen.WithHTTPClient(advising{httpClient(rt, timeout), server, check}),
 		gen.WithRequestEditorFn(func(_ context.Context, r *http.Request) error {
 			authenticate(r)
 			return nil
 		}),
 	}, nil
+}
+
+// httpClient is the client every command sends through.
+func httpClient(rt http.RoundTripper, timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, Transport: rt, CheckRedirect: noUpgrade}
+}
+
+// noUpgrade follows a redirect as Go does by default, except the one from
+// http:// to https:// on the same host, which a server gives a plain request
+// from another machine (D55). Followed, every later run would send its token in
+// the clear first, and against a certificate no root vouches for the request
+// would fail as if no server had answered. Refused, it says which address to
+// use, and the next run goes through the pin.
+func noUpgrade(r *http.Request, via []*http.Request) error {
+	prev := via[len(via)-1].URL
+	if prev.Scheme == "http" && r.URL.Scheme == "https" && r.URL.Hostname() == prev.Hostname() {
+		return &declinedError{msg: fmt.Sprintf(
+			"the server at http://%s answers HTTPS: use https://%s, or give the address without a scheme. "+
+				"This request already went out unencrypted, with any token it carried",
+			prev.Host, r.URL.Host)}
+	}
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	return nil
 }
 
 // isLoopback says whether the host is this machine's own: localhost or a
@@ -238,11 +263,11 @@ func (a advising) Do(r *http.Request) (*http.Response, error) {
 	// doing rather than the API's.
 	r.Header.Set("User-Agent", "weg/"+buildinfo.Get().Version)
 	resp, err := a.client.Do(r) //nolint:gosec // G704: the server the operator named is where weg is meant to go
-	var refused *refusedKeyError
-	if errors.As(err, &refused) {
-		// The server did answer; it is its key that is refused, and the
-		// message says what to do about that.
-		return nil, refused
+	var declined *declinedError
+	if errors.As(err, &declined) {
+		// The server did answer; it is its key or its redirect that is
+		// refused, and the message says what to do about that.
+		return nil, declined
 	}
 	if err != nil && !errors.Is(err, context.Canceled) {
 		return nil, fmt.Errorf("no Wegweiser server answered at %s (%s): %s",

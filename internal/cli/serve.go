@@ -475,7 +475,7 @@ func runServe(ctx context.Context, opts *options, cfg *config.Config, join joinF
 			Replicating: replicating, RaftDir: cfg.Cluster.Dir,
 		}
 	}
-	apiURL := "http://" + status.APIAddress
+	apiURL := apiURLFor(status.APIAddress)
 	where := "the API is on " + apiURL
 	if cfg.APIUI.Value {
 		where = "the API and the web interface are on " + apiURL
@@ -514,6 +514,28 @@ func runServe(ctx context.Context, opts *options, cfg *config.Config, join joinF
 	// listeners are brought down by the deferred shutdowns above, in the
 	// reverse of the order they came up.
 	return nil
+}
+
+// apiURLFor is the URL the API listening at addr is reached at, as weg and a
+// browser take it: plain HTTP on the machine itself, where it is still served,
+// and HTTPS everywhere else (D55). An API on every address is named by its
+// loopback one, which is where the next command most likely runs, and which
+// needs no pin.
+func apiURLFor(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "https://" + addr
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		if ip.To4() != nil {
+			return "http://" + net.JoinHostPort("127.0.0.1", port)
+		}
+		return "http://" + net.JoinHostPort("::1", port)
+	}
+	if isLoopback(host) {
+		return "http://" + addr
+	}
+	return "https://" + addr
 }
 
 // shutdown stops the DNS server, giving the queries in flight a deadline of

@@ -44,13 +44,20 @@ public API is unstable and may change without a deprecation period.
 
 #### API
 
-- Plain HTTP to the API from another machine is answered with a redirect to HTTPS. A proxy on
-  another machine has to speak HTTPS to it, and one on the same machine keeps working.
+- Plain HTTP to the API from another machine is answered with a redirect to HTTPS. A proxy, a
+  Prometheus scraping `/metrics` or a load balancer's health check of `/healthz` on another
+  machine has to speak HTTPS to it. On the same machine they keep working.
 
 #### CLI
 
 - `weg` takes an address without a scheme as HTTPS, unless it is a loopback one. A session
   `weg login` kept under such an address before is not found any more; sign in again.
+- Given an `http://` address of another machine, such as a `$WEG_SERVER` exported earlier,
+  `weg` stops at the server's redirect and names the address to use: `https://`, or no scheme
+  at all. A server of an earlier release, met during a rolling upgrade, still needs `http://`.
+- `weg serve` gives the API's address with `https://` when it listens on an address other than
+  loopback, and as `http://127.0.0.1` (or `http://[::1]`) when it listens on every address, in
+  the line saying where the API is and in the `export` line of the first start.
 
 #### Storage
 

@@ -49,7 +49,11 @@ type options struct {
 	// openBrowser sends a browser to an address. Nil runs $BROWSER or
 	// xdg-open; a test plays the browser itself.
 	openBrowser func(ctx context.Context, address string) error
-	printer     *output.Printer
+	// ctx is the running command's, which an interrupt cancels. It is set
+	// before the command runs, for the work done before its first request,
+	// such as looking at a server's certificate (D55).
+	ctx     context.Context
+	printer *output.Printer
 }
 
 // Printer returns the configured output printer. It is only valid after flag
@@ -201,6 +205,7 @@ func newRootCommand(opts *options) *cobra.Command {
 			}
 			opts.format = f
 			opts.printer = nil // rebuild with the resolved format
+			opts.ctx = c.Context()
 
 			// Cobra checks these itself once this hook is done, and says so
 			// with plain errors that would read as a failure to run. Checked
