@@ -99,3 +99,45 @@ Not offered: HTTP-01 and TLS-ALPN-01, client certificates, OCSP stapling, and HS
 browser applies to every port of the host. Managing every member's
 certificate from one member's interface is not built either; it would have to ask the others
 the way [D47](d47-status-asks-every-member.md) does.
+
+## Where this stands
+
+Built. The state, the listener and ACME are in `internal/certs`, which imports the store and
+`golang.org/x/crypto/acme` and never `internal/api`. The certificate, a waiting request and the
+ACME account sit under the key `tls` in the table `node_settings`, which is never exported or
+replicated. The routes are `GET`, `PUT` and `DELETE /certificate`, `POST`, `PUT` and `DELETE
+/certificate/request`, and `PUT /certificate/acme`, in `internal/api`. `weg certificate`
+(`show`, `upload`, `request`, `complete`, `acme`, `cancel`, `reset`) drives them, `weg serve`
+wires the listener in, and the interface has a *Certificate* page. The gauge
+`weg_api_certificate_expiry_timestamp_seconds` carries the expiry.
+
+The decision has the challenge record written through `internal/apply`. The `Presenter` in
+`internal/api` calls the server's own `PUT /zones/{zoneId}/rrsets` instead, so
+that forwarding to the leader, NOTIFY and the journal happen as for any other write, and
+`internal/certs` stays out of the API's way. `Present` returns once the zone's secondaries hold
+the new serial, after two minutes at most. A name and its wildcard share one record name, and
+`Present` replaces what the name holds, so authorizations run one at a time. An attempt is
+bounded at 30 minutes, a failed one is tried again after an hour, and the due check runs
+hourly.
+
+Every certificate route needs the `admin` scope, so a person without it sees no certificate
+state in the interface. The routes are node-local, so the page does not gate on how the
+cluster stands: it describes the member the browser is talking to.
+
+`weg` takes a scheme-less address as HTTPS unless it is a loopback one, and keeps a confirmed
+fingerprint in `fingerprints.json` beside `sessions.json`; `--fingerprint` and
+`$WEG_FINGERPRINT` name one instead. Sessions are kept under the address as written, so one
+opened under `http://host` is not found once the address is read as `https://host`, and the
+person signs in again. An explicit `http://` address to a remote server is not refused: the
+request goes out in the clear with its token once, and the server answers it with the
+redirect.
+
+There is no `WEG_ACME_ROOTS`. `make acme-interop` orders a certificate from Pebble in a
+container, gives the server Pebble's root through `SSL_CERT_FILE`, which Go reads for its
+system roots, and checks the issuer the API then serves. It needs podman and is not part of
+`make check`. The server has no setting of its own for an ACME-only root, so a CA inside the
+network with a private root needs the same variable, which replaces the system roots for the
+whole process.
+
+Still not built: HTTP-01 and TLS-ALPN-01, client certificates, OCSP stapling, HSTS, and
+managing another member's certificate from one member's page, as the decision already says.

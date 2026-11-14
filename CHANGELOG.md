@@ -49,7 +49,14 @@ public API is unstable and may change without a deprecation period.
 
 #### CLI
 
-- `weg` takes an address without a scheme as HTTPS, unless it is a loopback one.
+- `weg` takes an address without a scheme as HTTPS, unless it is a loopback one. A session
+  `weg login` kept under such an address before is not found any more; sign in again.
+
+#### Storage
+
+- The database gains a table, `node_settings`. A server of an earlier release refuses to start
+  on a database that has it and says so, so take a backup before upgrading; going back means
+  restoring that backup.
 
 ## [0.9.0] - 2026-11-01
 
