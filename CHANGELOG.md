@@ -29,6 +29,10 @@ public API is unstable and may change without a deprecation period.
 - `weg certificate` shows and replaces the certificate a server answers under.
 - `weg certificate acme` sets it up.
 
+#### Web interface
+
+- *Certificate* shows the certificate the server answers under and replaces it.
+
 #### Observation
 
 - `weg_api_certificate_expiry_timestamp_seconds` says when the certificate the API answers

@@ -63,6 +63,11 @@
       icon: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4.5 20a7.5 7.5 0 0 1 15 0",
     },
     {
+      href: "/certificate",
+      label: "Certificate",
+      icon: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h4",
+    },
+    {
       href: "/settings",
       label: "Settings",
       icon: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 2v3M12 19v3M4.2 4.2l2.2 2.2M17.6 17.6l2.2 2.2M2 12h3M19 12h3M4.2 19.8l2.2-2.2M17.6 6.4l2.2-2.2",

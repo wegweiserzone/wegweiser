@@ -46,6 +46,7 @@
     { key: "t", label: "Tokens", href: "/tokens" },
     { key: "k", label: "Keys", href: "/keys" },
     { key: "p", label: "Providers", href: "/providers" },
+    { key: "e", label: "Certificate", href: "/certificate" },
     // The comma rather than a letter, because that is the key every other
     // application puts settings on and the letters that fit are taken.
     { key: ",", label: "Settings", href: "/settings" },

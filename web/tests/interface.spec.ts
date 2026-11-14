@@ -70,7 +70,7 @@ test("every section in the rail leads somewhere", async ({ page, server }) => {
   await signIn(page, server);
 
   const sections = page.getByLabel("Sections").getByRole("link");
-  await expect(sections).toHaveCount(11);
+  await expect(sections).toHaveCount(12);
   for (const name of [
     "Overview",
     "Zones",
@@ -82,6 +82,7 @@ test("every section in the rail leads somewhere", async ({ page, server }) => {
     "Tokens",
     "Keys",
     "Providers",
+    "Certificate",
     "Settings",
   ]) {
     await expect(page.getByLabel("Sections").getByRole("link", { name })).toBeVisible();
