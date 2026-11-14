@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
 	"github.com/wegweiserzone/wegweiser/internal/buildinfo"
@@ -48,6 +50,12 @@ type clientFlags struct {
 	server string
 	token  string
 
+	// fingerprint is the key to trust when the chain is not verified (D55).
+	fingerprint string
+
+	// roots verifies the server's chain; nil is the system's. Tests inject one.
+	roots *x509.CertPool
+
 	// opts says where the sessions weg login opened are kept.
 	opts *options
 }
@@ -59,6 +67,13 @@ func (f *clientFlags) register(cmd *cobra.Command) {
 		"address of the Wegweiser API (default "+defaultServer+", or $"+serverEnv+")")
 	cmd.PersistentFlags().StringVar(&f.token, "token", "",
 		"API token (default $"+tokenEnv+")")
+	f.registerFingerprint(cmd.PersistentFlags())
+}
+
+// registerFingerprint adds --fingerprint to a set of flags.
+func (f *clientFlags) registerFingerprint(flags *pflag.FlagSet) {
+	flags.StringVar(&f.fingerprint, "fingerprint", "",
+		"key fingerprint of the server's own certificate to trust (default $"+fingerprintEnv+")")
 }
 
 // registerServer adds --server alone, for a command that opens or ends a
@@ -66,6 +81,7 @@ func (f *clientFlags) register(cmd *cobra.Command) {
 func (f *clientFlags) registerServer(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.server, "server", "",
 		"address of the Wegweiser API (default "+defaultServer+", or $"+serverEnv+")")
+	f.registerFingerprint(cmd.Flags())
 }
 
 // client builds a client for the configured server.
@@ -95,8 +111,12 @@ func (f *clientFlags) streamClient() (*gen.Client, error) {
 // endpoint exists to avoid.
 func (f *clientFlags) openClient(timeout time.Duration) (*gen.ClientWithResponses, error) {
 	server, check := f.address()
+	rt, err := f.transport(server)
+	if err != nil {
+		return nil, err
+	}
 	return gen.NewClientWithResponses(server+basePath,
-		gen.WithHTTPClient(advising{&http.Client{Timeout: timeout}, server, check}))
+		gen.WithHTTPClient(advising{&http.Client{Timeout: timeout, Transport: rt}, server, check}))
 }
 
 // address is where the server is, by the precedence of D11, and what to check
@@ -113,7 +133,11 @@ func (f *clientFlags) address() (server, check string) {
 		server, check = defaultServer, "is it running? Name another with --server or $"+serverEnv+"."
 	}
 	if !strings.Contains(server, "://") {
-		server = "http://" + server
+		// HTTPS, because the API speaks it everywhere but on the machine itself (D55).
+		server = "https://" + server
+		if isLoopback(hostOf(server)) {
+			server = "http://" + strings.TrimPrefix(server, "https://")
+		}
 	}
 	return strings.TrimSuffix(server, "/"), check
 }
@@ -121,6 +145,10 @@ func (f *clientFlags) address() (server, check string) {
 // dial works out where the server is and how to authenticate to it.
 func (f *clientFlags) dial(timeout time.Duration) (string, []gen.ClientOption, error) {
 	server, check := f.address()
+	rt, err := f.transport(server)
+	if err != nil {
+		return "", nil, err
+	}
 
 	// A token named for this command beats a session opened earlier, because
 	// it is what the person meant just now (D52).
@@ -128,20 +156,27 @@ func (f *clientFlags) dial(timeout time.Duration) (string, []gen.ClientOption, e
 	if token := firstNonEmpty(f.token, os.Getenv(tokenEnv)); token != "" {
 		authenticate = func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
 	} else {
-		held, err := f.opts.sessionAt(server, time.Now())
-		if err != nil {
-			return "", nil, err
+		held, serr := f.opts.sessionAt(server, time.Now())
+		if serr != nil {
+			return "", nil, serr
 		}
 		authenticate = held.attach
 	}
 
 	return server + basePath, []gen.ClientOption{
-		gen.WithHTTPClient(advising{&http.Client{Timeout: timeout}, server, check}),
+		gen.WithHTTPClient(advising{&http.Client{Timeout: timeout, Transport: rt}, server, check}),
 		gen.WithRequestEditorFn(func(_ context.Context, r *http.Request) error {
 			authenticate(r)
 			return nil
 		}),
 	}, nil
+}
+
+// isLoopback says whether the host is this machine's own: localhost or a
+// loopback address, where plain HTTP is still served (D55).
+func isLoopback(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
 // configuredServer is where the file says the API on this machine listens, or
@@ -203,6 +238,12 @@ func (a advising) Do(r *http.Request) (*http.Response, error) {
 	// doing rather than the API's.
 	r.Header.Set("User-Agent", "weg/"+buildinfo.Get().Version)
 	resp, err := a.client.Do(r) //nolint:gosec // G704: the server the operator named is where weg is meant to go
+	var refused *refusedKeyError
+	if errors.As(err, &refused) {
+		// The server did answer; it is its key that is refused, and the
+		// message says what to do about that.
+		return nil, refused
+	}
 	if err != nil && !errors.Is(err, context.Canceled) {
 		return nil, fmt.Errorf("no Wegweiser server answered at %s (%s): %s",
 			a.server, why(err), a.check)

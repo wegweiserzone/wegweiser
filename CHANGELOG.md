@@ -28,6 +28,8 @@ public API is unstable and may change without a deprecation period.
 
 - `weg certificate` shows and replaces the certificate a server answers under.
 - `weg certificate acme` sets it up.
+- `weg` trusts a server's own certificate once a person has compared its fingerprint, or when
+  it is named with `--fingerprint` or `$WEG_FINGERPRINT`, and keeps it beside the sessions.
 
 #### Web interface
 
@@ -44,6 +46,10 @@ public API is unstable and may change without a deprecation period.
 
 - Plain HTTP to the API from another machine is answered with a redirect to HTTPS. A proxy on
   another machine has to speak HTTPS to it, and one on the same machine keeps working.
+
+#### CLI
+
+- `weg` takes an address without a scheme as HTTPS, unless it is a loopback one.
 
 ## [0.9.0] - 2026-11-01
 

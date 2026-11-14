@@ -1,0 +1,306 @@
+package cli
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"io"
+	"log"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/wegweiserzone/wegweiser/internal/certs"
+)
+
+func TestASchemelessAddressIsHTTPSUnlessLoopback(t *testing.T) {
+	for in, want := range map[string]string{
+		"ns1:8053":              "https://ns1:8053",
+		"10.0.0.5:8053":         "https://10.0.0.5:8053",
+		"localhost:8053":        "http://localhost:8053",
+		"127.0.0.1:8053":        "http://127.0.0.1:8053",
+		"[::1]:8053":            "http://[::1]:8053",
+		"http://ns1:8053":       "http://ns1:8053",
+		"https://127.0.0.1:1/":  "https://127.0.0.1:1",
+		"https://ns1:8053":      "https://ns1:8053",
+		"ns1.example.com":       "https://ns1.example.com",
+		"http://10.0.0.5:8053/": "http://10.0.0.5:8053",
+	} {
+		f := clientFlags{server: in}
+		if got, _ := f.address(); got != want {
+			t.Errorf("address(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// tlsServer answers every request with 204 under a self-signed certificate of
+// its own, which no root vouches for. The handshake errors a refused client
+// causes are not logged.
+func tlsServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "self"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, KeyUsage: x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hits atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	return srv, &hits
+}
+
+// get makes one request with a client holding cfg.
+func get(t *testing.T, url string, cfg *tls.Config) error {
+	t.Helper()
+	c := &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}, Timeout: 5 * time.Second}
+	t.Cleanup(c.CloseIdleConnections)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
+}
+
+func TestAPinnedKeyIsTrusted(t *testing.T) {
+	srv, _ := tlsServer(t)
+	pin := certs.Fingerprint(srv.Certificate())
+	if err := get(t, srv.URL, trusted(srv.URL, pin, nil)); err != nil {
+		t.Fatalf("a request to the pinned key failed: %v", err)
+	}
+}
+
+func TestAnotherKeyIsRefusedDespiteAPin(t *testing.T) {
+	srv, hits := tlsServer(t)
+	other, _ := tlsServer(t)
+	for name, pin := range map[string]string{
+		"another key": certs.Fingerprint(other.Certificate()),
+		"no pin":      "",
+	} {
+		if err := get(t, srv.URL, trusted(srv.URL, pin, nil)); err == nil {
+			t.Errorf("%s: the request went through", name)
+		}
+	}
+	if hits.Load() != 0 {
+		t.Errorf("the server saw %d requests, want none", hits.Load())
+	}
+}
+
+func TestAVerifiedCertificateNeedsNoPin(t *testing.T) {
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caTmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Test CA"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafTmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "leaf"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, KeyUsage: x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leafTmpl, ca, &leafKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{leafDER}, PrivateKey: leafKey}}}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+
+	roots := x509.NewCertPool()
+	roots.AddCert(ca)
+	if err := get(t, srv.URL, trusted(srv.URL, "", roots)); err != nil {
+		t.Errorf("a certificate the roots verify needed a pin: %v", err)
+	}
+	// The same certificate under a name it was not issued for does not verify.
+	wrong := strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)
+	if err := get(t, wrong, trusted(wrong, "", roots)); err == nil {
+		t.Error("a certificate was accepted for a name it does not carry")
+	}
+}
+
+func TestWithoutATerminalTheFingerprintIsNamed(t *testing.T) {
+	srv, hits := tlsServer(t)
+	_, _, err := runWith(t, &options{configDir: t.TempDir()}, "zone", "list", "--server", srv.URL, "--token", "weg_x")
+	if err == nil {
+		t.Fatal("an unknown certificate was used without anybody saying yes")
+	}
+	for _, want := range []string{certs.Fingerprint(srv.Certificate()), "--fingerprint"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the error %q does not mention %q", err, want)
+		}
+	}
+	if hits.Load() != 0 {
+		t.Error("a request was sent to a server nobody trusted")
+	}
+}
+
+func TestAFingerprintFlagBeatsTheFileAndIsNeverAsked(t *testing.T) {
+	srv, hits := tlsServer(t)
+	dir := t.TempDir()
+	good := certs.Fingerprint(srv.Certificate())
+	args := func(pin string) []string {
+		return []string{"zone", "list", "--server", srv.URL, "--token", "weg_x", "--fingerprint", pin}
+	}
+	// A file pin that would match does not rescue a flag that does not.
+	if err := writePins(filepath.Join(dir, fingerprintsFile), heldPins{Servers: map[string]string{srv.URL: good}}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := runWith(t, &options{configDir: dir, stdin: strings.NewReader("y\n")},
+		args("sha256:"+strings.Repeat("0", 64))...)
+	if err == nil || hits.Load() != 0 {
+		t.Fatalf("a wrong --fingerprint was accepted (err %v, %d requests)", err, hits.Load())
+	}
+	// And the right one is enough without any file.
+	if _, _, rerr := runWith(t, &options{configDir: t.TempDir()}, args(good)...); rerr != nil {
+		t.Logf("the pinned request ended with: %v", rerr)
+	}
+	if hits.Load() != 1 {
+		t.Errorf("the pinned request reached the server %d times, want 1", hits.Load())
+	}
+}
+
+func TestAPinIsKeptBesideTheSessions(t *testing.T) {
+	srv, hits := tlsServer(t)
+	dir := t.TempDir()
+	_, errOut, rerr := runWith(t, &options{configDir: dir, stdin: strings.NewReader("y\n")},
+		"zone", "list", "--server", srv.URL, "--token", "weg_x")
+	if rerr != nil {
+		t.Logf("the request ended with: %v", rerr)
+	}
+	if !strings.Contains(errOut, certs.Fingerprint(srv.Certificate())) {
+		t.Errorf("the question did not show the fingerprint: %q", errOut)
+	}
+
+	path := filepath.Join(dir, fingerprintsFile)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("no pin was kept: %v", err)
+	}
+	var held heldPins
+	if jerr := json.Unmarshal(raw, &held); jerr != nil || held.Servers[srv.URL] != certs.Fingerprint(srv.Certificate()) {
+		t.Errorf("the file holds %s", raw)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v, want 0600", info.Mode().Perm())
+	}
+
+	// Next time nobody is asked.
+	before := hits.Load()
+	if _, _, rerr := runWith(t, &options{configDir: dir}, "zone", "list", "--server", srv.URL, "--token", "weg_x"); rerr != nil {
+		t.Logf("the request ended with: %v", rerr)
+	}
+	if hits.Load() != before+1 {
+		t.Error("the kept pin was not used")
+	}
+}
+
+func TestAMismatchedPinIsReportedAsARefusalNotAnOutage(t *testing.T) {
+	srv, hits := tlsServer(t)
+	pin := "sha256:" + strings.Repeat("0", 64)
+	_, _, err := runWith(t, &options{configDir: t.TempDir()},
+		"zone", "list", "--server", srv.URL, "--token", "weg_x", "--fingerprint", pin)
+	if err == nil {
+		t.Fatal("a wrong pin was accepted")
+	}
+	for _, want := range []string{certs.Fingerprint(srv.Certificate()), pin, "--fingerprint", fingerprintsFile} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the error %q does not mention %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "no Wegweiser server answered") || hits.Load() != 0 {
+		t.Errorf("a refused key was reported as an outage, or reached the server: %v", err)
+	}
+}
+
+func TestAFingerprintThatIsNoFingerprintIsRefused(t *testing.T) {
+	good := strings.Repeat("ab", 32)
+	for pin, ok := range map[string]bool{
+		"sha256:" + good:                     true,
+		"SHA256:" + strings.ToUpper(good):    true,
+		"sha256:" + good[:62]:                false,
+		"sha256:" + good + "00":              false,
+		"sha256:" + strings.Repeat("zz", 32): false,
+		good:                                 false,
+		"":                                   false,
+	} {
+		got, err := checkPin(pin)
+		if ok != (err == nil) || (ok && got != "sha256:"+good) {
+			t.Errorf("checkPin(%q) = %q, %v", pin, got, err)
+		}
+	}
+}
+
+func TestACorruptPinFileDoesNotBlockANamedPinAndAnEmptyHostIsRefused(t *testing.T) {
+	srv, hits := tlsServer(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, fingerprintsFile), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pin := certs.Fingerprint(srv.Certificate())
+	if _, _, err := runWith(t, &options{configDir: dir}, "zone", "list", "--server", srv.URL,
+		"--token", "weg_x", "--fingerprint", pin); err != nil {
+		t.Logf("the request ended with: %v", err)
+	}
+	if hits.Load() != 1 {
+		t.Errorf("the named pin was blocked by the file: %d requests", hits.Load())
+	}
+	_, _, err := runWith(t, &options{configDir: dir}, "zone", "list", "--server", "https://:8053",
+		"--token", "weg_x", "--fingerprint", pin)
+	if err == nil || !strings.Contains(err.Error(), "no host") {
+		t.Errorf("an empty host was not refused: %v", err)
+	}
+}

@@ -102,28 +102,35 @@ func writeSessions(path string, held heldSessions, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	return writePrivate(path, append(raw, '\n'))
+}
+
+// writePrivate puts a file of weg's own beside itself and renames it into
+// place, readable by nobody but the owner, in a directory that is the owner's
+// alone. A reader never finds half of it.
+func writePrivate(path string, raw []byte) error {
 	dir := filepath.Dir(path)
 	if merr := os.MkdirAll(dir, 0o700); merr != nil {
-		return fmt.Errorf("make the directory to keep the session in: %w", merr)
+		return fmt.Errorf("make the directory to keep %s in: %w", filepath.Base(path), merr)
 	}
-	tmp, err := os.CreateTemp(dir, sessionsFile+".*")
+	tmp, err := os.CreateTemp(dir, filepath.Base(path)+".*")
 	if err != nil {
-		return fmt.Errorf("keep the session: %w", err)
+		return fmt.Errorf("keep %s: %w", filepath.Base(path), err)
 	}
 	defer os.Remove(tmp.Name())
 	if err := tmp.Chmod(0o600); err != nil {
 		tmp.Close()
-		return fmt.Errorf("keep the session: %w", err)
+		return fmt.Errorf("keep %s: %w", filepath.Base(path), err)
 	}
-	if _, err := tmp.Write(append(raw, '\n')); err != nil {
+	if _, err := tmp.Write(raw); err != nil {
 		tmp.Close()
-		return fmt.Errorf("keep the session: %w", err)
+		return fmt.Errorf("keep %s: %w", filepath.Base(path), err)
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("keep the session: %w", err)
+		return fmt.Errorf("keep %s: %w", filepath.Base(path), err)
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
-		return fmt.Errorf("keep the session: %w", err)
+		return fmt.Errorf("keep %s: %w", filepath.Base(path), err)
 	}
 	return nil
 }
