@@ -293,7 +293,7 @@ func newCertificateCancelCommand(opts *options, f *clientFlags) *cobra.Command {
 				return apiError(resp.StatusCode(), resp.Body)
 			}
 			return opts.Printer().Print(certificateCancelled{Cancelled: true}, func(w io.Writer) error {
-				_, werr := fmt.Fprintln(w, "the waiting request is cancelled, and its key is gone")
+				_, werr := fmt.Fprintln(w, "no request waits now")
 				return werr
 			})
 		},

@@ -178,7 +178,7 @@ func TestCertificateCancel(t *testing.T) {
 	if st := showCertificate(t, srv); st.Pending == nil {
 		t.Fatal("the request does not wait")
 	}
-	if out := mustRun(t, srv, "certificate", "cancel"); !strings.Contains(out, "cancelled") {
+	if out := mustRun(t, srv, "certificate", "cancel"); !strings.Contains(out, "no request waits") {
 		t.Errorf("cancel printed:\n%s", out)
 	}
 	if st := showCertificate(t, srv); st.Pending != nil {
