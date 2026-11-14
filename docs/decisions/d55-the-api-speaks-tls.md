@@ -115,10 +115,11 @@ The decision has the challenge record written through `internal/apply`. The `Pre
 `internal/api` calls the server's own `PUT /zones/{zoneId}/rrsets` instead, so
 that forwarding to the leader, NOTIFY and the journal happen as for any other write, and
 `internal/certs` stays out of the API's way. `Present` returns once the zone's secondaries hold
-the new serial, after two minutes at most. A name and its wildcard share one record name, and
-`Present` replaces what the name holds, so authorizations run one at a time. An attempt is
-bounded at 30 minutes, a failed one is tried again after an hour, and the due check runs
-hourly.
+the new serial, after two minutes at most. When they have not caught up by then, it logs that
+the zone's secondaries are behind and goes on with the order. A name and its wildcard share
+one record name, and `Present` replaces what the name holds, so authorizations run one at a
+time. An attempt is bounded at 30 minutes, a failed one is tried again after an hour, and
+the due check runs hourly.
 
 Every certificate route needs the `admin` scope, so a person without it sees no certificate
 state in the interface. The routes are node-local, so the page does not gate on how the

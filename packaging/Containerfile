@@ -86,8 +86,8 @@ LABEL org.opencontainers.image.source="https://github.com/wegweiserzone/wegweise
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.created="${DATE}"
 
-# The certificates a client in this image needs to reach an API over TLS. The
-# server itself makes no outbound connections.
+# The roots the server checks an ACME CA against, and a client in this image
+# an API over TLS.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
 COPY --from=build --chown=65532:65532 /out/ /

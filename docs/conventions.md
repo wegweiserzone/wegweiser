@@ -190,7 +190,6 @@ and the order is roughly what each costs against what it buys.
 | | Seam it uses |
 | --- | --- |
 | PostgreSQL | The `Store` interface, which is why persistence is an interface at all. |
-| TLS on the API and the interface, without a proxy in front | The API listener, plain HTTP today. [D55](decisions/d55-the-api-speaks-tls.md) says how: a self-signed certificate from the first start, replaced by an upload, a request the server writes or ACME, and each member holds its own. |
 | RFC 2136 updates, for DHCP and for ACME clients on other machines | `internal/apply`, so that an update is a commit like any other, and the TSIG keys of D28 to say who may send one. The scope fence does not list it, so it starts with a decision record. |
 | DNSSEC | Nothing yet. Signing touches the write path, the snapshot and the query path at once. |
 | DoT, DoH, DoQ | New listeners beside the two that exist. |

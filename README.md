@@ -171,8 +171,10 @@ prints what a server would start with and where each value came from. Everything
 in the database and is reachable through the API.
 
 The API listens on loopback by default, because it can change every zone this server answers
-for. Putting TLS and a reverse proxy in front of it is the intended way to expose it. A
-sandboxed systemd unit is in [packaging/systemd](packaging/systemd/wegweiser.service).
+for. It speaks TLS itself: a self-signed certificate from the first start, until an upload, a
+request the server writes or ACME replaces it. Plain HTTP is served only to the machine
+itself, and [D55](docs/decisions/d55-the-api-speaks-tls.md) says why. A reverse proxy in front
+is optional. A sandboxed systemd unit is in [packaging/systemd](packaging/systemd/wegweiser.service).
 
 ### Running a cluster
 
