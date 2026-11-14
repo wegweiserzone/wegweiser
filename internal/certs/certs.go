@@ -108,9 +108,10 @@ func Open(ctx context.Context, st store.Store, listen string, now func() time.Ti
 	}
 
 	var s state
-	if raw != nil {
+	stored := raw != nil
+	if stored {
 		if uerr := json.Unmarshal(raw, &s); uerr != nil {
-			return nil, fmt.Errorf("certs: decode state: %w", uerr)
+			return nil, unreadable(fmt.Errorf("certs: decode state: %w", uerr))
 		}
 	} else {
 		self, serr := newSelfSigned(listen, now())
@@ -132,11 +133,25 @@ func Open(ctx context.Context, st store.Store, listen string, now func() time.Ti
 
 	cert, info, berr := build(s)
 	if berr != nil {
-		return nil, berr
+		if !stored {
+			return nil, berr
+		}
+		return nil, unreadable(berr)
 	}
 	m.s = s
 	m.publish(cert, info)
 	return m, nil
+}
+
+// unreadable says what to do about stored state the server cannot start with.
+// weg certificate reset needs a running server, so it is no way out here.
+//
+// TODO(D55): no weg command clears the entry while the server is stopped; the
+// only way is SQL against the database, which this message names.
+func unreadable(err error) error {
+	return fmt.Errorf("%w. The server cannot start with the certificate it stored. With it stopped, "+
+		"deleting the row whose key is %q from the table node_settings makes it start with a new "+
+		"self-signed certificate, whose key no client has pinned yet", err, settingKey)
 }
 
 // build makes the served certificate and its description from the active

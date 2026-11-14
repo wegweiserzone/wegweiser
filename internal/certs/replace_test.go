@@ -347,12 +347,16 @@ func TestOpenFailsOnCorruptStateAndLeavesItAlone(t *testing.T) {
 		t.Fatalf("PutNodeSetting: %v", err)
 	}
 
-	if _, err := certs.Open(t.Context(), st, ":8053", func() time.Time { return testNow }); err == nil {
+	_, err := certs.Open(t.Context(), st, ":8053", func() time.Time { return testNow })
+	if err == nil {
 		t.Fatal("Open accepted corrupt state")
 	}
-	got, err := st.NodeSetting(t.Context(), "tls")
-	if err != nil || !bytes.Equal(got, garbage) {
-		t.Errorf("stored state = %q, %v; want it untouched", got, err)
+	if !strings.Contains(err.Error(), "node_settings") {
+		t.Errorf("the error %q does not say how to get the server started", err)
+	}
+	got, rerr := st.NodeSetting(t.Context(), "tls")
+	if rerr != nil || !bytes.Equal(got, garbage) {
+		t.Errorf("stored state = %q, %v; want it untouched", got, rerr)
 	}
 }
 
