@@ -44,9 +44,10 @@ public API is unstable and may change without a deprecation period.
 
 #### API
 
-- Plain HTTP to the API from another machine is answered with a redirect to HTTPS. A proxy, a
-  Prometheus scraping `/metrics` or a load balancer's health check of `/healthz` on another
-  machine has to speak HTTPS to it. On the same machine they keep working.
+- Plain HTTP to the API from another machine is answered with a redirect to HTTPS. A proxy or
+  a Prometheus scraping `/metrics` on another machine has to speak HTTPS to it. On the same
+  machine they keep working, and a health check of `/api/v1/healthz` keeps working from
+  anywhere.
 
 #### CLI
 

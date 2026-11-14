@@ -29,8 +29,10 @@ falls back to when that is removed.
 connection's first byte. A TLS handshake is served with the member's certificate. Plain HTTP
 from a loopback address is served as it is today, which keeps `weg` on the server and a proxy
 on the same host working unchanged. Plain HTTP from anywhere else is answered only with a
-redirect to the same address over HTTPS. A server left at the default `127.0.0.1:8053`
-behaves as it did before.
+redirect to the same address over HTTPS, with one exception: a `GET` or `HEAD` of
+`/api/v1/healthz` is served to anyone. It needs no credential and says only whether the member
+serves, and a load balancer's check that counts a redirect as healthy would otherwise call
+every member up. A server left at the default `127.0.0.1:8053` behaves as it did before.
 
 **Three sources replace the self-signed certificate, and one of them is in force at a time.**
 

@@ -78,6 +78,34 @@ func TestPlainFromElsewhereIsRedirected(t *testing.T) {
 	}
 }
 
+func TestAnOpenPathIsReadOverPlainFromAnywhere(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		method, path string
+		want         int
+	}{
+		{http.MethodGet, "/api/v1/healthz", http.StatusNoContent},
+		{http.MethodHead, "/api/v1/healthz", http.StatusNoContent},
+		{http.MethodPost, "/api/v1/healthz", http.StatusPermanentRedirect},
+		{http.MethodGet, "/api/v1/healthz/", http.StatusPermanentRedirect},
+		{http.MethodGet, "/api/v1/zones", http.StatusPermanentRedirect},
+	}
+	h := certs.Redirecting(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}), "/api/v1/healthz")
+	for _, tt := range tests {
+		r := httptest.NewRequest(tt.method, tt.path, http.NoBody)
+		r.Host = "host:8053"
+		r.RemoteAddr = "192.0.2.1:5000"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tt.want {
+			t.Errorf("%s %s: status = %d, want %d", tt.method, tt.path, w.Code, tt.want)
+		}
+	}
+}
+
 func TestPlainFromLoopbackIsServed(t *testing.T) {
 	t.Parallel()
 

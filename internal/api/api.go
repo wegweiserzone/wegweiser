@@ -38,6 +38,10 @@ const basePath = "/api/v1"
 // healthPath is the one endpoint that needs no credential.
 const healthPath = "/healthz"
 
+// HealthPath is where a health check finds healthPath, the one route the
+// listener answers over plain HTTP from anywhere (D55).
+const HealthPath = basePath + healthPath
+
 // requestTimeout bounds how long a request may occupy a handler. Every read
 // this API makes is one indexed query, so a request that reaches this has hit
 // something pathological rather than something slow.

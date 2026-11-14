@@ -431,7 +431,7 @@ func runServe(ctx context.Context, opts *options, cfg *config.Config, join joinF
 		return fmt.Errorf("listen on %s for the API: %w", cfg.APIListen.Value, lerr)
 	}
 	httpSrv := &http.Server{
-		Handler: certs.Redirecting(handler),
+		Handler: certs.Redirecting(handler, api.HealthPath),
 		// A header that never finishes arriving is how a connection is held
 		// open for free; the rest of the request is bounded by the handler.
 		ReadHeaderTimeout: 10 * time.Second,

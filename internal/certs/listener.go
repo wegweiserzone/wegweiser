@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"sync"
 	"time"
 )
@@ -177,10 +178,12 @@ func (p *peeked) Read(b []byte) (int, error) { return p.r.Read(b) }
 // Redirecting sends a plain request from another machine to the same address
 // over HTTPS, and serves one from this machine as it is (D55). A proxy on the
 // same machine keeps working without TLS; nothing else may put a credential on
-// the wire in the clear.
-func Redirecting(next http.Handler) http.Handler {
+// the wire in the clear. A GET or HEAD of one of the open paths is served to
+// anyone: they need no credential, and a health check that took the redirect
+// for an answer would call every member up.
+func Redirecting(next http.Handler, open ...string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.TLS == nil && !fromLoopback(r.RemoteAddr) {
+		if r.TLS == nil && !fromLoopback(r.RemoteAddr) && !readsOpen(r, open) {
 			if r.Host == "" {
 				http.Error(w, "a request over plain HTTP needs a Host header", http.StatusBadRequest)
 				return
@@ -191,6 +194,14 @@ func Redirecting(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// readsOpen is whether r only reads one of the open paths.
+func readsOpen(r *http.Request, open []string) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	return slices.Contains(open, r.URL.Path)
 }
 
 // fromLoopback is whether a host:port peer address is this machine. An address
