@@ -153,6 +153,10 @@ demo: ## Run a Wegweiser with something in it, to look at
 demo-stop: ## Stop the demo and remove its databases
 	@scripts/demo.sh stop
 
+.PHONY: acme-interop
+acme-interop: ## Order a certificate from Pebble (needs podman; not part of check)
+	@scripts/acme-interop.sh
+
 .PHONY: unit-check
 unit-check: ## Check the systemd unit for mistakes and score its exposure
 	systemd-analyze verify packaging/systemd/wegweiser.service || true
