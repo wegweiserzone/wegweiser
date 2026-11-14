@@ -65,6 +65,14 @@ public API is unstable and may change without a deprecation period.
   on a database that has it and says so, so take a backup before upgrading; going back means
   restoring that backup.
 
+### Security
+
+#### API
+
+- A sign-in through OpenID Connect that reaches the server over HTTPS takes an `https://`
+  redirect URI registered for the address the browser used, where there is one, so its code
+  comes back over HTTPS. Otherwise the first one listed for that address is taken, as before.
+
 ## [0.9.0] - 2026-11-01
 
 ### Added

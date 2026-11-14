@@ -182,7 +182,7 @@ func (s *Server) TryOIDCSignIn(
 func (s *Server) startOIDC(
 	ctx context.Context, p *apply.IdentityProvider, keys apply.SessionKeys, flow oidcFlow,
 ) (*signInRedirect, error) {
-	redirect, err := redirectFor(p.OIDC.RedirectURIs, hostOf(ctx))
+	redirect, err := redirectFor(p.OIDC.RedirectURIs, hostOf(ctx), secureOf(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -513,12 +513,27 @@ func (s *Server) sessionKeys(ctx context.Context) (apply.SessionKeys, error) {
 
 // redirectFor picks the registered redirect URI on the address the browser
 // used. Only one of the list is ever chosen, so a forged Host header picks
-// another registered one or none (D51).
-func redirectFor(registered []string, host string) (string, error) {
+// another registered one or none (D51). Of several on that address, the first
+// listed wins, except that a request over TLS takes an https one, so that a
+// sign-in over HTTPS does not send its code back over plain HTTP (D55). A
+// request that reached this server in the clear may have come through a proxy
+// that ended TLS, which is why it keeps the order of the list.
+func redirectFor(registered []string, host string, secure bool) (string, error) {
+	first := ""
 	for _, raw := range registered {
-		if u, err := url.Parse(raw); err == nil && strings.EqualFold(u.Host, host) {
+		u, err := url.Parse(raw)
+		if err != nil || !strings.EqualFold(u.Host, host) {
+			continue
+		}
+		if secure && strings.EqualFold(u.Scheme, "https") {
 			return raw, nil
 		}
+		if first == "" {
+			first = raw
+		}
+	}
+	if first != "" {
+		return first, nil
 	}
 	return "", fmt.Errorf("%s is not the address of any redirect URI the provider lists; "+
 		"register one for it with the provider and add it here", host)

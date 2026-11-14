@@ -573,3 +573,32 @@ func TestAFailingProviderDoesNotLockAnAddressOut(t *testing.T) {
 		t.Errorf("the sign-in after them landed at %s, want it through", landed)
 	}
 }
+
+func TestTheRedirectURIIsTheOneOnTheAddressAndSchemeUsed(t *testing.T) {
+	const (
+		plain  = "http://ns1:8053/api/v1/auth/oidc/callback"
+		secure = "https://ns1:8053/api/v1/auth/oidc/callback"
+		other  = "https://ns2:8053/api/v1/auth/oidc/callback"
+	)
+	for _, tc := range []struct {
+		name       string
+		registered []string
+		host       string
+		secure     bool
+		want       string
+	}{
+		{"a request over TLS takes the https one, listed second", []string{plain, secure}, "ns1:8053", true, secure},
+		{"a plain request takes the first listed, though it is https", []string{secure, plain}, "ns1:8053", false, secure},
+		{"a plain request takes the first listed, http", []string{plain, secure}, "ns1:8053", false, plain},
+		{"the only one on the address is taken", []string{other, plain}, "ns1:8053", true, plain},
+		{"the host is matched without regard to case", []string{secure}, "NS1:8053", true, secure},
+		{"another address is not taken", []string{other}, "ns1:8053", true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := redirectFor(tc.registered, tc.host, tc.secure)
+			if got != tc.want || (err == nil) != (tc.want != "") {
+				t.Errorf("redirectFor = %q, %v, want %q", got, err, tc.want)
+			}
+		})
+	}
+}
