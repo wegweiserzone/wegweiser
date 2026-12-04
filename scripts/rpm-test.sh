@@ -4,6 +4,10 @@
 # which has no running systemd: what the unit does is scripts/systemd-test.sh's
 # to check, under dpkg.
 #
+# The packages built for the test are not signed; only the repository signs
+# them. rpm 6, which Fedora carries, refuses an unsigned package unless told
+# not to check, hence --nosignature.
+#
 #   scripts/rpm-test.sh dist/wegweiser-0.0.1-1.x86_64.rpm dist/wegweiser-0.0.2-1.x86_64.rpm
 set -eu
 
@@ -23,9 +27,9 @@ echo "--- a configuration already there survives installation and upgrade"
 install -d -m 0755 /etc/wegweiser
 (umask 077 && printf 'dns:\n  listen: "127.0.0.1:53"\n' >"$config")
 before=$(sum "$config")
-rpm -i "$old"
+rpm -i --nosignature "$old"
 [ "$(sum "$config")" = "$before" ] || fail "the installation changed $config"
-rpm -U "$new"
+rpm -U --nosignature "$new"
 [ "$(sum "$config")" = "$before" ] || fail "the upgrade changed $config"
 echo ok
 
@@ -45,7 +49,7 @@ echo ok
 
 echo "--- a first installation writes the example as the configuration, mode 0600"
 rm -rf /etc/wegweiser
-rpm -i "$new"
+rpm -i --nosignature "$new"
 [ "$(sum "$config")" = "$(sum "$example")" ] || fail "$config is not the example"
 [ "$(stat -c '%a %U' "$config")" = "600 root" ] || fail "$config is $(stat -c '%a %U' "$config")"
 echo ok
