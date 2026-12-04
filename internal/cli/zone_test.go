@@ -311,9 +311,11 @@ func writeFile(t *testing.T, path, content string) {
 
 // TestZoneWithoutAToken has no t.Parallel anywhere in its chain: it clears the
 // environment variable a token would otherwise come from, and that is
-// process-wide.
+// process-wide. An empty configuration directory keeps a session the person
+// running the tests holds from standing in for the token.
 func TestZoneWithoutAToken(t *testing.T) {
 	t.Setenv(tokenEnv, "")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 	var stdout, stderr syncBuffer
 	code := Execute(t.Context(), []string{"zone", "export", "example.com"}, &stdout, &stderr)
