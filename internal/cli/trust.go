@@ -177,25 +177,29 @@ func probe(ctx context.Context, server string, roots *x509.CertPool) (fingerprin
 		port = "443"
 	}
 	host := u.Hostname()
-	cfg := &tls.Config{
-		MinVersion: tls.VersionTLS12,
-		ServerName: host,
-		//nolint:gosec // G402: only reads what the server presents; the answer decides what is trusted afterwards
-		InsecureSkipVerify: true,
-		VerifyConnection: func(cs tls.ConnectionState) error {
-			if len(cs.PeerCertificates) > 0 {
-				fingerprint = certs.Fingerprint(cs.PeerCertificates[0])
-			}
-			verified = verifyChain(cs, host, roots) == nil
-			return nil
-		},
-	}
+	// The handshake verifies as usual. A chain that does not verify still
+	// hands over what the server presented, inside the error.
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host, RootCAs: roots}
 	conn, err := (&tls.Dialer{NetDialer: &net.Dialer{Timeout: 10 * time.Second}, Config: cfg}).
 		DialContext(ctx, "tcp", net.JoinHostPort(host, port))
+	if unverified := (*tls.CertificateVerificationError)(nil); errors.As(err, &unverified) {
+		if len(unverified.UnverifiedCertificates) == 0 {
+			return "", false, err
+		}
+		return certs.Fingerprint(unverified.UnverifiedCertificates[0]), false, nil
+	}
 	if err != nil {
 		return "", false, err
 	}
-	return fingerprint, verified, conn.Close()
+	tc, ok := conn.(*tls.Conn)
+	if !ok {
+		return "", false, errors.Join(errors.New("the connection is not TLS"), conn.Close())
+	}
+	peers := tc.ConnectionState().PeerCertificates
+	if len(peers) == 0 {
+		return "", false, errors.Join(errors.New("the server presented no certificate"), conn.Close())
+	}
+	return certs.Fingerprint(peers[0]), true, conn.Close()
 }
 
 // transport is how to reach the server: the default for plain HTTP, and for
