@@ -177,12 +177,15 @@ func httpClient(rt http.RoundTripper, timeout time.Duration) *http.Client {
 	return &http.Client{Timeout: timeout, Transport: rt, CheckRedirect: noUpgrade}
 }
 
-// noUpgrade follows a redirect as Go does by default, except the one from
-// http:// to https:// on the same host, which a server gives a plain request
-// from another machine (D55). Followed, every later run would send its token in
-// the clear first, and against a certificate no root vouches for the request
-// would fail as if no server had answered. Refused, it says which address to
-// use, and the next run goes through the pin.
+// noUpgrade follows a redirect only where it came from: the same scheme and
+// the same host and port. Go would follow any other, and carry the token or
+// session along to a subdomain, or in the clear to http:// on the same host.
+//
+// The one from http:// to https:// on the same host is what a server gives a
+// plain request from another machine (D55). Followed, every later run would
+// send its token in the clear first, and against a certificate no root vouches
+// for the request would fail as if no server had answered. Refused, it says
+// which address to use, and the next run goes through the pin.
 func noUpgrade(r *http.Request, via []*http.Request) error {
 	prev := via[len(via)-1].URL
 	if prev.Scheme == "http" && r.URL.Scheme == "https" && r.URL.Hostname() == prev.Hostname() {
@@ -190,6 +193,12 @@ func noUpgrade(r *http.Request, via []*http.Request) error {
 			"the server at http://%s answers HTTPS: use https://%s, or give the address without a scheme. "+
 				"This request already went out unencrypted, with any token it carried",
 			prev.Host, r.URL.Host)}
+	}
+	if r.URL.Scheme != prev.Scheme || r.URL.Host != prev.Host {
+		return &declinedError{msg: fmt.Sprintf(
+			"the server at %s://%s redirects to %s://%s, and weg does not follow, since its token or session "+
+				"would go along. If that is the server meant, name it with --server",
+			prev.Scheme, prev.Host, r.URL.Scheme, r.URL.Host)}
 	}
 	if len(via) >= 10 {
 		return errors.New("stopped after 10 redirects")

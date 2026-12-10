@@ -327,6 +327,53 @@ func TestARedirectToHTTPSIsRefusedWithTheAddressToUse(t *testing.T) {
 	}
 }
 
+func TestARedirectElsewhereIsNotFollowedWithTheToken(t *testing.T) {
+	var reached atomic.Int32
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached.Add(1)
+	}))
+	t.Cleanup(elsewhere.Close)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+r.RequestURI, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(srv.Close)
+
+	_, _, err := runWith(t, &options{configDir: t.TempDir()}, "zone", "list", "--server", srv.URL, "--token", "weg_x")
+	if err == nil || !strings.Contains(err.Error(), "redirects to "+elsewhere.URL) ||
+		strings.Contains(err.Error(), "no Wegweiser server answered") {
+		t.Errorf("the error does not name where the redirect led, or reads as an outage: %v", err)
+	}
+	if reached.Load() != 0 {
+		t.Error("the redirect was followed, and the token with it")
+	}
+}
+
+func TestARedirectIsFollowedOnlyWhereItCameFrom(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		from, to string
+		follow   bool
+	}{
+		{"https://ns1.example.com/api/v1/zones", "https://ns1.example.com/api/v1/zones/", true},
+		{"http://127.0.0.1:8053/api/v1/zones", "http://127.0.0.1:8053/api/v1/zones/", true},
+		{"https://ns1.example.com/api/v1/zones", "http://ns1.example.com/api/v1/zones", false},
+		{"https://ns1.example.com/api/v1/zones", "https://login.ns1.example.com/api/v1/zones", false},
+		{"https://ns1.example.com:8053/api/v1/zones", "https://ns1.example.com:9053/api/v1/zones", false},
+		{"http://127.0.0.1:8053/api/v1/zones", "http://example.org/api/v1/zones", false},
+	} {
+		from, ferr := http.NewRequest(http.MethodGet, tc.from, http.NoBody)
+		to, terr := http.NewRequest(http.MethodGet, tc.to, http.NoBody)
+		if ferr != nil || terr != nil {
+			t.Fatalf("requests: %v, %v", ferr, terr)
+		}
+		err := noUpgrade(to, []*http.Request{from})
+		var declined *declinedError
+		if tc.follow != (err == nil) || (!tc.follow && !errors.As(err, &declined)) {
+			t.Errorf("%s -> %s: %v, want followed %v", tc.from, tc.to, err, tc.follow)
+		}
+	}
+}
+
 func TestAnInterruptedProbeIsNotAskedAbout(t *testing.T) {
 	srv, hits := tlsServer(t)
 	ctx, cancel := context.WithCancel(t.Context())

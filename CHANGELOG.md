@@ -8,7 +8,13 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
-Nothing yet.
+### Security
+
+#### CLI
+
+- `weg` follows a redirect only to the address it came from. One to `http://`, to another
+  host or to another port is refused and named, because the token or session would have
+  gone along with it.
 
 ## [0.10.0] - 2026-12-10
 
