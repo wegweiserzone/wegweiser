@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -79,11 +80,11 @@ func tlsServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
 }
 
 // get makes one request with a client holding cfg.
-func get(t *testing.T, url string, cfg *tls.Config) error {
+func get(t *testing.T, addr string, cfg *tls.Config) error {
 	t.Helper()
 	c := &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}, Timeout: 5 * time.Second}
 	t.Cleanup(c.CloseIdleConnections)
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, http.NoBody)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, addr, http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,6 +371,37 @@ func TestARedirectIsFollowedOnlyWhereItCameFrom(t *testing.T) {
 		var declined *declinedError
 		if tc.follow != (err == nil) || (!tc.follow && !errors.As(err, &declined)) {
 			t.Errorf("%s -> %s: %v, want followed %v", tc.from, tc.to, err, tc.follow)
+		}
+	}
+}
+
+// Behind a proxy the probe would dial past it, so it is left out. What decides
+// that is tested here rather than through transport, whose proxy comes from
+// the environment, which net/http reads once per process.
+func TestTheProbeIsLeftOutBehindAProxy(t *testing.T) {
+	t.Parallel()
+	server, err := url.Parse("https://ns1.example.com:8053")
+	if err != nil {
+		t.Fatal(err)
+	}
+	via, err := url.Parse("http://proxy.example.com:3128")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		proxy   func(*http.Request) (*url.URL, error)
+		proxied bool
+	}{
+		{"no proxy setting", nil, false},
+		{"a setting that leaves this server out", func(*http.Request) (*url.URL, error) { return nil, nil }, false},
+		{"a setting that names a proxy", func(*http.Request) (*url.URL, error) { return via, nil }, true},
+		{"a setting that cannot be read", func(*http.Request) (*url.URL, error) {
+			return nil, errors.New("invalid proxy address")
+		}, true},
+	} {
+		if got := proxied(&http.Transport{Proxy: tc.proxy}, server); got != tc.proxied {
+			t.Errorf("%s: proxied = %v, want %v", tc.name, got, tc.proxied)
 		}
 	}
 }
