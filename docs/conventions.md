@@ -227,6 +227,9 @@ Echo the query's QNAME casing in the response (0x20 encoding), do not echo store
 - Table-driven tests for protocol and zone logic. Cover wildcards, CNAME chains, empty
   non-terminals, case-insensitivity, 0x20, label lengths explicitly.
 - CI runs the race detector, `go vet`, `golangci-lint`.
+- CI upgrades a cluster of the last release to every change, one member at a time, and
+  checks that the data survives and that the release before refuses the database it
+  cannot read (`make upgrade-test`).
 - No global variables for state. Dependencies are injected.
 - Every exported symbol has a doc comment.
 - Architecture decisions land as a short record in `docs/decisions/`.

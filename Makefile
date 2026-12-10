@@ -157,6 +157,10 @@ demo-stop: ## Stop the demo and remove its databases
 acme-interop: ## Order a certificate from Pebble (needs podman; not part of check)
 	@scripts/acme-interop.sh
 
+.PHONY: upgrade-test
+upgrade-test: ## Upgrade a cluster of the last release to this tree (needs the tags; not part of check)
+	@scripts/upgrade-test.sh
+
 .PHONY: unit-check
 unit-check: ## Check the systemd unit for mistakes and score its exposure
 	systemd-analyze verify packaging/systemd/wegweiser.service || true

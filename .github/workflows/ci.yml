@@ -251,6 +251,27 @@ jobs:
           docker run --rm -v "$PWD:/src:ro" -w /src docker.io/library/ubuntu:24.04 \
             sh scripts/deb-minimal-test.sh dist/wegweiser_0.0.2_amd64.deb
 
+  # A cluster of the last release, upgraded to this tree one member at a time.
+  # The schema moves only forward and a rolling upgrade mixes two releases in
+  # one cluster, and no unit test sees either. On every pull request, so that a
+  # change that breaks the upgrade is caught there rather than at the tag.
+  upgrade:
+    name: Upgrade from the last release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The last release is found by its tag and built from it.
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26"
+          check-latest: true
+          cache: true
+
+      - name: Upgrade a cluster member by member
+        run: make upgrade-test
+
   fuzz:
     name: Fuzz smoke
     runs-on: ubuntu-latest
