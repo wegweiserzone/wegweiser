@@ -193,7 +193,7 @@ func (c *challenges) Present(ctx context.Context, name, value string) error {
 	c.ids[name] = append(c.ids[name], written.Record.Id)
 	c.mu.Unlock()
 
-	return c.settle(ctx, z.Name, z.SOA.Serial)
+	return c.settle(ctx, z.Name, zone.RecordID(written.Record.Id))
 }
 
 // CleanUp takes away the challenge records Present wrote at name. They are
@@ -262,16 +262,16 @@ func (c *challenges) call(ctx context.Context, method, path string, in, out any)
 	return rec.Code, fmt.Errorf("%s %s was answered %d: %s", method, path, rec.Code, *p.Detail)
 }
 
-// settle waits until every secondary of the zone holds a serial past before,
-// at most settleFor. One that does not is reported and not waited for: the
+// settle waits until every secondary of the zone holds the challenge record
+// rid, at most settleFor. One that does not is reported and not waited for: the
 // CA may ask this server, and an order that fails is tried again.
-func (c *challenges) settle(ctx context.Context, apex zone.Name, before zone.Serial) error {
+func (c *challenges) settle(ctx context.Context, apex zone.Name, rid zone.RecordID) error {
 	if c.s.secondaries == nil {
 		return nil
 	}
 	until := c.now().Add(settleFor)
 	for {
-		done, err := c.inStep(ctx, apex, before)
+		done, err := c.inStep(ctx, apex, rid)
 		if err != nil || done {
 			return err
 		}
@@ -288,10 +288,13 @@ func (c *challenges) settle(ctx context.Context, apex zone.Name, before zone.Ser
 	}
 }
 
-// inStep says whether every secondary of the zone is in step at the serial it
-// has here, and that serial is past before. On a member that does not lead,
-// the write arrives here through the log a moment after the leader took it.
-func (c *challenges) inStep(ctx context.Context, apex zone.Name, before zone.Serial) (bool, error) {
+// inStep says whether this member holds the challenge record rid and every
+// secondary of the zone is in step at the serial it has here. On a member that
+// does not lead, the write arrives through the log a moment after the leader
+// took it, and other writes to the zone may arrive first: a serial that has
+// merely moved says nothing, the record being here does. Read together, the
+// serial beside it includes it.
+func (c *challenges) inStep(ctx context.Context, apex zone.Name, rid zone.RecordID) (bool, error) {
 	var theirs []dns.ProbeStanding
 	for _, st := range c.s.secondaries.Standing() {
 		if st.Zone.Equal(apex) {
@@ -301,13 +304,27 @@ func (c *challenges) inStep(ctx context.Context, apex zone.Name, before zone.Ser
 	if len(theirs) == 0 {
 		return true, nil
 	}
-	z, err := c.s.store.ZoneByName(ctx, apex)
-	if err != nil {
+	var (
+		held bool
+		now  zone.Serial
+	)
+	err := c.s.store.View(ctx, func(r store.Reader) error {
+		_, rerr := r.RecordByID(ctx, rid)
+		if errors.Is(rerr, store.ErrNotFound) {
+			return nil
+		}
+		if rerr != nil {
+			return rerr
+		}
+		z, zerr := r.ZoneByName(ctx, apex)
+		if zerr != nil {
+			return zerr
+		}
+		held, now = true, z.SOA.Serial
+		return nil
+	})
+	if err != nil || !held {
 		return false, err
-	}
-	now := z.SOA.Serial
-	if !now.After(before) {
-		return false, nil
 	}
 	for _, st := range theirs {
 		if st.Outcome != dns.ProbeInStep || !st.Known || now.After(st.Serial) {

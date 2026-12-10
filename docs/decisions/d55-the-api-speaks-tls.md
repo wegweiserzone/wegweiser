@@ -120,8 +120,10 @@ API's way. Each challenge is a record of its own, commented with the member that
 not the whole RRset: members ordering one name, a wildcard on every member say, would
 otherwise overwrite each other's values, and the CA accepts any value the name holds. Before
 it writes, `Present` takes away what its own member left at the name from an interrupted
-order. `Present` returns once the zone's secondaries hold the new serial, after two minutes
-at most. When they have not caught up by then, it logs that the zone's secondaries are behind
+order. `Present` returns once its member holds the record and the zone's secondaries are in
+step at the serial beside it, after two minutes at most. A serial that has only moved is not
+enough: on a member that does not lead, other writes can arrive ahead of the challenge. When
+the secondaries have not caught up by then, it logs that the zone's secondaries are behind
 and goes on with the order. A name and its wildcard share one record name, so authorizations
 run one at a time. An attempt is bounded at 30 minutes, a failed one is tried again after an hour, and
 the due check runs hourly.

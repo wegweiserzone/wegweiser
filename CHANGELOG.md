@@ -8,6 +8,14 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
+### Fixed
+
+#### API
+
+- On a member that does not lead, an ACME order waits until the zone's secondaries hold its
+  challenge record. Before, a serial that other writes had moved was enough, and the CA
+  could be sent to ask before the record was there.
+
 ### Security
 
 #### CLI

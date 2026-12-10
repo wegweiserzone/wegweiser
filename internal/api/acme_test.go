@@ -256,6 +256,44 @@ func TestPresentWaitsForTheSecondaries(t *testing.T) {
 	})
 }
 
+// On a member that does not lead, other writes to the zone can arrive through
+// the log ahead of the challenge. The serial has moved then, and secondaries in
+// step at it do not hold the challenge yet.
+func TestASerialThatMovedIsNotTheChallengeArriving(t *testing.T) {
+	t.Parallel()
+	var h *harness
+	h = newHarness(t, func(cfg *Config) {
+		cfg.Secondaries = standings(func() []dns.ProbeStanding {
+			return []dns.ProbeStanding{{
+				Zone: zone.MustParseName("example.com."), Outcome: dns.ProbeInStep,
+				Serial: serialOf(t, h, "example.com."), Known: true,
+			}}
+		})
+	})
+	z := h.createZone("example.com.")
+	h.decode(h.do(http.MethodPost, "/zones/"+z.Id+"/records", gen.CreateRecord{
+		Name: "www.example.com.", Type: "A", Data: "192.0.2.1",
+	}), http.StatusCreated, nil)
+
+	p := presenterOf(t, h)
+	apex := zone.MustParseName("example.com.")
+	if done, err := p.inStep(t.Context(), apex, zone.RecordID("not-arrived-yet")); err != nil || done {
+		t.Errorf("in step = %v, %v before the challenge arrived; want not yet", done, err)
+	}
+
+	var waited atomic.Int32
+	p.after = func(time.Duration) <-chan time.Time {
+		waited.Add(1)
+		return time.After(0)
+	}
+	if err := p.Present(t.Context(), "_acme-challenge.example.com.", "v"); err != nil {
+		t.Fatalf("present: %v", err)
+	}
+	if waited.Load() != 0 {
+		t.Errorf("waited %d times once the challenge was here and the secondary in step, want none", waited.Load())
+	}
+}
+
 func TestPresentGivesUpWaitingAfterTwoMinutes(t *testing.T) {
 	t.Parallel()
 	var (
