@@ -24,8 +24,10 @@ const (
 	orderTimeout = 30 * time.Minute
 	// settleTimeout bounds what still runs when a shutdown cancelled the
 	// attempt: taking the records away and storing a certificate already
-	// issued.
-	settleTimeout = 2 * time.Minute
+	// issued, one after the other. Both take a write, which is quick or does
+	// not happen at all, and together they fit well inside the 30 s the
+	// systemd unit gives a stop.
+	settleTimeout = 10 * time.Second
 )
 
 // accountDoesNotExist is the problem a CA answers for an account it does not

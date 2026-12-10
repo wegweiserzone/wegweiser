@@ -79,8 +79,10 @@ SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 
 # A signal drains the queries in flight and exits successfully, so a restart
-# does not read as a crash. Long enough for that to finish, short enough that a
-# stuck process does not hold up a reboot.
+# does not read as a crash. Long enough for that to finish, and for an ACME
+# order cut short to take its challenge records away (settleTimeout in
+# internal/certs/acme.go), short enough that a stuck process does not hold up a
+# reboot.
 KillSignal=SIGTERM
 TimeoutStopSec=30
 Restart=on-failure
