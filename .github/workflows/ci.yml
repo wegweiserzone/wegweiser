@@ -1,10 +1,12 @@
 name: CI
 
+# A tag is not among the triggers: the release workflow calls this one and
+# publishes only once all of it has passed, so a tag would only run it twice.
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
+  workflow_call:
 
 # The default token needs nothing beyond reading the checkout.
 permissions:

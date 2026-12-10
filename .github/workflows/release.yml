@@ -15,29 +15,17 @@ env:
 
 jobs:
   # Publishing binaries nobody has run is worse than publishing none: the tag
-  # is permanent and a bad one has to be deleted rather than fixed. CI runs the
-  # same checks on this tag, but a release must not depend on somebody reading
-  # the other workflow's result before downloading.
-  verify:
-    name: Verify
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: "1.26"
-          check-latest: true
-          cache: true
-
-      - name: Test with race detector
-        run: go test -race -shuffle=on ./...
-
-      - name: Vulnerabilities
-        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+  # is permanent and a bad one has to be deleted rather than fixed. So the
+  # release runs all of CI on this tag itself, the packages, the browser tests
+  # and the upgrade from the last release included, and publishes nothing
+  # until every job of it has passed.
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
 
   binaries:
     name: Binaries
-    needs: verify
+    needs: ci
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -106,7 +94,7 @@ jobs:
 
   image:
     name: Image
-    needs: verify
+    needs: ci
     runs-on: ubuntu-latest
     permissions:
       contents: read
