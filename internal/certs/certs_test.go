@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"math/big"
 	"net"
 	"os"
@@ -135,7 +136,9 @@ func TestSelfSignedNamesTheMachine(t *testing.T) {
 	}
 }
 
-func TestTheKeyIsP256AndLivesTenYears(t *testing.T) {
+const day = 24 * time.Hour
+
+func TestTheKeyIsP256AndLivesWithinApplesLimit(t *testing.T) {
 	m := openManager(t, openStore(t), ":8053")
 	c := served(t, m)
 
@@ -144,11 +147,113 @@ func TestTheKeyIsP256AndLivesTenYears(t *testing.T) {
 		t.Fatalf("private key = %T, want ECDSA P-256", c.PrivateKey)
 	}
 	info := m.Current()
-	if want := testNow.AddDate(10, 0, 0); !info.NotAfter.Equal(want) {
+	if want := testNow.Add(800 * day); !info.NotAfter.Equal(want) {
 		t.Errorf("NotAfter = %v, want %v", info.NotAfter, want)
 	}
 	if info.NotBefore.After(testNow) {
 		t.Errorf("NotBefore %v is after now", info.NotBefore)
+	}
+	if life := info.NotAfter.Sub(info.NotBefore); life > 825*day {
+		t.Errorf("valid for %v, longer than the 825 days Apple accepts", life)
+	}
+}
+
+func TestTheSelfSignedIsRenewedUnderItsOwnKey(t *testing.T) {
+	st := openStore(t)
+	first := openManager(t, st, ":8053").Current()
+
+	at := func(now time.Time) certs.Info {
+		m, err := certs.Open(t.Context(), st, ":8053", func() time.Time { return now })
+		if err != nil {
+			t.Fatalf("certs.Open: %v", err)
+		}
+		return m.Current()
+	}
+
+	if got := at(testNow.Add(500 * day)); !got.NotAfter.Equal(first.NotAfter) {
+		t.Errorf("renewed with %v of its lifetime left", first.NotAfter.Sub(testNow.Add(500*day)))
+	}
+	later := testNow.Add(600 * day)
+	got := at(later)
+	if !got.NotAfter.Equal(later.Add(800 * day)) {
+		t.Errorf("NotAfter = %v, want it renewed to %v", got.NotAfter, later.Add(800*day))
+	}
+	if got.Fingerprint != first.Fingerprint {
+		t.Errorf("the renewal changed the key: %s, was %s", got.Fingerprint, first.Fingerprint)
+	}
+}
+
+func TestATenYearSelfSignedIsRenewedAtOpen(t *testing.T) {
+	st := openStore(t)
+	key := ecKey(t)
+	spki, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := certs.Fingerprint(&x509.Certificate{RawSubjectPublicKeyInfo: spki})
+	raw, err := json.Marshal(map[string]any{
+		"selfSigned": map[string][]byte{"chain": leafFor(t, &key.PublicKey, testNow.AddDate(10, 0, 0)), "key": pkcs8(t, key)},
+		"source":     "selfSigned",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Update(t.Context(), func(tx store.Tx) error {
+		return tx.PutNodeSetting(t.Context(), "tls", raw)
+	}); err != nil {
+		t.Fatalf("PutNodeSetting: %v", err)
+	}
+
+	got := openManager(t, st, ":8053").Current()
+	if !got.NotAfter.Equal(testNow.Add(800 * day)) {
+		t.Errorf("NotAfter = %v, want it renewed to 800 days", got.NotAfter)
+	}
+	if got.Fingerprint != old {
+		t.Errorf("the renewal changed the key: %s, was %s", got.Fingerprint, old)
+	}
+}
+
+// The member falls back to the self-signed certificate, so it is renewed
+// while another one is served.
+func TestTheSelfSignedIsRenewedBehindAnUpload(t *testing.T) {
+	st := openStore(t)
+	m := openManager(t, st, ":8053")
+	self := m.Current().Fingerprint
+	key := ecKey(t)
+	if _, err := m.Upload(t.Context(), leafFor(t, &key.PublicKey, testNow.AddDate(3, 0, 0)), pkcs8(t, key)); err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+
+	later := testNow.Add(600 * day)
+	again, err := certs.Open(t.Context(), st, ":8053", func() time.Time { return later })
+	if err != nil {
+		t.Fatalf("certs.Open: %v", err)
+	}
+	if again.Current().Source != certs.SourceUpload {
+		t.Fatalf("serves %s, want the upload still", again.Current().Source)
+	}
+	info, err := again.Reset(t.Context())
+	if err != nil {
+		t.Fatalf("Reset: %v", err)
+	}
+	if info.Fingerprint != self || !info.NotAfter.Equal(later.Add(800*day)) {
+		t.Errorf("Reset = %s until %v, want %s renewed until %v", info.Fingerprint, info.NotAfter, self, later.Add(800*day))
+	}
+}
+
+func TestRunRenewsTheSelfSigned(t *testing.T) {
+	clk := &clock{t: testNow}
+	m, err := certs.Open(t.Context(), openStore(t), ":8053", clk.now)
+	if err != nil {
+		t.Fatalf("certs.Open: %v", err)
+	}
+	self := m.Current().Fingerprint
+	r := startRun(t, m, nil, clk)
+
+	later := testNow.Add(600 * day)
+	r.tick(later)
+	if got := m.Current(); !got.NotAfter.Equal(later.Add(800*day)) || got.Fingerprint != self {
+		t.Errorf("serves %s until %v, want %s renewed until %v", got.Fingerprint, got.NotAfter, self, later.Add(800*day))
 	}
 }
 

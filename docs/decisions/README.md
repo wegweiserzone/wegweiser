@@ -83,6 +83,7 @@ before it gets a commit; see [CONTRIBUTING.md](../../CONTRIBUTING.md). Keep one 
 | **D53** | [Three kinds of page, the full width, and a dialog or a page by how much there is](d53-how-the-interface-is-laid-out.md) |
 | **D54** | [Wegweiser is installed from packages, out of a repository of its own](d54-installed-from-packages.md) |
 | **D55** | [The API speaks TLS, under a certificate each member holds for itself](d55-the-api-speaks-tls.md) |
+| **D56** | [The self-signed certificate lives 800 days and is renewed under its own key](d56-the-self-signed-certificate-is-renewed.md) |
 
 D18 through D28 were written as architecture decision records in a directory of their own.
 They are the same kind of document and were folded into one series, keeping the dates they

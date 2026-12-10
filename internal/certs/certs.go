@@ -96,7 +96,7 @@ type Manager struct {
 }
 
 // Open loads the persisted state, or makes the self-signed certificate and
-// stores it. listen is the API's listen address; a specific IP in it becomes a
+// stores it, and renews the self-signed one when it is due. listen is the API's listen address; a specific IP in it becomes a
 // name of the certificate. Stored state it cannot read makes Open fail, and
 // the stored bytes stay as they were: a pin is never silently replaced.
 func Open(ctx context.Context, st store.Store, listen string, now func() time.Time) (*Manager, error) {
@@ -140,7 +140,33 @@ func Open(ctx context.Context, st store.Store, listen string, now func() time.Ti
 	}
 	m.s = s
 	m.publish(cert, info)
+	if rerr := m.renewSelfSigned(ctx); rerr != nil {
+		return nil, rerr
+	}
 	return m, nil
+}
+
+// renewSelfSigned signs the self-signed certificate again under its own key
+// when that is due, also while another is served: it is what the member falls
+// back to.
+func (m *Manager) renewSelfSigned(ctx context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	p, due, err := renewedSelfSigned(m.s.SelfSigned, m.now())
+	if err != nil {
+		return unreadable(err)
+	}
+	if !due {
+		return nil
+	}
+	s := m.s
+	s.SelfSigned = p
+	if s.Active == nil {
+		_, err = m.commit(ctx, s)
+		return err
+	}
+	return m.persist(ctx, s)
 }
 
 // unreadable says what to do about stored state the server cannot start with.

@@ -15,6 +15,11 @@ public API is unstable and may change without a deprecation period.
 - On a member that does not lead, an ACME order waits until the zone's secondaries hold its
   challenge record. Before, a serial that other writes had moved was enough, and the CA
   could be sent to ask before the record was there.
+- A server's own certificate is valid for 800 days rather than ten years, because macOS and
+  iOS refuse one valid for longer than 825 days even when it is trusted by hand. Two thirds
+  into that it is renewed under the same key, so a fingerprint `weg` keeps stays good; a
+  browser told to accept the certificate asks again. One made by 0.10.0 is renewed at the
+  next start.
 
 ### Security
 

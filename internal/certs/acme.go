@@ -223,8 +223,9 @@ func (m *Manager) nextOrder() time.Time {
 	return info.NotBefore.Add(info.NotAfter.Sub(info.NotBefore) * 2 / 3)
 }
 
-// Run orders and renews the certificate through ACME, with p answering the
-// challenges, until ctx is done. It checks every hour and whenever
+// Run renews the self-signed certificate when it is due, and orders and
+// renews the certificate through ACME, with p answering the challenges, until
+// ctx is done. It checks every hour and whenever
 // [Manager.UseACME] wakes it. A failed order is recorded for
 // [Manager.ACMEStatus]; it and what cannot be recorded, a challenge record
 // that stays or a state that cannot be stored, go to report, which may be nil.
@@ -233,6 +234,9 @@ func (m *Manager) Run(ctx context.Context, p Presenter, report func(error)) {
 		report = func(error) {}
 	}
 	for {
+		if err := m.renewSelfSigned(ctx); err != nil {
+			report(err)
+		}
 		m.renew(ctx, p, report)
 		select {
 		case <-ctx.Done():
