@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
@@ -101,14 +103,25 @@ func (s *Server) zoneHolding(ctx context.Context, name zone.Name) (*zone.Zone, e
 }
 
 // challenges answers DNS-01 challenges by writing the record through this
-// server's own route, so that forwarding to the leader, NOTIFY and the
+// server's own routes, so that forwarding to the leader, NOTIFY and the
 // journal treat it as any other write (D55).
+//
+// Each challenge is a record of its own, not the RRset: members ordering the
+// same name, such as one wildcard on every member, would otherwise overwrite
+// each other's values. The CA accepts any value the name holds.
 type challenges struct {
 	s *Server
 	// api is the API's router, with the presenter as its caller.
 	api   http.Handler
 	now   func() time.Time
 	after func(time.Duration) <-chan time.Time
+	// mark is the comment on this member's challenge records, which tells
+	// them from another member's.
+	mark string
+
+	mu sync.Mutex
+	// ids are the records Present wrote, by name, for CleanUp to remove.
+	ids map[string][]string
 }
 
 // ACMEPresenter is what answers the challenges of the certificate manager's
@@ -125,6 +138,7 @@ func (s *Server) ACMEPresenter() certs.Presenter {
 		api:   s.apiHandler(asSystem("acme on "+who), s.forwarding),
 		now:   s.now,
 		after: time.After,
+		mark:  "ACME challenge of " + who,
 	}
 }
 
@@ -140,25 +154,65 @@ func asSystem(name string) func(http.Handler) http.Handler {
 }
 
 // Present writes the challenge record and waits for the zone's secondaries to
-// hold it.
+// hold it. What this member left at the name before, from an order that was
+// interrupted, is taken away first; another member's records stay.
 func (c *challenges) Present(ctx context.Context, name, value string) error {
 	z, err := c.zoneOf(ctx, name)
 	if err != nil {
 		return err
 	}
-	if err := c.replace(ctx, z.ID, name, []gen.RRsetMember{{Data: strconv.Quote(value)}}, "an ACME challenge"); err != nil {
+
+	var held gen.RecordPage
+	q := url.Values{"name": {name}, "type": {"TXT"}}
+	// shortcut: only the first page is read, which holds 100 records; a name
+	// with more challenge records than that is not a case worth paging for.
+	if _, err := c.call(ctx, http.MethodGet, "/zones/"+url.PathEscape(string(z.ID))+"/records?"+q.Encode(), nil, &held); err != nil {
 		return err
 	}
+	for i := range held.Items {
+		r := &held.Items[i]
+		if r.Comment == nil || *r.Comment != c.mark {
+			continue
+		}
+		if code, err := c.call(ctx, http.MethodDelete, "/records/"+url.PathEscape(r.Id), nil, nil); err != nil && code != http.StatusNotFound {
+			return err
+		}
+	}
+
+	ttl := int64(challengeTTL)
+	var written gen.RecordWritten
+	if _, err := c.call(ctx, http.MethodPost, "/zones/"+url.PathEscape(string(z.ID))+"/records", gen.CreateRecord{
+		Name: name, Type: "TXT", Ttl: &ttl, Data: strconv.Quote(value), Comment: &c.mark,
+	}, &written); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	if c.ids == nil {
+		c.ids = map[string][]string{}
+	}
+	c.ids[name] = append(c.ids[name], written.Record.Id)
+	c.mu.Unlock()
+
 	return c.settle(ctx, z.Name, z.SOA.Serial)
 }
 
-// CleanUp takes the challenge record away.
+// CleanUp takes away the challenge records Present wrote at name. They are
+// known by identifier rather than looked up, because on a member that does not
+// lead the write may not have arrived here yet.
 func (c *challenges) CleanUp(ctx context.Context, name string) error {
-	z, err := c.zoneOf(ctx, name)
-	if err != nil {
-		return err
+	c.mu.Lock()
+	ids := c.ids[name]
+	delete(c.ids, name)
+	c.mu.Unlock()
+
+	var errs []error
+	for _, id := range ids {
+		// Gone already: a later Present at the same name took it away.
+		if code, err := c.call(ctx, http.MethodDelete, "/records/"+url.PathEscape(id), nil, nil); err != nil && code != http.StatusNotFound {
+			errs = append(errs, err)
+		}
 	}
-	return c.replace(ctx, z.ID, name, []gen.RRsetMember{}, "the ACME challenge, answered")
+	return errors.Join(errs...)
 }
 
 // zoneOf is the zone a challenge record belongs in.
@@ -174,32 +228,38 @@ func (c *challenges) zoneOf(ctx context.Context, name string) (*zone.Zone, error
 	return z, err
 }
 
-// replace sets the TXT RRset at name through PUT /zones/{zoneId}/rrsets.
-func (c *challenges) replace(ctx context.Context, zid zone.ZoneID, name string, records []gen.RRsetMember, why string) error {
-	ttl := int64(challengeTTL)
-	body, err := json.Marshal(gen.ReplaceRRsets{
-		Rrsets:  []gen.RRset{{Name: name, Type: "TXT", Ttl: &ttl, Records: records}},
-		Comment: &why,
-	})
-	if err != nil {
-		return err
+// call sends a request through the API as the presenter, with in as its JSON
+// body when it is not nil, and decodes a successful answer into out when that
+// is not nil. Any other answer is an error; its status comes back either way.
+func (c *challenges) call(ctx context.Context, method, path string, in, out any) (int, error) {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return 0, err
+		}
+		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut,
-		basePath+"/zones/"+url.PathEscape(string(zid))+"/rrsets", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, basePath+path, body)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	rec := httptest.NewRecorder()
 	c.api.ServeHTTP(rec, req)
 	if rec.Code >= 200 && rec.Code < 300 {
-		return nil
+		if out == nil {
+			return rec.Code, nil
+		}
+		return rec.Code, json.Unmarshal(rec.Body.Bytes(), out)
 	}
 	var p gen.Problem
 	if json.Unmarshal(rec.Body.Bytes(), &p) != nil || p.Detail == nil {
-		return fmt.Errorf("writing %s was answered %d: %s", name, rec.Code, strings.TrimSpace(rec.Body.String()))
+		return rec.Code, fmt.Errorf("%s %s was answered %d: %s", method, path, rec.Code, strings.TrimSpace(rec.Body.String()))
 	}
-	return fmt.Errorf("writing %s was answered %d: %s", name, rec.Code, *p.Detail)
+	return rec.Code, fmt.Errorf("%s %s was answered %d: %s", method, path, rec.Code, *p.Detail)
 }
 
 // settle waits until every secondary of the zone holds a serial past before,

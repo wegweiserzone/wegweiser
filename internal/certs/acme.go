@@ -39,8 +39,9 @@ var directoryPresets = map[string]string{
 }
 
 // Presenter puts the DNS-01 challenge record into the zone and takes it away
-// (D55). name is absolute, "_acme-challenge.<name>.". Present replaces what
-// the name holds, so a record left by an interrupted order is overwritten.
+// (D55). name is absolute, "_acme-challenge.<name>.". Present takes away what
+// this server left at the name before, so a record left by an interrupted
+// order goes at the next one; another server's records stay.
 type Presenter interface {
 	Present(ctx context.Context, name, value string) error
 	CleanUp(ctx context.Context, name string) error
@@ -343,7 +344,7 @@ func (m *Manager) order(ctx context.Context, p Presenter, a acmeState, report fu
 		cctx, ccancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
 		defer ccancel()
 		for _, name := range presented {
-			// A record left behind is replaced at the next order.
+			// A record left behind is taken away at the next order.
 			if cerr := p.CleanUp(cctx, name); cerr != nil {
 				report(fmt.Errorf("certs: removing the challenge record %s: %w", name, cerr))
 			}
@@ -351,7 +352,7 @@ func (m *Manager) order(ctx context.Context, p Presenter, a acmeState, report fu
 	}()
 
 	// One authorization at a time: a name and its wildcard share one record
-	// name, and Present replaces what it holds.
+	// name, and Present takes away what this server left there.
 	for _, u := range o.AuthzURLs {
 		z, gerr := c.GetAuthorization(ctx, u)
 		if gerr != nil {

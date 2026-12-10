@@ -114,13 +114,16 @@ wires the listener in, and the interface has a *Certificate* page. The gauge
 `weg_api_certificate_expiry_timestamp_seconds` carries the expiry.
 
 The decision has the challenge record written through `internal/apply`. The `Presenter` in
-`internal/api` calls the server's own `PUT /zones/{zoneId}/rrsets` instead, so
-that forwarding to the leader, NOTIFY and the journal happen as for any other write, and
-`internal/certs` stays out of the API's way. `Present` returns once the zone's secondaries hold
-the new serial, after two minutes at most. When they have not caught up by then, it logs that
-the zone's secondaries are behind and goes on with the order. A name and its wildcard share
-one record name, and `Present` replaces what the name holds, so authorizations run one at a
-time. An attempt is bounded at 30 minutes, a failed one is tried again after an hour, and
+`internal/api` calls the server's own record routes instead, so that forwarding to the leader,
+NOTIFY and the journal happen as for any other write, and `internal/certs` stays out of the
+API's way. Each challenge is a record of its own, commented with the member that wrote it, and
+not the whole RRset: members ordering one name, a wildcard on every member say, would
+otherwise overwrite each other's values, and the CA accepts any value the name holds. Before
+it writes, `Present` takes away what its own member left at the name from an interrupted
+order. `Present` returns once the zone's secondaries hold the new serial, after two minutes
+at most. When they have not caught up by then, it logs that the zone's secondaries are behind
+and goes on with the order. A name and its wildcard share one record name, so authorizations
+run one at a time. An attempt is bounded at 30 minutes, a failed one is tried again after an hour, and
 the due check runs hourly.
 
 Every certificate route needs the `admin` scope, so a person without it sees no certificate

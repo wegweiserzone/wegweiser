@@ -127,6 +127,41 @@ func TestPresentReplacesWhatAnEarlierOrderLeft(t *testing.T) {
 	if got := h.answers(name, zone.TypeTXT); len(got) != 1 || !strings.Contains(got[0], "this-order") {
 		t.Errorf("the zone answers %v, want the last value alone", got)
 	}
+	// The record the first Present wrote is gone already; that is no error.
+	if err := p.CleanUp(t.Context(), name); err != nil {
+		t.Fatalf("clean up: %v", err)
+	}
+	if got := h.answers(name, zone.TypeTXT); len(got) != 0 {
+		t.Errorf("the zone still answers %v once the challenge is taken away", got)
+	}
+}
+
+// Members ordering one name, such as a wildcard on every member, each answer
+// their own challenge without taking the other's away.
+func TestMembersOrderingOneNameKeepEachOthersChallenge(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.createZone("example.com.")
+
+	const name = "_acme-challenge.example.com."
+	ns1 := presenterOf(t, h)
+	ns2 := &challenges{s: ns1.s, api: ns1.api, now: ns1.now, after: ns1.after, mark: "ACME challenge of ns2"}
+	if err := ns1.Present(t.Context(), name, "from-ns1"); err != nil {
+		t.Fatalf("present on ns1: %v", err)
+	}
+	if err := ns2.Present(t.Context(), name, "from-ns2"); err != nil {
+		t.Fatalf("present on ns2: %v", err)
+	}
+	if got := h.answers(name, zone.TypeTXT); len(got) != 2 {
+		t.Errorf("the zone answers %v, want both members' values", got)
+	}
+
+	if err := ns1.CleanUp(t.Context(), name); err != nil {
+		t.Fatalf("clean up on ns1: %v", err)
+	}
+	if got := h.answers(name, zone.TypeTXT); len(got) != 1 || !strings.Contains(got[0], "from-ns2") {
+		t.Errorf("the zone answers %v once ns1 is done, want ns2's value alone", got)
+	}
 }
 
 func TestPresentNeedsAZone(t *testing.T) {
