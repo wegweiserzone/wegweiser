@@ -79,6 +79,10 @@ its public key and asked once, and the answer is kept beside their sessions. A p
 it with `--fingerprint` or `$WEG_FINGERPRINT`. The member writes the fingerprint to its log
 at start and the interface shows it, so it can be checked somewhere other than where it was
 offered. It is the public key that is pinned, so a renewal that keeps the key keeps the pin.
+An ACME order makes a new key every time, so a pin on an ACME certificate breaks at the next
+renewal. A private ACME CA is trusted instead: its root goes into the system's store on the
+machine running `weg`, or on Linux into a file named by `$SSL_CERT_FILE`, which then stands
+in for the system's bundle.
 An address given to `weg` without a scheme is taken as HTTPS unless it is a loopback one, so
 a token is not sent across the network in the clear by default.
 
