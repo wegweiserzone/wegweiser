@@ -319,7 +319,7 @@ jobs:
           cache: true
 
       # A short run on every push catches regressions against the seed corpus.
-      # Long campaigns run on a schedule once the wire parser exists.
+      # The long campaigns run every night, in fuzz.yml.
       - name: Fuzz targets briefly
         run: make fuzz FUZZTIME=20s
 
