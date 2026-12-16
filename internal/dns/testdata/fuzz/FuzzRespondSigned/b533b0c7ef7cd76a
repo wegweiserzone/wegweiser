@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("0000\x00\x01\x00\x00\x00\x0000\x03000\x000000\t000000000\a0000000\x03000\x00\x00\xfa000000\x00\x00")
+bool(false)
+bool(true)

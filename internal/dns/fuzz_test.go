@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"net/netip"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	wire "github.com/miekg/dns"
 
@@ -160,27 +163,201 @@ func FuzzRespond(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, query []byte, overTCP bool) {
-		tr := UDP
-		if overTCP {
-			tr = TCP
-		}
-
 		// A responder per call rather than one for the whole target: it holds
 		// scratch and is documented as belonging to a single goroutine, so
 		// sharing one here would test something other than the code.
-		r := NewResponder(DefaultLimits())
-		packed, err := r.Respond(snap, query, testClient, tr, make([]byte, wire.MaxMsgSize))
+		respondChecked(t, NewResponder(DefaultLimits()), snap, query, overTCP)
+	})
+}
 
+// respondChecked answers query with r and asserts what must hold of the
+// outcome: a readable response, or a deliberate drop and nothing else.
+func respondChecked(t *testing.T, r *Responder, snap *Snapshot, query []byte, overTCP bool) {
+	t.Helper()
+
+	tr := UDP
+	if overTCP {
+		tr = TCP
+	}
+	packed, err := r.Respond(snap, query, testClient, tr, make([]byte, wire.MaxMsgSize))
+	if err != nil {
+		if packed != nil {
+			t.Fatalf("%d octets came back alongside the error %v", len(packed), err)
+		}
+		if !errors.Is(err, ErrUnanswerable) {
+			t.Fatalf("a query failed for a reason other than being unanswerable: %v", err)
+		}
+		return
+	}
+	checkResponse(t, query, packed, tr)
+}
+
+// FuzzRespondSigned is FuzzRespond against a responder that holds TSIG keys
+// and cookie secrets. Without them both checks return at once, and they are
+// the two that read attacker-chosen bytes before anything is decided: a
+// signature is verified, and a cookie recomputed, for anyone who sends one.
+//
+// Random bytes almost never make a TSIG record naming a key this server holds,
+// so the seeds are real signed queries and spoiled copies of them. They are
+// made at the start of each run, because a signature is only good for the
+// fudge around its time and a Server Cookie for an hour: seeds kept from an
+// earlier run would by then test only the refusals.
+func FuzzRespondSigned(f *testing.F) {
+	snap := resolveFixture(f)
+
+	held := []TSIGKey{
+		testKey("secondary.example.com.", zone.HMACSHA256),
+		testKey("other.example.com.", zone.HMACSHA512),
+	}
+	keys := ring(held...)
+	secrets := CookieSecrets{
+		Current:  CookieSecret{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16},
+		Previous: CookieSecret{16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
+	}
+
+	sign := func(m *wire.Msg, key TSIGKey, at time.Time) []byte {
+		m.SetTsig(key.Name.String(), key.Algorithm.String(), tsigFudge, at.Unix())
+		b, _, err := wire.TsigGenerate(m, key.base64Secret(), "", false)
 		if err != nil {
-			if packed != nil {
-				t.Fatalf("%d octets came back alongside the error %v", len(packed), err)
-			}
-			if !errors.Is(err, ErrUnanswerable) {
-				t.Fatalf("a query failed for a reason other than being unanswerable: %v", err)
+			f.Fatalf("sign a seed: %v", err)
+		}
+		return b
+	}
+	question := func(name string, qtype uint16) *wire.Msg {
+		m := new(wire.Msg)
+		m.SetQuestion(name, qtype)
+		m.Id = queryID
+		return m
+	}
+
+	var seeds [][]byte
+	now := time.Now()
+	stranger := testKey("stranger.example.com.", zone.HMACSHA256)
+	for _, key := range held {
+		seeds = append(seeds,
+			sign(question("www.example.com.", wire.TypeA), key, now),
+			sign(question("example.com.", wire.TypeSOA), key, now),
+			sign(question("example.com.", wire.TypeAXFR), key, now),
+			sign(question("www.example.com.", wire.TypeA), key, now.Add(-2*tsigFudge*time.Second)),
+		)
+		spoiled := sign(question("www.example.com.", wire.TypeA), key, now)
+		spoiled[len(spoiled)-8] ^= 0xFF // inside the MAC, ahead of the original ID and error
+		seeds = append(seeds, spoiled, spoiled[:len(spoiled)-12])
+	}
+	seeds = append(seeds, sign(question("www.example.com.", wire.TypeA), stranger, now))
+
+	client := []byte{0xC1, 0x1E, 0x47, 0x00, 0xC0, 0x0C, 0x1E, 0x5A}
+	elsewhere := netip.MustParseAddr("198.51.100.7")
+	for _, cookie := range [][]byte{
+		client,
+		heldCookie(secrets.Current, client, testClient, 0),
+		heldCookie(secrets.Previous, client, testClient, 0),
+		heldCookie(secrets.Current, client, testClient, -2*cookieRenewAge),
+		heldCookie(secrets.Current, client, testClient, 2*cookieMaxSkew),
+		heldCookie(secrets.Current, client, elsewhere, 0),
+	} {
+		m := question("www.example.com.", wire.TypeA)
+		withCookie(cookie)(m)
+		if b, err := m.Pack(); err == nil {
+			seeds = append(seeds, b)
+		}
+		signed := question("www.example.com.", wire.TypeA)
+		withCookie(cookie)(signed)
+		seeds = append(seeds, sign(signed, held[0], now))
+	}
+	// A cookie and no question: a client fetching a Server Cookie (RFC 7873 §5.4).
+	fetch := new(wire.Msg)
+	fetch.Id = queryID
+	withCookie(client)(fetch)
+	if b, err := fetch.Pack(); err == nil {
+		seeds = append(seeds, b)
+	}
+
+	for _, s := range seeds {
+		f.Add(s, false, false)
+		f.Add(s, true, false)
+		f.Add(s, false, true)
+	}
+
+	// underLoad is the state in which a query without a valid cookie is
+	// refused rather than answered (D35), which only a datagram can be.
+	f.Fuzz(func(t *testing.T, query []byte, overTCP, underLoad bool) {
+		r := NewResponder(DefaultLimits())
+		r.keys = keyHolderFor(keys)
+		r.cookies = cookieHolderFor(secrets)
+		if underLoad {
+			r.load = meterUnderLoad()
+		}
+		respondChecked(t, r, snap, query, overTCP)
+	})
+}
+
+// keyHolderFor publishes keys the way a server does, for a responder a test
+// builds by hand.
+func keyHolderFor(ring Keyring) *atomic.Pointer[keyHolder] {
+	holder := new(atomic.Pointer[keyHolder])
+	holder.Store(&keyHolder{ring: ring})
+	return holder
+}
+
+// FuzzTransferQuery fuzzes the routing of a TCP query to the transfer path,
+// which every query over TCP passes through before anything about it has been
+// checked. Where the library reads the query as one question, the route has to
+// agree with it: a transfer is a query, in class IN, of type AXFR or IXFR, for
+// the name asked.
+func FuzzTransferQuery(f *testing.F) {
+	for _, s := range []struct {
+		name  string
+		qtype uint16
+		shape func(*wire.Msg)
+	}{
+		{"example.com.", wire.TypeAXFR, nil},
+		{"EXAMPLE.com.", wire.TypeAXFR, nil},
+		{"example.com.", wire.TypeIXFR, func(m *wire.Msg) {
+			m.Ns = append(m.Ns, &wire.SOA{
+				Hdr: wire.RR_Header{Name: "example.com.", Rrtype: wire.TypeSOA, Class: wire.ClassINET},
+				Ns:  "ns1.example.com.", Mbox: "hostmaster.example.com.", Serial: 7,
+			})
+		}},
+		{"example.com.", wire.TypeAXFR, func(m *wire.Msg) { m.Question[0].Qclass = wire.ClassCHAOS }},
+		{"example.com.", wire.TypeAXFR, func(m *wire.Msg) { m.Response = true }},
+		{"example.com.", wire.TypeAXFR, func(m *wire.Msg) { m.Opcode = wire.OpcodeNotify }},
+		{"www.example.com.", wire.TypeA, nil},
+		{".", wire.TypeAXFR, nil},
+	} {
+		m := new(wire.Msg)
+		m.SetQuestion(s.name, s.qtype)
+		if s.shape != nil {
+			s.shape(m)
+		}
+		if b, err := m.Pack(); err == nil {
+			f.Add(b)
+		}
+	}
+	f.Add(make([]byte, headerLen))
+
+	f.Fuzz(func(t *testing.T, query []byte) {
+		apex, qtype, ok := transferQuery(query)
+
+		m := new(wire.Msg)
+		if m.Unpack(query) != nil || len(m.Question) != 1 {
+			if ok && qtype != zone.TypeAXFR && qtype != zone.TypeIXFR {
+				t.Fatalf("routed as a transfer of type %d", qtype)
 			}
 			return
 		}
-		checkResponse(t, query, packed, tr)
+		q := m.Question[0]
+		name, nerr := zone.ParseName(q.Name)
+		want := !m.Response && m.Opcode == wire.OpcodeQuery && q.Qclass == wire.ClassINET &&
+			(q.Qtype == wire.TypeAXFR || q.Qtype == wire.TypeIXFR) && nerr == nil
+		if ok != want {
+			t.Fatalf("routed as a transfer %v, want %v for %s %s %s, opcode %d, QR %v",
+				ok, want, q.Name, wire.ClassToString[q.Qclass], wire.TypeToString[q.Qtype],
+				m.Opcode, m.Response)
+		}
+		if ok && (apex != name || uint16(qtype) != q.Qtype) {
+			t.Fatalf("routed as %s %d, want %s %d", apex, qtype, name, q.Qtype)
+		}
 	})
 }
 
