@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	wire "github.com/miekg/dns"
@@ -121,7 +122,9 @@ func verifyTSIG(ring Keyring, query []byte, req *wire.Msg) (tsigResult, error) {
 		}
 	}
 
-	switch verr := wire.TsigVerify(query, key.base64Secret(), "", false); {
+	// On a copy: the library lowers the record count and writes the original
+	// ID over the header's in place, and the query is the caller's.
+	switch verr := wire.TsigVerify(slices.Clone(query), key.base64Secret(), "", false); {
 	case verr == nil:
 	case errors.Is(verr, wire.ErrTime):
 		// The one of the three a client can act on, so it is told what this

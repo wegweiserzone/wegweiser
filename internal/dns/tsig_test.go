@@ -499,3 +499,35 @@ func TestASignatureWithNoDataIsMalformed(t *testing.T) {
 		})
 	}
 }
+
+// The wire library verifies in place: it lowers the record count and writes the
+// original ID over the header's. A forwarder that gave the query an ID of its
+// own is the ordinary case where the two differ (RFC 8945 §4.2), and the query
+// a responder was handed must come out of the check as it went in.
+// FuzzRespondSigned found it.
+func TestVerifyingASignatureLeavesTheQueryAlone(t *testing.T) {
+	t.Parallel()
+
+	key := testKey("secondary.example.com.", zone.HMACSHA256)
+	m := new(wire.Msg)
+	m.SetQuestion("example.com.", uint16(zone.TypeSOA))
+	m.Id = queryID
+	m.SetTsig(key.Name.String(), key.Algorithm.String(), tsigFudge, time.Now().Unix())
+	query, _, err := wire.TsigGenerate(m, key.base64Secret(), "", false)
+	if err != nil {
+		t.Fatalf("sign the query: %v", err)
+	}
+	binary.BigEndian.PutUint16(query, queryID+1)
+
+	req := new(wire.Msg)
+	if err := req.Unpack(query); err != nil {
+		t.Fatalf("unpack the query: %v", err)
+	}
+	before := slices.Clone(query)
+	if _, err := verifyTSIG(ring(key), query, req); err != nil {
+		t.Errorf("a query forwarded under another ID does not verify: %v", err)
+	}
+	if !slices.Equal(query, before) {
+		t.Error("checking the signature rewrote the query")
+	}
+}
