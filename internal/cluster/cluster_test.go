@@ -33,6 +33,17 @@ func holds(t *testing.T, m *member, zones int) {
 	})
 }
 
+// loadedOnce waits for m to load its query path, and fails the test when that
+// happened more than once. A restore fills the store before it loads, so a
+// member that already holds its zones may not have loaded yet.
+func loadedOnce(t *testing.T, m *member, why string) {
+	t.Helper()
+	waitFor(t, m.id+" to load its query path", func() bool { return m.loads.n.Load() > 0 })
+	if got := m.loads.n.Load(); got != 1 {
+		t.Errorf("%s loaded the query path %d times, want the once %s", m.id, got, why)
+	}
+}
+
 func leaderOf(t *testing.T, members ...*member) *member {
 	t.Helper()
 	var leader *member
@@ -170,9 +181,7 @@ func TestALateMemberStartsFromASnapshot(t *testing.T) {
 		t.Fatalf("AddVoter d: %v", err)
 	}
 	holds(t, d, 3)
-	if got := d.loads.n.Load(); got != 1 {
-		t.Errorf("d loaded the query path %d times, want the once a restored snapshot takes", got)
-	}
+	loadedOnce(t, d, "a restored snapshot takes")
 
 	propose(t, a, "four.example.")
 	holds(t, d, 4)
@@ -213,9 +222,7 @@ func TestAStoreBehindTheSnapshotCatchesUpOnStart(t *testing.T) {
 	older := newStore(t)
 	a = a.restart(t, older)
 	holds(t, a, 3)
-	if got := a.loads.n.Load(); got != 1 {
-		t.Errorf("the member loaded the query path %d times, want the once catching up takes", got)
-	}
+	loadedOnce(t, a, "catching up takes")
 
 	waitFor(t, "a to lead again", a.node.IsLeader)
 	propose(t, a, "four.example.")

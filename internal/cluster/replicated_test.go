@@ -83,9 +83,7 @@ func TestAFounderBringsWhatItHeldBeforeInit(t *testing.T) {
 		t.Fatalf("Join: %v", err)
 	}
 	holds(t, j, 2)
-	if got := j.loads.n.Load(); got != 1 {
-		t.Errorf("j loaded the query path %d times, want the once a restored snapshot takes", got)
-	}
+	loadedOnce(t, j, "a restored snapshot takes")
 
 	if err := createZoneVia(t, f, "three.example."); err != nil {
 		t.Fatalf("CreateZone after Init: %v", err)
