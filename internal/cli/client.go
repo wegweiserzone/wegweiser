@@ -189,10 +189,15 @@ func httpClient(rt http.RoundTripper, timeout time.Duration) *http.Client {
 func noUpgrade(r *http.Request, via []*http.Request) error {
 	prev := via[len(via)-1].URL
 	if prev.Scheme == "http" && r.URL.Scheme == "https" && r.URL.Hostname() == prev.Hostname() {
+		// A loopback address without a scheme is read as http:// again.
+		alternative := ", or give the address without a scheme"
+		if isLoopback(prev.Hostname()) {
+			alternative = ""
+		}
 		return &declinedError{msg: fmt.Sprintf(
-			"the server at http://%s answers HTTPS: use https://%s, or give the address without a scheme. "+
+			"the server at http://%s answers HTTPS: use https://%s%s. "+
 				"This request already went out unencrypted, with any token it carried",
-			prev.Host, r.URL.Host)}
+			prev.Host, r.URL.Host, alternative)}
 	}
 	if r.URL.Scheme != prev.Scheme || r.URL.Host != prev.Host {
 		return &declinedError{msg: fmt.Sprintf(

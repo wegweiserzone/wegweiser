@@ -15,6 +15,8 @@ public API is unstable and may change without a deprecation period.
 - `weg serve` on every address names the API as `http://127.0.0.1` rather than
   `http://[::1]`, which a host without IPv6 does not have. On the default port the `export`
   line of the first start then needs no `WEG_SERVER`, and leaves it out.
+- Stopped at a server's redirect to HTTPS, `weg` no longer suggests giving a loopback address
+  without a scheme. It reads such an address as `http://` again.
 
 ## [0.10.1] - 2026-12-10
 

@@ -375,6 +375,30 @@ func TestARedirectIsFollowedOnlyWhereItCameFrom(t *testing.T) {
 	}
 }
 
+// Without a scheme, a loopback address is read as http:// again, so leaving
+// the scheme out is advice only for an address elsewhere.
+func TestTheUpgradeAdviceFitsTheAddress(t *testing.T) {
+	t.Parallel()
+	for from, schemeless := range map[string]bool{
+		"http://ns1.example.com:8053/api/v1/zones": true,
+		"http://127.0.0.1:8053/api/v1/zones":       false,
+		"http://localhost:8053/api/v1/zones":       false,
+	} {
+		prev, perr := http.NewRequest(http.MethodGet, from, http.NoBody)
+		next, nerr := http.NewRequest(http.MethodGet, "https"+strings.TrimPrefix(from, "http"), http.NoBody)
+		if perr != nil || nerr != nil {
+			t.Fatalf("requests: %v, %v", perr, nerr)
+		}
+		err := noUpgrade(next, []*http.Request{prev})
+		if err == nil {
+			t.Fatalf("%s: the upgrade was followed", from)
+		}
+		if got := strings.Contains(err.Error(), "without a scheme"); got != schemeless {
+			t.Errorf("%s: advises leaving the scheme out %v, want %v: %v", from, got, schemeless, err)
+		}
+	}
+}
+
 // Behind a proxy the probe would dial past it, so it is left out. What decides
 // that is tested here rather than through transport, whose proxy comes from
 // the environment, which net/http reads once per process.
