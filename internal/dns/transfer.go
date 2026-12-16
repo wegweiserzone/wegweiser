@@ -295,6 +295,8 @@ func (s *Server) transfer(
 			return perr
 		}
 		return write(out)
+	case errors.Is(verr, errCorruptTSIG):
+		return fail(wire.RcodeFormatError, wire.ExtendedErrorCodeOther, verr.Error())
 	case verr != nil:
 		return verr
 	}

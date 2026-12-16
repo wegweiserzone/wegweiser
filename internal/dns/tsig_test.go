@@ -1,6 +1,7 @@
 package dns
 
 import (
+	"encoding/binary"
 	"fmt"
 	"slices"
 	"testing"
@@ -439,5 +440,62 @@ func TestAnUnsignedQueryIsUntouched(t *testing.T) {
 	}
 	if m.IsTsig() != nil {
 		t.Error("an unsigned query was answered with a signature")
+	}
+}
+
+// withEmptyTSIG packs m and appends a TSIG record with no data at all. It is
+// the one shape of the record that unpacks and still cannot be read: there is
+// no algorithm, no time and no MAC, and echoing it back packs an algorithm name
+// of no octets, which nothing can parse.
+func withEmptyTSIG(t *testing.T, m *wire.Msg) []byte {
+	t.Helper()
+
+	query, err := m.Pack()
+	if err != nil {
+		t.Fatalf("pack the query: %v", err)
+	}
+	owner := make([]byte, 256)
+	n, err := wire.PackDomainName("secondary.example.com.", owner, 0, nil, false)
+	if err != nil {
+		t.Fatalf("pack the key name: %v", err)
+	}
+	query = append(query, owner[:n]...)
+	// Type TSIG, class ANY, a TTL of zero and no data.
+	query = append(query, 0x00, 0xfa, 0x00, 0xff, 0, 0, 0, 0, 0, 0)
+	binary.BigEndian.PutUint16(query[10:], binary.BigEndian.Uint16(query[10:])+1)
+	return query
+}
+
+// RFC 8945 §5.2: a TSIG that cannot be interpreted makes the message corrupt,
+// and the answer is FORMERR with no TSIG of its own. FuzzRespondSigned found it.
+func TestASignatureWithNoDataIsMalformed(t *testing.T) {
+	t.Parallel()
+
+	key := testKey("secondary.example.com.", zone.HMACSHA256)
+	s := startServer(t, resolveFixture(t), Config{
+		Transfers: Allow{Keys: []zone.Name{key.Name}},
+		Keys:      ring(key),
+	})
+
+	for name, typ := range map[string]zone.RRType{"query": zone.TypeA, "transfer": zone.TypeAXFR} {
+		t.Run(name, func(t *testing.T) {
+			m := new(wire.Msg)
+			m.SetQuestion("example.com.", uint16(typ))
+			m.Id = queryID
+
+			conn := dialTCP(t, addrOf(t, s))
+			writeFramed(t, conn, withEmptyTSIG(t, m))
+			got := parse(t, readFramed(t, conn))
+
+			if got.Rcode != wire.RcodeFormatError {
+				t.Errorf("rcode is %s, want FORMERR", wire.RcodeToString[got.Rcode])
+			}
+			if got.IsTsig() != nil {
+				t.Error("the answer carries a TSIG, and there is nothing to sign it with")
+			}
+			if len(got.Answer) != 0 {
+				t.Errorf("a malformed request was answered with %d records", len(got.Answer))
+			}
+		})
 	}
 }

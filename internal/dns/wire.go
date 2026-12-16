@@ -180,8 +180,14 @@ func (r *Responder) Respond(
 	// something to verify a MAC against, and the table below has an answer for
 	// it already.
 	if unpackErr == nil {
-		if refusal := r.checkTSIG(query); refusal != nil {
-			return r.refuseTSIG(refusal, out)
+		if err := r.checkTSIG(query); err != nil {
+			var refusal *tsigError
+			if errors.As(err, &refusal) {
+				return r.refuseTSIG(refusal, out)
+			}
+			// A TSIG that cannot be read makes the message corrupt (RFC 8945
+			// §5.2), and the table below answers it as one that did not parse.
+			unpackErr = err
 		}
 	}
 
@@ -296,7 +302,7 @@ func (r *Responder) begin() {
 // RFC 8945 §5.2 asks for where it does not hold.
 //
 // A query carrying none is the ordinary case and costs a nil check.
-func (r *Responder) checkTSIG(query []byte) *tsigError {
+func (r *Responder) checkTSIG(query []byte) error {
 	if r.keys == nil {
 		return nil
 	}
@@ -306,9 +312,8 @@ func (r *Responder) checkTSIG(query []byte) *tsigError {
 	}
 
 	signed, err := verifyTSIG(holder.ring, query, &r.req)
-	var refusal *tsigError
-	if errors.As(err, &refusal) {
-		return refusal
+	if err != nil {
+		return err
 	}
 	r.signer = signed.signer
 	return nil

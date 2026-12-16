@@ -8,7 +8,13 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+#### DNS
+
+- A query or a zone transfer request whose TSIG record carries no data is answered FORMERR,
+  as RFC 8945 §5.2 asks. Before, a server holding keys refused it with a NOTAUTH whose own
+  TSIG record no client could parse.
 
 ## [0.10.2] - 2026-12-16
 

@@ -80,6 +80,11 @@ type tsigError struct {
 
 func (e *tsigError) Error() string { return e.text }
 
+// errCorruptTSIG is a TSIG record with no data. RFC 8945 §5.2 makes the whole
+// message corrupt and its answer FORMERR, without a TSIG: there is no algorithm
+// to echo back and no key to sign with.
+var errCorruptTSIG = errors.New("the TSIG record carries no data")
+
 // verifyTSIG checks the signature on a request, if it carries one.
 //
 // An unsigned request is not a failure here: it is a request that has named no
@@ -89,6 +94,11 @@ func verifyTSIG(ring Keyring, query []byte, req *wire.Msg) (tsigResult, error) {
 	rr := req.IsTsig()
 	if rr == nil {
 		return tsigResult{}, nil
+	}
+	// A record of no data unpacks as one of empty fields. The algorithm is a
+	// name, which takes at least one octet on the wire, so only then is it empty.
+	if rr.Algorithm == "" {
+		return tsigResult{}, errCorruptTSIG
 	}
 
 	name, err := zone.ParseName(rr.Hdr.Name)
