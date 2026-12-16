@@ -468,11 +468,13 @@ func scrape(t *testing.T, apiAddr, token string) string {
 func TestTheAPIAddressIsHTTPSUnlessLoopback(t *testing.T) {
 	t.Parallel()
 	for addr, want := range map[string]string{
-		"127.0.0.1:8053":    "http://127.0.0.1:8053",
-		"[::1]:8053":        "http://[::1]:8053",
-		"10.0.0.5:8053":     "https://10.0.0.5:8053",
-		"0.0.0.0:8053":      "http://127.0.0.1:8053",
-		"[::]:8053":         "http://[::1]:8053",
+		"127.0.0.1:8053": "http://127.0.0.1:8053",
+		"[::1]:8053":     "http://[::1]:8053",
+		"10.0.0.5:8053":  "https://10.0.0.5:8053",
+		"0.0.0.0:8053":   "http://127.0.0.1:8053",
+		// What a listener on 0.0.0.0 reports, since Go binds every wildcard
+		// address dual-stack, and which answers on 127.0.0.1 as well.
+		"[::]:8053":         "http://127.0.0.1:8053",
 		"[2001:db8::1]:443": "https://[2001:db8::1]:443",
 	} {
 		if got := apiURLFor(addr); got != want {

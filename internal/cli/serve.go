@@ -520,17 +520,16 @@ func runServe(ctx context.Context, opts *options, cfg *config.Config, join joinF
 // browser take it: plain HTTP on the machine itself, where it is still served,
 // and HTTPS everywhere else (D55). An API on every address is named by its
 // loopback one, which is where the next command most likely runs, and which
-// needs no pin.
+// needs no pin. That is 127.0.0.1 whichever family addr names: Go binds every
+// wildcard address dual-stack and reports it as [::], and a host without IPv6
+// has no ::1 to offer.
 func apiURLFor(addr string) string {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return "https://" + addr
 	}
 	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
-		if ip.To4() != nil {
-			return "http://" + net.JoinHostPort("127.0.0.1", port)
-		}
-		return "http://" + net.JoinHostPort("::1", port)
+		return "http://" + net.JoinHostPort("127.0.0.1", port)
 	}
 	if isLoopback(host) {
 		return "http://" + addr
