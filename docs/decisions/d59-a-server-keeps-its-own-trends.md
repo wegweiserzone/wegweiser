@@ -1,0 +1,41 @@
+# D59 — A server keeps its own trends
+
+- Decided: 2026-12-17
+
+Every server records what it did, every ten seconds, and keeps it for a year in fixed rounds:
+an hour at ten seconds, a day at one minute, a week at fifteen minutes, a month at one hour and
+400 days at one day. The finest round lives in memory. The other four are a node-local table,
+`trends`, beside `node_settings`: no log snapshot carries it and no restore replaces it. It has
+3256 rows and never more, because each round has a fixed number of slots and a new interval
+takes the slot of the one that fell out of it. The API answers it at `GET /trends`, `weg trends`
+prints it, and the overview draws it.
+
+What is recorded is a fixed list: for DNS and the API, how much was asked, how much of it
+failed and how long the answers took; then the secondaries, the process, the disk, the
+certificate and the snapshot. The values come from the Prometheus registry the server already
+fills, read in the process, so the query path does not change for this.
+
+**Why not leave it to Prometheus.** A server that only explains itself to someone who runs a
+monitoring stack explains itself to nobody in a homelab, and the thesis is that nothing needs
+configuring. `/metrics` stays as it is for whoever does run one. This is not a second time
+series database either: the list is fixed, the size is fixed, and there is no query language.
+
+**Why a table and not a file of its own.** A server keeps what it holds in one SQLite file, with
+a cluster's Raft log beside it. A third would be a third thing to back up, give permissions to
+and package. A write of one row a minute costs the database nothing it would notice.
+
+**Why an average and a maximum.** An average alone hides the spike an operator is looking
+for, and a maximum alone makes a quiet day look like its worst minute. A coarser round keeps
+both from the finer one. A latency quantile is not averaged at all, because the mean of
+quantiles is not a quantile: a coarser round shows the highest one it saw, and says so.
+
+**Why always on.** It is bounded, it stays on the machine, and a switch for it would be a
+setting whose only use is to have less to look at when something goes wrong.
+
+The commits, their authors and what they changed are the history (`weg history`, `/commits`).
+Trends are about what the server did, not about what was changed in it, and the two names stay
+apart.
+
+## Where this stands
+
+Decided, not built yet.

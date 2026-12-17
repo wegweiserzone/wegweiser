@@ -143,7 +143,8 @@ server is under load ([D35](decisions/d35-cookieless-under-load.md),
 [D38](decisions/d38-under-load-is-what-the-kernel-says.md)); REST API with token auth, and
 accounts signed in through OpenID Connect and LDAP providers
 ([D51](decisions/d51-accounts-come-from-an-identity-provider.md)); CLI core commands; GUI with zone overview, record editor and live query stream; Prometheus
-metrics and `/healthz`; a single node, or a cluster of them kept in step through Raft, in
+metrics and `/healthz`; trends of what the server did, kept by every member for a year
+([D59](decisions/d59-a-server-keeps-its-own-trends.md)); a single node, or a cluster of them kept in step through Raft, in
 the shape [D25](decisions/d25-cluster-shape.md) gives it, with a write sent to any member
 reaching the leader ([D40](decisions/d40-a-write-reaches-the-leader.md)), and a witness
 for two servers that want a third vote ([D39](decisions/d39-the-witness.md)), which is

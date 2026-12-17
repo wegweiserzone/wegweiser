@@ -86,6 +86,7 @@ before it gets a commit; see [CONTRIBUTING.md](../../CONTRIBUTING.md). Keep one 
 | **D56** | [The self-signed certificate lives 800 days and is renewed under its own key](d56-the-self-signed-certificate-is-renewed.md) |
 | **D57** | [A write can name the version of the zone it was prepared against](d57-a-write-can-name-the-zone-version-it-expects.md) |
 | **D58** | [A member is changed through its own start](d58-a-member-is-changed-through-its-own-start.md) |
+| **D59** | [A server keeps its own trends](d59-a-server-keeps-its-own-trends.md) |
 
 D18 through D28 were written as architecture decision records in a directory of their own.
 They are the same kind of document and were folded into one series, keeping the dates they
