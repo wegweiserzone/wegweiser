@@ -2,7 +2,7 @@
 
 - Decided: 2026-11-13
 - Amends: [D11](d11-config-holds-bootstrap-only.md), [D32](d32-what-else-the-cluster-replicates.md)
-- Amended by: [D56](d56-the-self-signed-certificate-is-renewed.md)
+- Amended by: [D56](d56-the-self-signed-certificate-is-renewed.md), [D58](d58-a-member-is-changed-through-its-own-start.md)
 
 ## Context
 

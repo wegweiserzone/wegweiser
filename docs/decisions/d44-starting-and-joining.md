@@ -2,7 +2,7 @@
 
 - Decided: 2026-09-11
 - Amends: [D43](d43-the-cluster-transport.md)
-- Amended by: [D46](d46-a-member-that-has-left.md), [D48](d48-a-witness-is-known-by-its-identifier.md)
+- Amended by: [D46](d46-a-member-that-has-left.md), [D48](d48-a-witness-is-known-by-its-identifier.md), [D58](d58-a-member-is-changed-through-its-own-start.md)
 
 ## Context
 
