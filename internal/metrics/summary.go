@@ -132,45 +132,27 @@ func ranked(m map[string]uint64) []Count {
 	return out
 }
 
-// histogram differences the cumulative buckets and reports the share that fell
-// inside a millisecond.
+// histogram reads the buckets as a distribution and reports the share that
+// fell inside a millisecond.
 func histogram(family *dto.MetricFamily) (buckets []Bucket, withinTarget float64) {
-	cumulative := map[float64]uint64{}
-	var counted uint64
-	for _, m := range family.GetMetric() {
-		h := m.GetHistogram()
-		counted += h.GetSampleCount()
-		for _, b := range h.GetBucket() {
-			cumulative[b.GetUpperBound()] += b.GetCumulativeCount()
+	h, ok := merged(family)
+	var counted, within uint64
+	for i, n := range h.Counts {
+		counted += n
+		if i < len(h.Bounds) && h.Bounds[i] <= 0.001 {
+			within += n
 		}
 	}
-	if counted == 0 {
+	if !ok || counted == 0 {
 		return nil, -1
 	}
 
-	bounds := make([]float64, 0, len(cumulative))
-	for b := range cumulative {
-		bounds = append(bounds, b)
+	out := make([]Bucket, 0, len(h.Counts))
+	for i, bound := range h.Bounds {
+		out = append(out, Bucket{Bound: bound, Count: h.Counts[i]})
 	}
-	sort.Float64s(bounds)
-
-	out := make([]Bucket, 0, len(bounds)+1)
-	var previous uint64
-	for _, bound := range bounds {
-		under := cumulative[bound]
-		// A cumulative count that went backwards would be a broken exposition;
-		// clamping keeps one bad line from producing a negative bucket.
-		var n uint64
-		if under > previous {
-			n = under - previous
-		}
-		out = append(out, Bucket{Bound: bound, Count: n})
-		previous = under
-	}
-	if counted > previous {
-		out = append(out, Bucket{Bound: math.Inf(1), Count: counted - previous})
-	}
-	return out, float64(cumulative[0.001]) / float64(counted)
+	out = append(out, Bucket{Bound: math.Inf(1), Count: h.Counts[len(h.Bounds)]})
+	return out, float64(within) / float64(counted)
 }
 
 func totalOf(f map[string]*dto.MetricFamily, name string) uint64 {
