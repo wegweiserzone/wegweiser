@@ -29,11 +29,15 @@ effect. That zone's version is not one the client read, and refusing over it wou
 a change the client could not have seen.
 
 **What `If-Match` takes.** `*` asks only that the zone exists, which every write asks anyway.
-One strong tag is checked. A weak tag, or a tag this server never gives, cannot match, so a
-header carrying nothing else is refused with 412 at once. A list with more than one tag that
-could match is refused with 400. That is narrower than RFC 9110 allows, on purpose: the check
-is made inside the write against one serial, and a client has no reason to send more than
-the tag it was given.
+One tag is checked, and a weak one counts as the serial it carries. RFC 9110 §13.1.1 has
+`If-Match` compare strongly, so that a weak tag never matches. Here the version is the
+serial, not the bytes it came in, and a proxy that compresses an answer turns the server's
+strong tag weak on the way: nginx does so for every answer it gzips. Refusing weak tags would
+leave every write from behind such a proxy refused, a reload included. A tag this server never
+gives cannot match, so a header carrying nothing else is refused with 412 at once. A list with
+more than one tag that could match is refused with 400. That is narrower than RFC 9110 allows,
+on purpose: the check is made inside the write against one serial, and a client has no reason
+to send more than the tag it was given.
 
 **The tag after a write** is the serial the write's own commit made. A write that changed
 nothing made no commit, and answers with the tag it was given, or with none. It does not read

@@ -71,12 +71,16 @@ func TestIfMatchDecidesWhetherAChangeIsMade(t *testing.T) {
 		"the version the zone is at":     {func(c, _ string) string { return c }, http.StatusOK},
 		"a version it has moved on from": {func(_, s string) string { return s }, http.StatusPreconditionFailed},
 		"any version":                    {func(_, _ string) string { return "*" }, http.StatusOK},
-		"a weak tag":                     {func(c, _ string) string { return "W/" + c }, http.StatusPreconditionFailed},
-		"a tag this server never gives":  {func(_, _ string) string { return `"draft"` }, http.StatusPreconditionFailed},
-		"a serial with a leading zero":   {func(c, _ string) string { return `"0` + c[1:] }, http.StatusPreconditionFailed},
-		"one tag that could match":       {func(c, _ string) string { return `W/"1", ` + c }, http.StatusOK},
-		"two tags that could match":      {func(c, s string) string { return c + ", " + s }, http.StatusBadRequest},
-		"a tag without its quotes":       {func(c, _ string) string { return c[1 : len(c)-1] }, http.StatusBadRequest},
+		// A proxy that compresses the answer marks its tag weak, and the
+		// serial in it is the same version all the same.
+		"the version it is at, made weak": {func(c, _ string) string { return "W/" + c }, http.StatusOK},
+		"a version it left, made weak":    {func(_, s string) string { return "W/" + s }, http.StatusPreconditionFailed},
+		"a tag this server never gives":   {func(_, _ string) string { return `"draft"` }, http.StatusPreconditionFailed},
+		"a serial with a leading zero":    {func(c, _ string) string { return `"0` + c[1:] }, http.StatusPreconditionFailed},
+		"one tag that could match":        {func(c, _ string) string { return `"draft", ` + c }, http.StatusOK},
+		"a list with empty elements":      {func(c, _ string) string { return ", " + c + "," }, http.StatusOK},
+		"two tags that could match":       {func(c, s string) string { return c + ", " + s }, http.StatusBadRequest},
+		"a tag without its quotes":        {func(c, _ string) string { return c[1 : len(c)-1] }, http.StatusBadRequest},
 	}
 
 	for name, tc := range tests {

@@ -14,7 +14,8 @@ public API is unstable and may change without a deprecation period.
 
 - A write to a zone can carry `If-Match` with the zone's `ETag`, and is refused with 412
   rather than made if the zone has changed since it was read. Reading a zone, its records or
-  one record answers with that `ETag`, and so does every write except deleting a zone (D57).
+  one record answers with that `ETag`, and so does every write that changed the zone or
+  carried `If-Match`, other than deleting one (D57).
 
 #### Web interface
 

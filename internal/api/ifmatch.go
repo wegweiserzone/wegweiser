@@ -35,10 +35,14 @@ func etagAfter(res *apply.Result, want *zone.Serial) *string {
 // be at. Nil means no condition: the header is absent, or `*`, which asks only
 // that the zone exists.
 //
-// A weak tag never matches (RFC 9110 §13.1.1), and neither does a tag this
-// server would never give, so a header carrying nothing else cannot be met. A
-// list with more than one tag that could match is refused rather than checked:
-// the version is checked inside the write, against one serial.
+// A weak tag is read as the serial it carries. RFC 9110 §13.1.1 has If-Match
+// compare strongly, but the version is the serial, whatever bytes it came in,
+// and a proxy that compresses an answer marks its tag weak on the way: refused,
+// every write from behind it would fail (D57). A tag this server would never
+// give cannot match, so a header carrying nothing else cannot be met. A list
+// with more than one tag that could match is refused rather than checked: the
+// version is checked inside the write, against one serial. Empty elements of
+// the list are skipped, as RFC 9110 §5.6.1 asks.
 func ifMatch(header *string) (*zone.Serial, error) {
 	if header == nil || strings.TrimSpace(*header) == "*" {
 		return nil, nil
@@ -47,14 +51,16 @@ func ifMatch(header *string) (*zone.Serial, error) {
 	var found *zone.Serial
 	for part := range strings.SplitSeq(*header, ",") {
 		tag := strings.TrimSpace(part)
-		opaque, weak := strings.CutPrefix(tag, "W/")
-		inner, ok := quoted(opaque)
+		if tag == "" {
+			continue
+		}
+		inner, ok := quoted(strings.TrimPrefix(tag, "W/"))
 		if !ok {
 			return nil, badRequest("If-Match carries %q, which is not an entity tag: "+
 				"a tag is written in double quotes, the way the ETag header gave it", tag)
 		}
 		n, err := strconv.ParseUint(inner, 10, 32)
-		if weak || err != nil || strconv.FormatUint(n, 10) != inner {
+		if err != nil || strconv.FormatUint(n, 10) != inner {
 			continue
 		}
 		if found != nil {

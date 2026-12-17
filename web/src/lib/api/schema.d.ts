@@ -2659,9 +2659,10 @@ export interface components {
          *     and decide afresh.
          *
          *     `*` asks only that the zone exists, which every change asks anyway.
-         *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
-         *     this server could have given and is refused with 400 if it carries
-         *     more. Without the header the change is made whatever the zone's
+         *     A weak tag counts as the serial it carries, because a proxy that
+         *     compresses an answer marks its tag weak on the way. A list may carry
+         *     one tag this server could have given and is refused with 400 if it
+         *     carries more. Without the header the change is made whatever the zone's
          *     version, as it always was (docs/decisions/ D57).
          */
         IfMatch: string;
@@ -2875,9 +2876,10 @@ export interface operations {
                  *     and decide afresh.
                  *
                  *     `*` asks only that the zone exists, which every change asks anyway.
-                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
-                 *     this server could have given and is refused with 400 if it carries
-                 *     more. Without the header the change is made whatever the zone's
+                 *     A weak tag counts as the serial it carries, because a proxy that
+                 *     compresses an answer marks its tag weak on the way. A list may carry
+                 *     one tag this server could have given and is refused with 400 if it
+                 *     carries more. Without the header the change is made whatever the zone's
                  *     version, as it always was (docs/decisions/ D57).
                  */
                 "If-Match"?: components["parameters"]["IfMatch"];
@@ -2912,9 +2914,10 @@ export interface operations {
                  *     and decide afresh.
                  *
                  *     `*` asks only that the zone exists, which every change asks anyway.
-                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
-                 *     this server could have given and is refused with 400 if it carries
-                 *     more. Without the header the change is made whatever the zone's
+                 *     A weak tag counts as the serial it carries, because a proxy that
+                 *     compresses an answer marks its tag weak on the way. A list may carry
+                 *     one tag this server could have given and is refused with 400 if it
+                 *     carries more. Without the header the change is made whatever the zone's
                  *     version, as it always was (docs/decisions/ D57).
                  */
                 "If-Match"?: components["parameters"]["IfMatch"];
@@ -2998,9 +3001,10 @@ export interface operations {
                  *     and decide afresh.
                  *
                  *     `*` asks only that the zone exists, which every change asks anyway.
-                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
-                 *     this server could have given and is refused with 400 if it carries
-                 *     more. Without the header the change is made whatever the zone's
+                 *     A weak tag counts as the serial it carries, because a proxy that
+                 *     compresses an answer marks its tag weak on the way. A list may carry
+                 *     one tag this server could have given and is refused with 400 if it
+                 *     carries more. Without the header the change is made whatever the zone's
                  *     version, as it always was (docs/decisions/ D57).
                  */
                 "If-Match"?: components["parameters"]["IfMatch"];
@@ -3133,9 +3137,10 @@ export interface operations {
                  *     and decide afresh.
                  *
                  *     `*` asks only that the zone exists, which every change asks anyway.
-                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
-                 *     this server could have given and is refused with 400 if it carries
-                 *     more. Without the header the change is made whatever the zone's
+                 *     A weak tag counts as the serial it carries, because a proxy that
+                 *     compresses an answer marks its tag weak on the way. A list may carry
+                 *     one tag this server could have given and is refused with 400 if it
+                 *     carries more. Without the header the change is made whatever the zone's
                  *     version, as it always was (docs/decisions/ D57).
                  */
                 "If-Match"?: components["parameters"]["IfMatch"];
@@ -3173,9 +3178,10 @@ export interface operations {
                  *     and decide afresh.
                  *
                  *     `*` asks only that the zone exists, which every change asks anyway.
-                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
-                 *     this server could have given and is refused with 400 if it carries
-                 *     more. Without the header the change is made whatever the zone's
+                 *     A weak tag counts as the serial it carries, because a proxy that
+                 *     compresses an answer marks its tag weak on the way. A list may carry
+                 *     one tag this server could have given and is refused with 400 if it
+                 *     carries more. Without the header the change is made whatever the zone's
                  *     version, as it always was (docs/decisions/ D57).
                  */
                 "If-Match"?: components["parameters"]["IfMatch"];
@@ -3217,9 +3223,10 @@ export interface operations {
                  *     and decide afresh.
                  *
                  *     `*` asks only that the zone exists, which every change asks anyway.
-                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
-                 *     this server could have given and is refused with 400 if it carries
-                 *     more. Without the header the change is made whatever the zone's
+                 *     A weak tag counts as the serial it carries, because a proxy that
+                 *     compresses an answer marks its tag weak on the way. A list may carry
+                 *     one tag this server could have given and is refused with 400 if it
+                 *     carries more. Without the header the change is made whatever the zone's
                  *     version, as it always was (docs/decisions/ D57).
                  */
                 "If-Match"?: components["parameters"]["IfMatch"];
@@ -3286,9 +3293,10 @@ export interface operations {
                  *     and decide afresh.
                  *
                  *     `*` asks only that the zone exists, which every change asks anyway.
-                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
-                 *     this server could have given and is refused with 400 if it carries
-                 *     more. Without the header the change is made whatever the zone's
+                 *     A weak tag counts as the serial it carries, because a proxy that
+                 *     compresses an answer marks its tag weak on the way. A list may carry
+                 *     one tag this server could have given and is refused with 400 if it
+                 *     carries more. Without the header the change is made whatever the zone's
                  *     version, as it always was (docs/decisions/ D57).
                  */
                 "If-Match"?: components["parameters"]["IfMatch"];
@@ -3326,9 +3334,10 @@ export interface operations {
                  *     and decide afresh.
                  *
                  *     `*` asks only that the zone exists, which every change asks anyway.
-                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
-                 *     this server could have given and is refused with 400 if it carries
-                 *     more. Without the header the change is made whatever the zone's
+                 *     A weak tag counts as the serial it carries, because a proxy that
+                 *     compresses an answer marks its tag weak on the way. A list may carry
+                 *     one tag this server could have given and is refused with 400 if it
+                 *     carries more. Without the header the change is made whatever the zone's
                  *     version, as it always was (docs/decisions/ D57).
                  */
                 "If-Match"?: components["parameters"]["IfMatch"];
@@ -3370,9 +3379,10 @@ export interface operations {
                  *     and decide afresh.
                  *
                  *     `*` asks only that the zone exists, which every change asks anyway.
-                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
-                 *     this server could have given and is refused with 400 if it carries
-                 *     more. Without the header the change is made whatever the zone's
+                 *     A weak tag counts as the serial it carries, because a proxy that
+                 *     compresses an answer marks its tag weak on the way. A list may carry
+                 *     one tag this server could have given and is refused with 400 if it
+                 *     carries more. Without the header the change is made whatever the zone's
                  *     version, as it always was (docs/decisions/ D57).
                  */
                 "If-Match"?: components["parameters"]["IfMatch"];
@@ -3410,9 +3420,10 @@ export interface operations {
                  *     and decide afresh.
                  *
                  *     `*` asks only that the zone exists, which every change asks anyway.
-                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
-                 *     this server could have given and is refused with 400 if it carries
-                 *     more. Without the header the change is made whatever the zone's
+                 *     A weak tag counts as the serial it carries, because a proxy that
+                 *     compresses an answer marks its tag weak on the way. A list may carry
+                 *     one tag this server could have given and is refused with 400 if it
+                 *     carries more. Without the header the change is made whatever the zone's
                  *     version, as it always was (docs/decisions/ D57).
                  */
                 "If-Match"?: components["parameters"]["IfMatch"];
