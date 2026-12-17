@@ -271,12 +271,16 @@ paths:
       responses:
         "200":
           description: The zone.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ZoneDetail" }
         default: { $ref: "#/components/responses/Problem" }
     patch:
       operationId: updateZone
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
       tags: [zones]
       summary: Change a zone's own settings
       description: |
@@ -294,12 +298,16 @@ paths:
       responses:
         "200":
           description: The zone as it now stands.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Zone" }
         default: { $ref: "#/components/responses/Problem" }
     delete:
       operationId: deleteZone
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
       tags: [zones]
       summary: Delete a zone and everything in it
       responses:
@@ -337,6 +345,8 @@ paths:
       responses:
         "200":
           description: One page of records.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RecordPage" }
@@ -344,6 +354,8 @@ paths:
 
     post:
       operationId: createRecord
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
       tags: [records]
       summary: Add a record to a zone
       description: |
@@ -359,6 +371,7 @@ paths:
         "201":
           description: The record was added.
           headers:
+            ETag: { $ref: "#/components/headers/ETag" }
             Location:
               description: Where the new record can be read.
               schema: { type: string }
@@ -487,6 +500,8 @@ paths:
       - $ref: "#/components/parameters/ZoneID"
     post:
       operationId: reconcileZone
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
       tags: [zones]
       summary: Write the reverse entries this zone's records imply and does not have
       description: |
@@ -504,6 +519,8 @@ paths:
       responses:
         "200":
           description: What filling the zone produced.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ReconcileResult" }
@@ -514,6 +531,8 @@ paths:
       - $ref: "#/components/parameters/ZoneID"
     post:
       operationId: rollbackZone
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
       tags: [history]
       summary: Restore a zone to the state it had at a serial
       description: |
@@ -539,6 +558,8 @@ paths:
       responses:
         "200":
           description: The zone is back at that state.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RollbackResult" }
@@ -549,6 +570,8 @@ paths:
       - $ref: "#/components/parameters/ZoneID"
     put:
       operationId: replaceRRsets
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
       tags: [records]
       summary: Make the named RRsets exactly what is given
       description: |
@@ -576,6 +599,8 @@ paths:
       responses:
         "200":
           description: The named RRsets as they now stand.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RRsetsWritten" }
@@ -591,12 +616,16 @@ paths:
       responses:
         "200":
           description: The record.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Record" }
         default: { $ref: "#/components/responses/Problem" }
     patch:
       operationId: updateRecord
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
       tags: [records]
       summary: Change a record
       description: |
@@ -615,17 +644,23 @@ paths:
       responses:
         "200":
           description: The record as it now stands.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RecordWritten" }
         default: { $ref: "#/components/responses/Problem" }
     delete:
       operationId: deleteRecord
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
       tags: [records]
       summary: Delete a record
       responses:
         "200":
           description: The record is gone, and so is what the server generated from it.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RecordDeleted" }
@@ -636,6 +671,8 @@ paths:
       - $ref: "#/components/parameters/RecordID"
     post:
       operationId: detachRecord
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
       tags: [records]
       summary: Take over a generated record
       description: |
@@ -647,6 +684,8 @@ paths:
       responses:
         "200":
           description: The record, now authored.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RecordWritten" }
@@ -657,6 +696,8 @@ paths:
       - $ref: "#/components/parameters/RecordID"
     post:
       operationId: makeRecordCanonical
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
       tags: [records]
       summary: Make this the name an address reverses to
       description: |
@@ -675,6 +716,8 @@ paths:
       responses:
         "200":
           description: The record, and what claiming the entry wrote.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RecordWritten" }
@@ -1793,6 +1836,33 @@ components:
       in: query
       description: How many items to return at most.
       schema: { type: integer, minimum: 1, maximum: 1000 }
+    IfMatch:
+      name: If-Match
+      in: header
+      description: |
+        Make the change only if the zone is still at the version this tag
+        names: the `ETag` a read of the zone or of its records answered with.
+        A zone that has moved on refuses with 412 and
+        `/problems/precondition-failed`, and nothing is written. Read it again
+        and decide afresh.
+
+        `*` asks only that the zone exists, which every change asks anyway.
+        A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
+        this server could have given and is refused with 400 if it carries
+        more. Without the header the change is made whatever the zone's
+        version, as it always was (docs/decisions/ D57).
+      schema: { type: string }
+
+  headers:
+    ETag:
+      description: |
+        The version of the zone this response saw: its serial, in double
+        quotes. Every commit advances the serial by exactly one, so the tag
+        changes with every change to the zone and with nothing else. Send it
+        back in `If-Match`. After a write it names the version the write
+        left, and is absent from a write that changed nothing and was sent
+        without `If-Match`.
+      schema: { type: string }
 
   responses:
     Problem:

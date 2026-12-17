@@ -42,24 +42,31 @@ func (s *Server) ListRecords(
 		f.Types = []zone.RRType{typ}
 	}
 
-	var page store.Page[*zone.Record]
+	var (
+		z    *zone.Zone
+		page store.Page[*zone.Record]
+	)
 	if err := s.store.View(ctx, func(r store.Reader) error {
 		// The zone is read first so that listing the records of a zone that is
 		// not there is a 404 rather than an empty page, which would say that
-		// the zone exists and happens to be empty.
-		if _, verr := r.ZoneByID(ctx, zone.ZoneID(req.ZoneId)); verr != nil {
+		// the zone exists and happens to be empty. In the same read as the
+		// records, so the tag it answers with is the version they are.
+		var verr error
+		if z, verr = r.ZoneByID(ctx, zone.ZoneID(req.ZoneId)); verr != nil {
 			return verr
 		}
-		var verr error
 		page, verr = r.ListRecords(ctx, f)
 		return verr
 	}); err != nil {
 		return nil, err
 	}
 
-	out := gen.ListRecords200JSONResponse{Items: recordsToAPI(page.Items)}
+	out := gen.ListRecords200JSONResponse{
+		Body:    gen.RecordPage{Items: recordsToAPI(page.Items)},
+		Headers: gen.ListRecords200ResponseHeaders{ETag: etagOf(z.SOA.Serial)},
+	}
 	if page.NextCursor != "" {
-		out.NextCursor = ptr(string(page.NextCursor))
+		out.Body.NextCursor = ptr(string(page.NextCursor))
 	}
 	return out, nil
 }
@@ -68,11 +75,26 @@ func (s *Server) ListRecords(
 func (s *Server) GetRecord(
 	ctx context.Context, req gen.GetRecordRequestObject,
 ) (gen.GetRecordResponseObject, error) {
-	rec, err := s.recordByID(ctx, zone.RecordID(req.RecordId))
-	if err != nil {
+	// The record and its zone in one read, so the tag is the version the
+	// record is.
+	var (
+		rec *zone.Record
+		z   *zone.Zone
+	)
+	if err := s.store.View(ctx, func(r store.Reader) error {
+		var verr error
+		if rec, verr = r.RecordByID(ctx, zone.RecordID(req.RecordId)); verr != nil {
+			return verr
+		}
+		z, verr = r.ZoneByID(ctx, rec.ZoneID)
+		return verr
+	}); err != nil {
 		return nil, err
 	}
-	return gen.GetRecord200JSONResponse(recordToAPI(rec)), nil
+	return gen.GetRecord200JSONResponse{
+		Body:    recordToAPI(rec),
+		Headers: gen.GetRecord200ResponseHeaders{ETag: etagOf(z.SOA.Serial)},
+	}, nil
 }
 
 // CreateRecord adds a record to a zone.
@@ -84,6 +106,10 @@ func (s *Server) GetRecord(
 func (s *Server) CreateRecord(
 	ctx context.Context, req gen.CreateRecordRequestObject,
 ) (gen.CreateRecordResponseObject, error) {
+	want, err := ifMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
 	z, err := s.zoneByID(ctx, zone.ZoneID(req.ZoneId))
 	if err != nil {
 		return nil, err
@@ -96,12 +122,13 @@ func (s *Server) CreateRecord(
 
 	meta := s.meta(ctx, "")
 	res, err := s.applier.Apply(ctx, apply.Command{
-		ZoneID:  z.ID,
-		Ops:     []apply.RecordOp{{Action: apply.ActionAdd, Record: &rec}},
-		Kind:    journal.KindEdit,
-		Source:  meta.Source,
-		Actor:   meta.Actor,
-		Comment: added(z, rec),
+		ExpectedSerial: want,
+		ZoneID:         z.ID,
+		Ops:            []apply.RecordOp{{Action: apply.ActionAdd, Record: &rec}},
+		Kind:           journal.KindEdit,
+		Source:         meta.Source,
+		Actor:          meta.Actor,
+		Comment:        added(z, rec),
 	})
 	if err != nil {
 		return nil, err
@@ -116,6 +143,7 @@ func (s *Server) CreateRecord(
 		Body: written,
 		Headers: gen.CreateRecord201ResponseHeaders{
 			Location: ptr(basePath + "/records/" + string(rec.ID)),
+			ETag:     etagAfter(res, want),
 		},
 	}, nil
 }
@@ -124,6 +152,10 @@ func (s *Server) CreateRecord(
 func (s *Server) UpdateRecord(
 	ctx context.Context, req gen.UpdateRecordRequestObject,
 ) (gen.UpdateRecordResponseObject, error) {
+	want, err := ifMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
 	before, err := s.recordByID(ctx, zone.RecordID(req.RecordId))
 	if err != nil {
 		return nil, err
@@ -140,7 +172,8 @@ func (s *Server) UpdateRecord(
 
 	meta := s.meta(ctx, "")
 	res, err := s.applier.Apply(ctx, apply.Command{
-		ZoneID: z.ID,
+		ExpectedSerial: want,
+		ZoneID:         z.ID,
 		Ops: []apply.RecordOp{{
 			Action:   apply.ActionUpdate,
 			RecordID: before.ID,
@@ -160,7 +193,10 @@ func (s *Server) UpdateRecord(
 	if err != nil {
 		return nil, err
 	}
-	return gen.UpdateRecord200JSONResponse(written), nil
+	return gen.UpdateRecord200JSONResponse{
+		Body:    written,
+		Headers: gen.UpdateRecord200ResponseHeaders{ETag: etagAfter(res, want)},
+	}, nil
 }
 
 // DetachRecord turns a generated record into an authored one.
@@ -171,6 +207,10 @@ func (s *Server) UpdateRecord(
 func (s *Server) DetachRecord(
 	ctx context.Context, req gen.DetachRecordRequestObject,
 ) (gen.DetachRecordResponseObject, error) {
+	want, err := ifMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
 	rec, err := s.recordByID(ctx, zone.RecordID(req.RecordId))
 	if err != nil {
 		return nil, err
@@ -182,12 +222,13 @@ func (s *Server) DetachRecord(
 
 	meta := s.meta(ctx, "")
 	res, err := s.applier.Apply(ctx, apply.Command{
-		ZoneID:  rec.ZoneID,
-		Ops:     []apply.RecordOp{{Action: apply.ActionDetach, RecordID: rec.ID}},
-		Kind:    journal.KindEdit,
-		Source:  meta.Source,
-		Actor:   meta.Actor,
-		Comment: "detach " + told(z, *rec),
+		ExpectedSerial: want,
+		ZoneID:         rec.ZoneID,
+		Ops:            []apply.RecordOp{{Action: apply.ActionDetach, RecordID: rec.ID}},
+		Kind:           journal.KindEdit,
+		Source:         meta.Source,
+		Actor:          meta.Actor,
+		Comment:        "detach " + told(z, *rec),
 	})
 	if err != nil {
 		return nil, err
@@ -198,7 +239,10 @@ func (s *Server) DetachRecord(
 	if err != nil {
 		return nil, err
 	}
-	return gen.DetachRecord200JSONResponse(written), nil
+	return gen.DetachRecord200JSONResponse{
+		Body:    written,
+		Headers: gen.DetachRecord200ResponseHeaders{ETag: etagAfter(res, want)},
+	}, nil
 }
 
 // MakeRecordCanonical hands the reverse entry for an address to this record.
@@ -208,6 +252,10 @@ func (s *Server) DetachRecord(
 func (s *Server) MakeRecordCanonical(
 	ctx context.Context, req gen.MakeRecordCanonicalRequestObject,
 ) (gen.MakeRecordCanonicalResponseObject, error) {
+	want, err := ifMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
 	rec, err := s.recordByID(ctx, zone.RecordID(req.RecordId))
 	if err != nil {
 		return nil, err
@@ -219,12 +267,13 @@ func (s *Server) MakeRecordCanonical(
 
 	meta := s.meta(ctx, "")
 	res, err := s.applier.Apply(ctx, apply.Command{
-		ZoneID:  rec.ZoneID,
-		Ops:     []apply.RecordOp{{Action: apply.ActionMakeCanonical, RecordID: rec.ID}},
-		Kind:    journal.KindEdit,
-		Source:  meta.Source,
-		Actor:   meta.Actor,
-		Comment: fmt.Sprintf("make %s the name %s reverses to", owner(z, rec.Name), rec.RData),
+		ExpectedSerial: want,
+		ZoneID:         rec.ZoneID,
+		Ops:            []apply.RecordOp{{Action: apply.ActionMakeCanonical, RecordID: rec.ID}},
+		Kind:           journal.KindEdit,
+		Source:         meta.Source,
+		Actor:          meta.Actor,
+		Comment:        fmt.Sprintf("make %s the name %s reverses to", owner(z, rec.Name), rec.RData),
 	})
 	if err != nil {
 		return nil, err
@@ -235,13 +284,20 @@ func (s *Server) MakeRecordCanonical(
 	if err != nil {
 		return nil, err
 	}
-	return gen.MakeRecordCanonical200JSONResponse(written), nil
+	return gen.MakeRecordCanonical200JSONResponse{
+		Body:    written,
+		Headers: gen.MakeRecordCanonical200ResponseHeaders{ETag: etagAfter(res, want)},
+	}, nil
 }
 
 // DeleteRecord removes a record, and whatever was generated from it.
 func (s *Server) DeleteRecord(
 	ctx context.Context, req gen.DeleteRecordRequestObject,
 ) (gen.DeleteRecordResponseObject, error) {
+	want, err := ifMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
 	rec, err := s.recordByID(ctx, zone.RecordID(req.RecordId))
 	if err != nil {
 		return nil, err
@@ -253,19 +309,23 @@ func (s *Server) DeleteRecord(
 
 	meta := s.meta(ctx, "")
 	res, err := s.applier.Apply(ctx, apply.Command{
-		ZoneID:  rec.ZoneID,
-		Ops:     []apply.RecordOp{{Action: apply.ActionDelete, RecordID: rec.ID}},
-		Kind:    journal.KindEdit,
-		Source:  meta.Source,
-		Actor:   meta.Actor,
-		Comment: "delete " + told(z, *rec),
+		ExpectedSerial: want,
+		ZoneID:         rec.ZoneID,
+		Ops:            []apply.RecordOp{{Action: apply.ActionDelete, RecordID: rec.ID}},
+		Kind:           journal.KindEdit,
+		Source:         meta.Source,
+		Actor:          meta.Actor,
+		Comment:        "delete " + told(z, *rec),
 	})
 	if err != nil {
 		return nil, err
 	}
 	s.tellSecondaries(res)
 
-	return gen.DeleteRecord200JSONResponse{Record: recordToAPI(rec), Removed: removedBy(res)}, nil
+	return gen.DeleteRecord200JSONResponse{
+		Body:    gen.RecordDeleted{Record: recordToAPI(rec), Removed: removedBy(res)},
+		Headers: gen.DeleteRecord200ResponseHeaders{ETag: etagAfter(res, want)},
+	}, nil
 }
 
 // recordByID reads one record.
@@ -426,6 +486,10 @@ func patchRecord(z *zone.Zone, before *zone.Record, in gen.UpdateRecord) (zone.R
 func (s *Server) ReplaceRRsets(
 	ctx context.Context, req gen.ReplaceRRsetsRequestObject,
 ) (gen.ReplaceRRsetsResponseObject, error) {
+	want, err := ifMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
 	z, err := s.zoneByID(ctx, zone.ZoneID(req.ZoneId))
 	if err != nil {
 		return nil, err
@@ -447,12 +511,13 @@ func (s *Server) ReplaceRRsets(
 
 	meta := s.meta(ctx, "")
 	res, err := s.applier.Apply(ctx, apply.Command{
-		ZoneID:  z.ID,
-		Ops:     ops,
-		Kind:    journal.KindEdit,
-		Source:  meta.Source,
-		Actor:   meta.Actor,
-		Comment: deref(req.Body.Comment, "replace RRsets"),
+		ExpectedSerial: want,
+		ZoneID:         z.ID,
+		Ops:            ops,
+		Kind:           journal.KindEdit,
+		Source:         meta.Source,
+		Actor:          meta.Actor,
+		Comment:        deref(req.Body.Comment, "replace RRsets"),
 	})
 	if err != nil {
 		return nil, err
@@ -464,10 +529,13 @@ func (s *Server) ReplaceRRsets(
 		return nil, err
 	}
 	return gen.ReplaceRRsets200JSONResponse{
-		Records:      recordsToAPI(records),
-		Generated:    s.generatedByAll(ctx, records),
-		Conflicts:    conflictsToAPI(res.Conflicts),
-		MissingZones: missingZonesToAPI(res.MissingZones),
+		Body: gen.RRsetsWritten{
+			Records:      recordsToAPI(records),
+			Generated:    s.generatedByAll(ctx, records),
+			Conflicts:    conflictsToAPI(res.Conflicts),
+			MissingZones: missingZonesToAPI(res.MissingZones),
+		},
+		Headers: gen.ReplaceRRsets200ResponseHeaders{ETag: etagAfter(res, want)},
 	}, nil
 }
 

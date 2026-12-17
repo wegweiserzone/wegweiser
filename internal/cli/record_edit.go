@@ -130,7 +130,7 @@ func runRecordEdit(
 	}
 	was := fmt.Sprintf("%s %d IN %s %s", target.Name, target.Ttl, target.Type, target.Data)
 
-	resp, err := client.UpdateRecordWithResponse(ctx, target.Id, in)
+	resp, err := client.UpdateRecordWithResponse(ctx, target.Id, nil, in)
 	if err != nil {
 		return err
 	}
@@ -184,7 +184,7 @@ func runRecordDetach(
 	}
 	generated := target.ManagedBy != nil || target.ManagedKind != nil
 
-	resp, err := client.DetachRecordWithResponse(ctx, target.Id)
+	resp, err := client.DetachRecordWithResponse(ctx, target.Id, nil)
 	if err != nil {
 		return err
 	}
@@ -307,7 +307,7 @@ func runRecordCanonical(
 		return err
 	}
 
-	resp, err := client.MakeRecordCanonicalWithResponse(ctx, target.Id)
+	resp, err := client.MakeRecordCanonicalWithResponse(ctx, target.Id, nil)
 	if err != nil {
 		return err
 	}

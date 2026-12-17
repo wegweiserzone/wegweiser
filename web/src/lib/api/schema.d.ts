@@ -2651,9 +2651,33 @@ export interface components {
         Cursor: string;
         /** @description How many items to return at most. */
         Limit: number;
+        /**
+         * @description Make the change only if the zone is still at the version this tag
+         *     names: the `ETag` a read of the zone or of its records answered with.
+         *     A zone that has moved on refuses with 412 and
+         *     `/problems/precondition-failed`, and nothing is written. Read it again
+         *     and decide afresh.
+         *
+         *     `*` asks only that the zone exists, which every change asks anyway.
+         *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
+         *     this server could have given and is refused with 400 if it carries
+         *     more. Without the header the change is made whatever the zone's
+         *     version, as it always was (docs/decisions/ D57).
+         */
+        IfMatch: string;
     };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /**
+         * @description The version of the zone this response saw: its serial, in double
+         *     quotes. Every commit advances the serial by exactly one, so the tag
+         *     changes with every change to the zone and with nothing else. Send it
+         *     back in `If-Match`. After a write it names the version the write
+         *     left, and is absent from a write that changed nothing and was sent
+         *     without `If-Match`.
+         */
+        ETag: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -2829,6 +2853,7 @@ export interface operations {
             /** @description The zone. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2841,7 +2866,22 @@ export interface operations {
     deleteZone: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Make the change only if the zone is still at the version this tag
+                 *     names: the `ETag` a read of the zone or of its records answered with.
+                 *     A zone that has moved on refuses with 412 and
+                 *     `/problems/precondition-failed`, and nothing is written. Read it again
+                 *     and decide afresh.
+                 *
+                 *     `*` asks only that the zone exists, which every change asks anyway.
+                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
+                 *     this server could have given and is refused with 400 if it carries
+                 *     more. Without the header the change is made whatever the zone's
+                 *     version, as it always was (docs/decisions/ D57).
+                 */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
             path: {
                 /** @description The ULID of a zone. */
                 zoneId: components["parameters"]["ZoneID"];
@@ -2863,7 +2903,22 @@ export interface operations {
     updateZone: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Make the change only if the zone is still at the version this tag
+                 *     names: the `ETag` a read of the zone or of its records answered with.
+                 *     A zone that has moved on refuses with 412 and
+                 *     `/problems/precondition-failed`, and nothing is written. Read it again
+                 *     and decide afresh.
+                 *
+                 *     `*` asks only that the zone exists, which every change asks anyway.
+                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
+                 *     this server could have given and is refused with 400 if it carries
+                 *     more. Without the header the change is made whatever the zone's
+                 *     version, as it always was (docs/decisions/ D57).
+                 */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
             path: {
                 /** @description The ULID of a zone. */
                 zoneId: components["parameters"]["ZoneID"];
@@ -2879,6 +2934,7 @@ export interface operations {
             /** @description The zone as it now stands. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2920,6 +2976,7 @@ export interface operations {
             /** @description One page of records. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2932,7 +2989,22 @@ export interface operations {
     createRecord: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Make the change only if the zone is still at the version this tag
+                 *     names: the `ETag` a read of the zone or of its records answered with.
+                 *     A zone that has moved on refuses with 412 and
+                 *     `/problems/precondition-failed`, and nothing is written. Read it again
+                 *     and decide afresh.
+                 *
+                 *     `*` asks only that the zone exists, which every change asks anyway.
+                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
+                 *     this server could have given and is refused with 400 if it carries
+                 *     more. Without the header the change is made whatever the zone's
+                 *     version, as it always was (docs/decisions/ D57).
+                 */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
             path: {
                 /** @description The ULID of a zone. */
                 zoneId: components["parameters"]["ZoneID"];
@@ -2948,6 +3020,7 @@ export interface operations {
             /** @description The record was added. */
             201: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     /** @description Where the new record can be read. */
                     Location?: string;
                     [name: string]: unknown;
@@ -3051,7 +3124,22 @@ export interface operations {
     reconcileZone: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Make the change only if the zone is still at the version this tag
+                 *     names: the `ETag` a read of the zone or of its records answered with.
+                 *     A zone that has moved on refuses with 412 and
+                 *     `/problems/precondition-failed`, and nothing is written. Read it again
+                 *     and decide afresh.
+                 *
+                 *     `*` asks only that the zone exists, which every change asks anyway.
+                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
+                 *     this server could have given and is refused with 400 if it carries
+                 *     more. Without the header the change is made whatever the zone's
+                 *     version, as it always was (docs/decisions/ D57).
+                 */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
             path: {
                 /** @description The ULID of a zone. */
                 zoneId: components["parameters"]["ZoneID"];
@@ -3063,6 +3151,7 @@ export interface operations {
             /** @description What filling the zone produced. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3075,7 +3164,22 @@ export interface operations {
     rollbackZone: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Make the change only if the zone is still at the version this tag
+                 *     names: the `ETag` a read of the zone or of its records answered with.
+                 *     A zone that has moved on refuses with 412 and
+                 *     `/problems/precondition-failed`, and nothing is written. Read it again
+                 *     and decide afresh.
+                 *
+                 *     `*` asks only that the zone exists, which every change asks anyway.
+                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
+                 *     this server could have given and is refused with 400 if it carries
+                 *     more. Without the header the change is made whatever the zone's
+                 *     version, as it always was (docs/decisions/ D57).
+                 */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
             path: {
                 /** @description The ULID of a zone. */
                 zoneId: components["parameters"]["ZoneID"];
@@ -3091,6 +3195,7 @@ export interface operations {
             /** @description The zone is back at that state. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3103,7 +3208,22 @@ export interface operations {
     replaceRRsets: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Make the change only if the zone is still at the version this tag
+                 *     names: the `ETag` a read of the zone or of its records answered with.
+                 *     A zone that has moved on refuses with 412 and
+                 *     `/problems/precondition-failed`, and nothing is written. Read it again
+                 *     and decide afresh.
+                 *
+                 *     `*` asks only that the zone exists, which every change asks anyway.
+                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
+                 *     this server could have given and is refused with 400 if it carries
+                 *     more. Without the header the change is made whatever the zone's
+                 *     version, as it always was (docs/decisions/ D57).
+                 */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
             path: {
                 /** @description The ULID of a zone. */
                 zoneId: components["parameters"]["ZoneID"];
@@ -3119,6 +3239,7 @@ export interface operations {
             /** @description The named RRsets as they now stand. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3143,6 +3264,7 @@ export interface operations {
             /** @description The record. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3155,7 +3277,22 @@ export interface operations {
     deleteRecord: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Make the change only if the zone is still at the version this tag
+                 *     names: the `ETag` a read of the zone or of its records answered with.
+                 *     A zone that has moved on refuses with 412 and
+                 *     `/problems/precondition-failed`, and nothing is written. Read it again
+                 *     and decide afresh.
+                 *
+                 *     `*` asks only that the zone exists, which every change asks anyway.
+                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
+                 *     this server could have given and is refused with 400 if it carries
+                 *     more. Without the header the change is made whatever the zone's
+                 *     version, as it always was (docs/decisions/ D57).
+                 */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
             path: {
                 /** @description The ULID of a record. */
                 recordId: components["parameters"]["RecordID"];
@@ -3167,6 +3304,7 @@ export interface operations {
             /** @description The record is gone, and so is what the server generated from it. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3179,7 +3317,22 @@ export interface operations {
     updateRecord: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Make the change only if the zone is still at the version this tag
+                 *     names: the `ETag` a read of the zone or of its records answered with.
+                 *     A zone that has moved on refuses with 412 and
+                 *     `/problems/precondition-failed`, and nothing is written. Read it again
+                 *     and decide afresh.
+                 *
+                 *     `*` asks only that the zone exists, which every change asks anyway.
+                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
+                 *     this server could have given and is refused with 400 if it carries
+                 *     more. Without the header the change is made whatever the zone's
+                 *     version, as it always was (docs/decisions/ D57).
+                 */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
             path: {
                 /** @description The ULID of a record. */
                 recordId: components["parameters"]["RecordID"];
@@ -3195,6 +3348,7 @@ export interface operations {
             /** @description The record as it now stands. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3207,7 +3361,22 @@ export interface operations {
     detachRecord: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Make the change only if the zone is still at the version this tag
+                 *     names: the `ETag` a read of the zone or of its records answered with.
+                 *     A zone that has moved on refuses with 412 and
+                 *     `/problems/precondition-failed`, and nothing is written. Read it again
+                 *     and decide afresh.
+                 *
+                 *     `*` asks only that the zone exists, which every change asks anyway.
+                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
+                 *     this server could have given and is refused with 400 if it carries
+                 *     more. Without the header the change is made whatever the zone's
+                 *     version, as it always was (docs/decisions/ D57).
+                 */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
             path: {
                 /** @description The ULID of a record. */
                 recordId: components["parameters"]["RecordID"];
@@ -3219,6 +3388,7 @@ export interface operations {
             /** @description The record, now authored. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3231,7 +3401,22 @@ export interface operations {
     makeRecordCanonical: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Make the change only if the zone is still at the version this tag
+                 *     names: the `ETag` a read of the zone or of its records answered with.
+                 *     A zone that has moved on refuses with 412 and
+                 *     `/problems/precondition-failed`, and nothing is written. Read it again
+                 *     and decide afresh.
+                 *
+                 *     `*` asks only that the zone exists, which every change asks anyway.
+                 *     A weak tag never matches (RFC 9110 §13.1.1). A list may carry one tag
+                 *     this server could have given and is refused with 400 if it carries
+                 *     more. Without the header the change is made whatever the zone's
+                 *     version, as it always was (docs/decisions/ D57).
+                 */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
             path: {
                 /** @description The ULID of a record. */
                 recordId: components["parameters"]["RecordID"];
@@ -3243,6 +3428,7 @@ export interface operations {
             /** @description The record, and what claiming the entry wrote. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {

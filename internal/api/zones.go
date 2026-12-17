@@ -72,7 +72,10 @@ func (s *Server) GetZone(
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetZone200JSONResponse(zoneDetailToAPI(z, lame)), nil
+	return gen.GetZone200JSONResponse{
+		Body:    zoneDetailToAPI(z, lame),
+		Headers: gen.GetZone200ResponseHeaders{ETag: etagOf(z.SOA.Serial)},
+	}, nil
 }
 
 // lameNameServers finds the name servers this zone points at and has no
@@ -178,6 +181,10 @@ func (s *Server) CreateZone(
 func (s *Server) UpdateZone(
 	ctx context.Context, req gen.UpdateZoneRequestObject,
 ) (gen.UpdateZoneResponseObject, error) {
+	want, err := ifMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
 	z, err := s.zoneByID(ctx, zone.ZoneID(req.ZoneId))
 	if err != nil {
 		return nil, err
@@ -186,13 +193,18 @@ func (s *Server) UpdateZone(
 		return nil, perr
 	}
 
-	res, err := s.applier.UpdateZone(ctx, z, s.meta(ctx, "update zone"))
+	meta := s.meta(ctx, "update zone")
+	meta.ExpectedSerial = want
+	res, err := s.applier.UpdateZone(ctx, z, meta)
 	if err != nil {
 		return nil, err
 	}
 	s.tellSecondaries(res)
 
-	return gen.UpdateZone200JSONResponse(zoneToAPI(z)), nil
+	return gen.UpdateZone200JSONResponse{
+		Body:    zoneToAPI(z),
+		Headers: gen.UpdateZone200ResponseHeaders{ETag: etagAfter(res, want)},
+	}, nil
 }
 
 // patchZone applies what the client sent onto the zone as it stands.
@@ -272,7 +284,13 @@ func patchSOA(soa *zone.SOA, in gen.SOAInput) error {
 func (s *Server) DeleteZone(
 	ctx context.Context, req gen.DeleteZoneRequestObject,
 ) (gen.DeleteZoneResponseObject, error) {
-	res, err := s.applier.DeleteZone(ctx, zone.ZoneID(req.ZoneId), s.meta(ctx, "delete zone"))
+	want, err := ifMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
+	meta := s.meta(ctx, "delete zone")
+	meta.ExpectedSerial = want
+	res, err := s.applier.DeleteZone(ctx, zone.ZoneID(req.ZoneId), meta)
 	if err != nil {
 		return nil, err
 	}
@@ -411,8 +429,13 @@ func (s *Server) CheckZone(
 func (s *Server) ReconcileZone(
 	ctx context.Context, req gen.ReconcileZoneRequestObject,
 ) (gen.ReconcileZoneResponseObject, error) {
-	res, err := s.applier.Reconcile(ctx, zone.ZoneID(req.ZoneId),
-		s.meta(ctx, "fill in the reverse entries this zone was missing"))
+	want, err := ifMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
+	meta := s.meta(ctx, "fill in the reverse entries this zone was missing")
+	meta.ExpectedSerial = want
+	res, err := s.applier.Reconcile(ctx, zone.ZoneID(req.ZoneId), meta)
 	if err != nil {
 		return nil, err
 	}
@@ -425,7 +448,10 @@ func (s *Server) ReconcileZone(
 	if c := res.Commit(); c != nil {
 		out.Commit = ptr(commitToAPI(c))
 	}
-	return gen.ReconcileZone200JSONResponse(out), nil
+	return gen.ReconcileZone200JSONResponse{
+		Body:    out,
+		Headers: gen.ReconcileZone200ResponseHeaders{ETag: etagAfter(res, want)},
+	}, nil
 }
 
 // hasAddress reports whether a zone answers for a name with an address.

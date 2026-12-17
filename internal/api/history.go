@@ -88,8 +88,13 @@ func (s *Server) RollbackZone(
 		return nil, err
 	}
 
-	res, err := s.applier.Rollback(ctx, zone.ZoneID(req.ZoneId), target,
-		s.meta(ctx, deref(req.Body.Comment, "roll back to serial "+target.String())))
+	want, err := ifMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
+	meta := s.meta(ctx, deref(req.Body.Comment, "roll back to serial "+target.String()))
+	meta.ExpectedSerial = want
+	res, err := s.applier.Rollback(ctx, zone.ZoneID(req.ZoneId), target, meta)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +107,10 @@ func (s *Server) RollbackZone(
 	if c := res.Commit(); c != nil {
 		out.Commit = ptr(commitToAPI(c))
 	}
-	return gen.RollbackZone200JSONResponse(out), nil
+	return gen.RollbackZone200JSONResponse{
+		Body:    out,
+		Headers: gen.RollbackZone200ResponseHeaders{ETag: etagAfter(res, want)},
+	}, nil
 }
 
 // serialFrom reads a serial a client sent. It is a 32-bit number that wraps

@@ -428,7 +428,7 @@ func runZoneCreate(
 		if strings.Contains(addr, ":") {
 			typ = "AAAA"
 		}
-		rec, rerr := client.CreateRecordWithResponse(ctx, z.Id, gen.CreateRecord{
+		rec, rerr := client.CreateRecordWithResponse(ctx, z.Id, nil, gen.CreateRecord{
 			Name: z.Soa.PrimaryNs,
 			Type: typ,
 			Data: addr,
@@ -530,7 +530,7 @@ func runZoneDelete(
 		}
 	}
 
-	resp, err := client.DeleteZoneWithResponse(ctx, z.Id)
+	resp, err := client.DeleteZoneWithResponse(ctx, z.Id, nil)
 	if err != nil {
 		return err
 	}
@@ -657,7 +657,7 @@ func runZoneRollback(
 	if note != "" {
 		in.Comment = &note
 	}
-	resp, err := client.RollbackZoneWithResponse(ctx, z.Id, in)
+	resp, err := client.RollbackZoneWithResponse(ctx, z.Id, nil, in)
 	if err != nil {
 		return err
 	}

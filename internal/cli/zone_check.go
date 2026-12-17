@@ -195,7 +195,7 @@ func runZoneReconcile(ctx context.Context, opts *options, f *clientFlags, name s
 		return err
 	}
 
-	resp, err := client.ReconcileZoneWithResponse(ctx, z.Id)
+	resp, err := client.ReconcileZoneWithResponse(ctx, z.Id, nil)
 	if err != nil {
 		return err
 	}

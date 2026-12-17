@@ -199,7 +199,7 @@ func runZoneUpdate(
 		return err
 	}
 
-	resp, err := client.UpdateZoneWithResponse(ctx, before.Id, in)
+	resp, err := client.UpdateZoneWithResponse(ctx, before.Id, nil, in)
 	if err != nil {
 		return err
 	}

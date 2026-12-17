@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
+	"github.com/wegweiserzone/wegweiser/internal/apply"
 	"github.com/wegweiserzone/wegweiser/internal/cluster"
 	"github.com/wegweiserzone/wegweiser/internal/store"
 	"github.com/wegweiserzone/wegweiser/internal/zone"
@@ -22,14 +23,15 @@ const problemContentType = "application/problem+json"
 // can branch on one without matching English, and they are stable: the wording
 // of a title may improve, the type may not change.
 const (
-	typeInvalid      = "/problems/invalid-request"
-	typeNotFound     = "/problems/not-found"
-	typeConflict     = "/problems/conflict"
-	typeUnauthorized = "/problems/unauthorized"
-	typeForbidden    = "/problems/forbidden"
-	typeRateLimited  = "/problems/too-many-requests"
-	typeUnavailable  = "/problems/unavailable"
-	typeInternal     = "/problems/internal"
+	typeInvalid            = "/problems/invalid-request"
+	typeNotFound           = "/problems/not-found"
+	typeConflict           = "/problems/conflict"
+	typePreconditionFailed = "/problems/precondition-failed"
+	typeUnauthorized       = "/problems/unauthorized"
+	typeForbidden          = "/problems/forbidden"
+	typeRateLimited        = "/problems/too-many-requests"
+	typeUnavailable        = "/problems/unavailable"
+	typeInternal           = "/problems/internal"
 )
 
 // apiError is a failure on its way to becoming a problem document.
@@ -72,6 +74,17 @@ func conflict(detail string) *apiError {
 	}
 }
 
+// preconditionFailed reports a write whose If-Match the zone does not meet
+// (docs/decisions/ D57).
+func preconditionFailed(detail string) *apiError {
+	return &apiError{
+		status: http.StatusPreconditionFailed,
+		kind:   typePreconditionFailed,
+		title:  "The zone has changed",
+		detail: detail,
+	}
+}
+
 // internal reports a failure that is the server's own.
 func internal(err error) *apiError {
 	return &apiError{
@@ -98,6 +111,10 @@ func asProblem(err error) *apiError {
 			title:  "Not found",
 			detail: detail(err, store.ErrNotFound),
 		}
+	// Before the conflict it also is: this is the one a client can put right by
+	// reading the zone again.
+	case errors.Is(err, apply.ErrSerialMismatch):
+		return preconditionFailed(detail(err, apply.ErrSerialMismatch))
 	case errors.Is(err, store.ErrConflict):
 		return conflict(detail(err, store.ErrConflict))
 	case errors.Is(err, cluster.ErrNotLeader):

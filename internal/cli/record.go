@@ -304,7 +304,7 @@ func runRecordAdd(
 	}
 	in.Name = qualify(in.Name, z.Name)
 
-	resp, err := client.CreateRecordWithResponse(ctx, z.Id, in)
+	resp, err := client.CreateRecordWithResponse(ctx, z.Id, nil, in)
 	if err != nil {
 		return err
 	}
@@ -372,7 +372,7 @@ func runRecordDelete(
 		}
 	}
 
-	resp, err := client.DeleteRecordWithResponse(ctx, target.Id)
+	resp, err := client.DeleteRecordWithResponse(ctx, target.Id, nil)
 	if err != nil {
 		return err
 	}

@@ -305,3 +305,21 @@ func unreachableAddr(t *testing.T) string {
 	}
 	return addr
 }
+
+// D57: the condition on a write travels with it, and the member that leads is
+// the one that checks it, after everything committed before it is applied.
+func TestAFollowerForwardsTheConditionOnAWrite(t *testing.T) {
+	t.Parallel()
+	leader := newLeading(t)
+	f := newHarness(t, func(cfg *Config) { cfg.Cluster = &follower{leader: leader.port} })
+
+	z, _, stale := versioned(leader.harness, "example.com.")
+	resp := f.do(http.MethodPatch, "/zones/"+z.Id, gen.UpdateZone{DefaultTtl: ptr(int64(300))},
+		withIfMatch(stale))
+	if resp.StatusCode != http.StatusPreconditionFailed {
+		t.Errorf("status = %d, want the 412 the leader answered with", resp.StatusCode)
+	}
+	if h := leader.carried.Load(); h == nil || h.Get("If-Match") != stale {
+		t.Errorf("the leader was not told the version the write expects")
+	}
+}
