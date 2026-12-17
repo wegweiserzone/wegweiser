@@ -217,7 +217,7 @@ func Load(path string, flags Flags) (*Config, error) {
 
 	var errs []error
 	cfg.APIUI, err = resolveErr(flags.APIUI, "WEG_API_UI", file.API.UI,
-		Defaults.APIUI, parseBool)
+		Defaults.APIUI, ParseBool)
 	errs = append(errs, err)
 	cfg.UDPResponseSize, err = resolveErr(flags.UDPResponseSize, "WEG_UDP_RESPONSE_SIZE",
 		file.DNS.UDPResponseSize, Defaults.UDPResponseSize, parseUint16)
@@ -386,9 +386,9 @@ func parseUint16(s string) (uint16, error) {
 	return uint16(v), nil
 }
 
-// parseBool takes what a person would write in a shell rather than only what
+// ParseBool takes what a person would write in a shell rather than only what
 // Go's own parser accepts, so that WEG_API_UI=no does what it plainly says.
-func parseBool(s string) (bool, error) {
+func ParseBool(s string) (bool, error) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "1", "t", "true", "y", "yes", "on":
 		return true, nil

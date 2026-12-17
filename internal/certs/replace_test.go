@@ -351,12 +351,67 @@ func TestOpenFailsOnCorruptStateAndLeavesItAlone(t *testing.T) {
 	if err == nil {
 		t.Fatal("Open accepted corrupt state")
 	}
-	if !strings.Contains(err.Error(), "node_settings") {
-		t.Errorf("the error %q does not say how to get the server started", err)
+	for _, way := range []string{"WEG_RESET_CERTIFICATE=1", "weg serve --reset-certificate"} {
+		if !strings.Contains(err.Error(), way) {
+			t.Errorf("the error %q does not name %s as the way to get the server started", err, way)
+		}
 	}
 	got, rerr := st.NodeSetting(t.Context(), "tls")
 	if rerr != nil || !bytes.Equal(got, garbage) {
 		t.Errorf("stored state = %q, %v; want it untouched", got, rerr)
+	}
+}
+
+// The way out of the failure above: a member stopped on state it cannot read
+// starts again on a new self-signed certificate once that state is reset.
+func TestResetLetsAMemberStartAgainOnANewKey(t *testing.T) {
+	st := openStore(t)
+	pinned := served(t, openManager(t, st, ":8053"))
+	if err := st.Update(t.Context(), func(tx store.Tx) error {
+		return tx.PutNodeSetting(t.Context(), "tls", []byte("{not json"))
+	}); err != nil {
+		t.Fatalf("PutNodeSetting: %v", err)
+	}
+
+	replaced, err := certs.Reset(t.Context(), st, ":8053", func() time.Time { return testNow })
+	if err != nil || !replaced {
+		t.Fatalf("Reset = %v, %v; want the state replaced", replaced, err)
+	}
+	m := openManager(t, st, ":8053")
+	if got := m.Current().Source; got != certs.SourceSelfSigned {
+		t.Errorf("source = %q after a reset, want self-signed", got)
+	}
+	if bytes.Equal(served(t, m).Certificate[0], pinned.Certificate[0]) {
+		t.Error("the certificate after a reset is the one from before it")
+	}
+}
+
+// A reset left in a service's environment is taken at every start, so on state
+// the member can start with it does nothing (D58).
+func TestResetKeepsStateTheMemberCanStartWith(t *testing.T) {
+	st := openStore(t)
+	before := served(t, openManager(t, st, ":8053"))
+
+	replaced, err := certs.Reset(t.Context(), st, ":8053", func() time.Time { return testNow })
+	if err != nil || replaced {
+		t.Fatalf("Reset = %v, %v; want the state kept", replaced, err)
+	}
+	if !bytes.Equal(served(t, openManager(t, st, ":8053")).Certificate[0], before.Certificate[0]) {
+		t.Error("a reset replaced a certificate the member could start with")
+	}
+}
+
+// A database with no certificate in it is not one a member has run on: a reset
+// there is a start in the wrong place, and says so rather than succeed (D58).
+func TestResetRefusesADatabaseWithNoCertificate(t *testing.T) {
+	st := openStore(t)
+
+	_, err := certs.Reset(t.Context(), st, ":8053", func() time.Time { return testNow })
+	if !errors.Is(err, certs.ErrNothingStored) {
+		t.Fatalf("Reset = %v, want ErrNothingStored", err)
+	}
+	if raw, rerr := st.NodeSetting(t.Context(), "tls"); rerr != nil || raw != nil {
+		t.Errorf("NodeSetting = %q, %v after a refused reset, want nothing stored", raw, rerr)
 	}
 }
 

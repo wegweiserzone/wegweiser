@@ -113,22 +113,8 @@ func Open(ctx context.Context, st store.Store, listen string, now func() time.Ti
 		if uerr := json.Unmarshal(raw, &s); uerr != nil {
 			return nil, unreadable(fmt.Errorf("certs: decode state: %w", uerr))
 		}
-	} else {
-		self, serr := newSelfSigned(listen, now())
-		if serr != nil {
-			return nil, serr
-		}
-		s = state{SelfSigned: self, Source: SourceSelfSigned}
-		raw, err = json.Marshal(s)
-		if err != nil {
-			return nil, fmt.Errorf("certs: encode state: %w", err)
-		}
-		uerr := st.Update(ctx, func(tx store.Tx) error {
-			return tx.PutNodeSetting(ctx, settingKey, raw)
-		})
-		if uerr != nil {
-			return nil, fmt.Errorf("certs: store state: %w", uerr)
-		}
+	} else if s, err = storeFresh(ctx, st, listen, now()); err != nil {
+		return nil, err
 	}
 
 	cert, info, berr := build(s)
@@ -144,6 +130,55 @@ func Open(ctx context.Context, st store.Store, listen string, now func() time.Ti
 		return nil, rerr
 	}
 	return m, nil
+}
+
+// ErrNothingStored is what [Reset] answers for a database without a
+// certificate. A member stores one on its first start, so no member has run on
+// such a database (docs/decisions/d58-a-member-is-changed-through-its-own-start.md).
+var ErrNothingStored = errors.New("certs: no certificate stored")
+
+// Reset puts a new self-signed certificate, under a key no client has pinned
+// yet, in place of stored state this member cannot start with. A certificate it
+// served, a waiting request and its ACME account go with that state. State it
+// can start with is kept, so a reset left in a service's environment does
+// nothing at the next start; Reset reports whether it replaced anything. It is
+// meant for a member that is stopped, which weg serve is until it has done this.
+func Reset(ctx context.Context, st store.Store, listen string, now func() time.Time) (bool, error) {
+	raw, err := st.NodeSetting(ctx, settingKey)
+	if err != nil {
+		return false, fmt.Errorf("certs: read state: %w", err)
+	}
+	if raw == nil {
+		return false, ErrNothingStored
+	}
+	// Open is the test of what a member can start with, so the two cannot differ.
+	if _, err = Open(ctx, st, listen, now); !errors.As(err, new(unreadableError)) {
+		return false, err
+	}
+	if _, err = storeFresh(ctx, st, listen, now()); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// storeFresh makes the self-signed certificate a member starts on and stores
+// it as the whole of its state.
+func storeFresh(ctx context.Context, st store.Store, listen string, now time.Time) (state, error) {
+	self, err := newSelfSigned(listen, now)
+	if err != nil {
+		return state{}, err
+	}
+	s := state{SelfSigned: self, Source: SourceSelfSigned}
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return state{}, fmt.Errorf("certs: encode state: %w", err)
+	}
+	if uerr := st.Update(ctx, func(tx store.Tx) error {
+		return tx.PutNodeSetting(ctx, settingKey, raw)
+	}); uerr != nil {
+		return state{}, fmt.Errorf("certs: store state: %w", uerr)
+	}
+	return s, nil
 }
 
 // renewSelfSigned signs the self-signed certificate again under its own key
@@ -169,16 +204,21 @@ func (m *Manager) renewSelfSigned(ctx context.Context) error {
 	return m.persist(ctx, s)
 }
 
-// unreadable says what to do about stored state the server cannot start with.
-// weg certificate reset needs a running server, so it is no way out here.
-//
-// TODO(D55): no weg command clears the entry while the server is stopped; the
-// only way is SQL against the database, which this message names.
-func unreadable(err error) error {
-	return fmt.Errorf("%w. The server cannot start with the certificate it stored. With it stopped, "+
-		"deleting the row whose key is %q from the table node_settings makes it start with a new "+
-		"self-signed certificate, whose key no client has pinned yet", err, settingKey)
+// unreadableError is stored state the server cannot start with, and says what
+// to do about it. weg certificate reset needs a running server, so it is no way
+// out here; a start that calls [Reset] is.
+type unreadableError struct{ err error }
+
+func (e unreadableError) Error() string {
+	return e.err.Error() + ". The server cannot start with the certificate it stored. " +
+		"A start with WEG_RESET_CERTIFICATE=1 in the service's environment, or with " +
+		"weg serve --reset-certificate, puts a new self-signed certificate in its place, " +
+		"whose key no client has pinned yet"
 }
+
+func (e unreadableError) Unwrap() error { return e.err }
+
+func unreadable(err error) error { return unreadableError{err} }
 
 // build makes the served certificate and its description from the active
 // pair of s. It refuses an active pair without a known source.

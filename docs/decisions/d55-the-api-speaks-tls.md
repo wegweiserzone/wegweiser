@@ -115,7 +115,10 @@ ACME account sit under the key `tls` in the table `node_settings`, which is neve
 replicated. The routes are `GET`, `PUT` and `DELETE /certificate`, `POST`, `PUT` and `DELETE
 /certificate/request`, and `PUT /certificate/acme`, in `internal/api`. `weg certificate`
 (`show`, `upload`, `request`, `complete`, `acme`, `cancel`, `reset`) drives them, `weg serve`
-wires the listener in, and the interface has a *Certificate* page. The gauge
+wires the listener in, and the interface has a *Certificate* page. A member that will not
+start on stored state it cannot read is started with `WEG_RESET_CERTIFICATE=1` or
+`weg serve --reset-certificate`, which puts a new self-signed certificate in place of that
+state ([D58](d58-a-member-is-changed-through-its-own-start.md)). The gauge
 `weg_api_certificate_expiry_timestamp_seconds` carries the expiry.
 
 The decision has the challenge record written through `internal/apply`. The `Presenter` in

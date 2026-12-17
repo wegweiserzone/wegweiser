@@ -15,6 +15,14 @@ public API is unstable and may change without a deprecation period.
 - `weg serve` reads `WEG_JOIN` and `WEG_ROLE` when `--join` and `--role` are not given,
   so a packaged service or a container is told to join through its environment instead of a
   changed command line. A flag that is given still wins (D58).
+- `weg serve --reset-certificate`, or `WEG_RESET_CERTIFICATE=1` in a service's environment,
+  starts a member again whose stored API certificate it cannot start with. A new self-signed
+  certificate, whose key no client has pinned yet, takes the place of that certificate, a
+  waiting request and the ACME account. A certificate the member can start with is kept, so
+  the variable can stay in a drop-in. A database with no certificate in it is refused and
+  named, so a reset run from a shell on a database the service does not use fails rather
+  than report success. The error such a member stops with names both ways, where it used to
+  send you to SQL against the database (D58).
 
 ## [0.11.0] - 2026-12-17
 

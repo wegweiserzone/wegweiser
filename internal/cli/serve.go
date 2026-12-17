@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -111,6 +113,7 @@ type memberStatus struct {
 func newServeCommand(opts *options) *cobra.Command {
 	var f serveFlags
 	var join joinFlags
+	var resetCertificate bool
 
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -135,7 +138,12 @@ func newServeCommand(opts *options) *cobra.Command {
 			if jerr := join.check(cfg); jerr != nil {
 				return jerr
 			}
-			return runServe(c.Context(), opts, cfg, join)
+			if raw := os.Getenv(resetCertificateEnv); raw != "" && !c.Flags().Changed("reset-certificate") {
+				if resetCertificate, err = config.ParseBool(raw); err != nil {
+					return fmt.Errorf("$%s: %w", resetCertificateEnv, err)
+				}
+			}
+			return runServe(c.Context(), opts, cfg, join, resetCertificate)
 		},
 	}
 
@@ -145,7 +153,40 @@ func newServeCommand(opts *options) *cobra.Command {
 	cmd.Flags().StringVar(&join.role, "role", string(cluster.RoleVoter),
 		"what to join as: "+string(cluster.RoleVoter)+" or "+string(cluster.RoleNonvoter))
 	registerFlagCompletion(cmd, "role", completeStatic(string(cluster.RoleVoter), string(cluster.RoleNonvoter)))
+	cmd.Flags().BoolVar(&resetCertificate, "reset-certificate", false,
+		"put a new self-signed API certificate in place of stored certificate state this member "+
+			"cannot start with; kept state is left alone ("+resetCertificateEnv+")")
 	return cmd
+}
+
+// resetCertificateEnv stands in for --reset-certificate, so that a service is
+// reset through its environment (docs/decisions/d58-a-member-is-changed-through-its-own-start.md).
+const resetCertificateEnv = "WEG_RESET_CERTIFICATE"
+
+// resetCertificateState is --reset-certificate: a new self-signed certificate
+// in place of state this member cannot start with, and a refusal for a
+// database no member has run on.
+func resetCertificateState(ctx context.Context, st *sqlite.Store, cfg *config.Config, log *slog.Logger) error {
+	replaced, err := certs.Reset(ctx, st, cfg.APIListen.Value, time.Now)
+	switch {
+	case errors.Is(err, certs.ErrNothingStored):
+		path, aerr := filepath.Abs(cfg.Database.Value)
+		if aerr != nil {
+			path = cfg.Database.Value
+		}
+		return fmt.Errorf("--reset-certificate (%s): %s holds no certificate, so no member has run on it; "+
+			"a reset belongs in the start of the service itself, with its configuration and environment",
+			resetCertificateEnv, path)
+	case err != nil:
+		return err
+	case replaced:
+		log.Warn("API certificate reset to a new self-signed one; clients that pinned the old key have to trust this one")
+	default:
+		// A variable left in a drop-in is harmless, so this is no warning.
+		log.Info("--reset-certificate (" + resetCertificateEnv + ") found a certificate this member can start with " +
+			"and kept it")
+	}
+	return nil
 }
 
 // registerServeFlags declares the settings a command line may set. The
@@ -180,7 +221,9 @@ func registerServeFlags(cmd *cobra.Command, f *serveFlags) {
 // NXDOMAIN for zones this host is supposed to hold, which is worse than not
 // answering at all, and reporting ready before the API is up would tell a
 // supervisor the control plane exists when it does not.
-func runServe(ctx context.Context, opts *options, cfg *config.Config, join joinFlags) (err error) {
+func runServe(
+	ctx context.Context, opts *options, cfg *config.Config, join joinFlags, resetCertificate bool,
+) (err error) {
 	st, err := sqlite.Open(ctx, sqlite.Options{Path: cfg.Database.Value})
 	if err != nil {
 		return err
@@ -196,6 +239,14 @@ func runServe(ctx context.Context, opts *options, cfg *config.Config, join joinF
 	p := opts.Printer()
 	log := newLogger(p, cfg.LogLevel.Value)
 	report := faultReporter(log)
+
+	// Before anything else in the start uses the database, so that a reset
+	// refused there has changed nothing in it but what opening it did.
+	if resetCertificate {
+		if rerr := resetCertificateState(ctx, st, cfg, log); rerr != nil {
+			return rerr
+		}
+	}
 
 	met := metrics.New()
 	tail := stream.NewHub(stream.Options{})

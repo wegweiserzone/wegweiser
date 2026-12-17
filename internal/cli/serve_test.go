@@ -221,6 +221,100 @@ func TestServe(t *testing.T) {
 	}
 }
 
+// A member whose stored certificate cannot be read does not start, and says
+// which flag gets it started; started with that flag, it serves on a new one
+// (D55).
+func TestServeStartsAgainAfterTheCertificateIsReset(t *testing.T) {
+	t.Parallel()
+
+	path := seedDatabase(t)
+	st, err := sqlite.Open(t.Context(), sqlite.Options{Path: path})
+	if err != nil {
+		t.Fatalf("open the database: %v", err)
+	}
+	if uerr := st.Update(t.Context(), func(tx store.Tx) error {
+		return tx.PutNodeSetting(t.Context(), "tls", []byte("{not json"))
+	}); uerr != nil {
+		t.Fatalf("store unreadable state: %v", uerr)
+	}
+	if cerr := st.Close(); cerr != nil {
+		t.Fatalf("close the database: %v", cerr)
+	}
+	args := []string{
+		"serve", "--listen", "127.0.0.1:0", "--api-listen", "127.0.0.1:0",
+		"--db", path, "--output", "json",
+	}
+
+	var stdout, stderr syncBuffer
+	if code := Execute(t.Context(), args, &stdout, &stderr); code != ExitError {
+		t.Fatalf("exit code = %d on unreadable state, want %d", code, ExitError)
+	}
+	if !strings.Contains(stderr.String(), "weg serve --reset-certificate") {
+		t.Errorf("stderr = %q, want it to name the way out", stderr.String())
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	pr, pw := io.Pipe()
+	defer pr.Close()
+	var again syncBuffer
+	done := make(chan int, 1)
+	go func() {
+		code := Execute(ctx, append(args, "--reset-certificate"), pw, &again)
+		pw.Close()
+		done <- code
+	}()
+
+	var status serveStatus
+	if derr := json.NewDecoder(pr).Decode(&status); derr != nil {
+		t.Fatalf("the server did not start after a reset: %v (stderr: %s)", derr, again.String())
+	}
+	// Nothing reads stdout from here on; a closed pipe keeps a late write from
+	// blocking the server's shutdown.
+	pr.Close()
+	cancel()
+	select {
+	case code := <-done:
+		if code != ExitOK {
+			t.Errorf("exit code = %d after a reset, want %d (stderr: %s)", code, ExitOK, again.String())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the server did not stop after its context was cancelled")
+	}
+}
+
+// A reset started where no member has run, such as a shell whose environment
+// finds a database the service does not use, fails and names that database
+// rather than report success (D58). Not parallel: t.Setenv.
+func TestServeRefusesAResetWhereNoMemberHasRun(t *testing.T) {
+	for _, tc := range []struct {
+		name, value, want string
+	}{
+		{"nothing stored", "1", "holds no certificate"},
+		{"a value that is not a yes or no", "maybe", "WEG_RESET_CERTIFICATE"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("WEG_RESET_CERTIFICATE", tc.value)
+			path := filepath.Join(t.TempDir(), "weg.db")
+			// A reset that is not refused lets the server start; the deadline
+			// turns that into a failure instead of a hung test.
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			var stdout, stderr syncBuffer
+			args := []string{"serve", "--listen", "127.0.0.1:0", "--api-listen", "127.0.0.1:0", "--db", path}
+			if code := Execute(ctx, args, &stdout, &stderr); code == ExitOK {
+				t.Fatalf("exit code = %d, want a failure", code)
+			}
+			if !strings.Contains(stderr.String(), tc.want) {
+				t.Errorf("stderr = %q, want it to say %q", stderr.String(), tc.want)
+			}
+			if tc.value == "1" && !strings.Contains(stderr.String(), path) {
+				t.Errorf("stderr = %q, want it to name the database %s", stderr.String(), path)
+			}
+		})
+	}
+}
+
 // TestServeReportsAnUnusableDatabase checks that a server which cannot start
 // says why and fails, rather than coming up with nothing to answer.
 func TestServeReportsAnUnusableDatabase(t *testing.T) {
