@@ -47,5 +47,10 @@ reads the zone in the same transaction as what it returns.
 
 ## Where this stands
 
-The API takes `If-Match` on every write to a zone that exists. `weg` does not send it: its
-commands make the change they were given and read nothing first.
+The API takes `If-Match` on every write to a zone that exists. The web interface sends it
+from the zone's records and its settings, the two pages where somebody reads a zone and then
+changes it. The tag a records page sends is the one its listing came with. The settings page
+builds its tag from the serial of the zone it shows. The check page and the history do not
+send it yet: what they show is not read in the same view as the zone's version. `weg` does
+not send it either, because its commands make the change they were given and read nothing
+first.

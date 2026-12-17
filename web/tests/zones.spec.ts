@@ -2,7 +2,7 @@
  * The zone list and the zone.
  */
 
-import { expect, reset, seed, signIn, test } from "./fixtures";
+import { expect, meanwhile, reset, seed, signIn, test } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -150,4 +150,24 @@ test("a network becomes the reverse zone that answers for it", async ({ page, se
   await expect(page).toHaveURL(/\/zones\/168\.192\.in-addr\.arpa\.$/);
   await expect(page.getByText("168.192.in-addr.arpa.").first()).toBeVisible();
   await expect(page.getByText("192.168.0.0/16")).toBeVisible();
+});
+
+// D57: the page read the zone at one version, and somebody changed it before
+// the settings were saved. The save is refused rather than made over that
+// change, and reloading shows the zone as it is now.
+test("settings saved over a change made meanwhile are refused", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.goto(`${server.url}/zones/168.192.in-addr.arpa./settings`);
+
+  await page.getByLabel("Comment").fill("mine");
+  await meanwhile(server, "168.192.in-addr.arpa.", "meanwhile");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("This zone was changed after this page read it")).toBeVisible();
+  await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Reload" }).click();
+  await expect(page.getByLabel("Comment")).toHaveValue("");
+  await page.getByLabel("Comment").fill("mine");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 });

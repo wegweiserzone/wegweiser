@@ -60,6 +60,26 @@ export async function seed(
 }
 
 /**
+ * meanwhile is somebody else changing a zone while a page has it open: one
+ * TXT record, written through the API, which moves the zone's serial on.
+ */
+export async function meanwhile(server: Server, apex: string, name: string): Promise<void> {
+  const context = await request.newContext({
+    baseURL: server.url,
+    extraHTTPHeaders: { Authorization: `Bearer ${server.token}` },
+  });
+  const listing = await context.get(`/api/v1/zones?name=${encodeURIComponent(apex)}`);
+  const { items } = (await listing.json()) as { items: { id: string }[] };
+  await context.dispose();
+  if (!items[0]) throw new Error(`meanwhile: there is no zone ${apex}`);
+  await seed(server, "POST", `/zones/${items[0].id}/records`, {
+    name: `${name}.${apex}`,
+    type: "TXT",
+    data: '"written elsewhere"',
+  });
+}
+
+/**
  * reset empties the server of zones.
  *
  * Every spec file starts with one, because they share a server and run in file

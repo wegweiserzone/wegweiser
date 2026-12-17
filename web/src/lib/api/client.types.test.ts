@@ -22,7 +22,16 @@ export async function accepted() {
   // No body, no path parameters, no query: none of them may be demanded.
   const health = await api.get("/healthz");
 
-  return [zones.length, made.name, record.data, health.status];
+  // A change can carry the zone's version, and a read keeps the one it saw (D57).
+  const tagged = await api.getTagged("/zones/{zoneId}/records", { path: { zoneId: "z1" } });
+  const tag: string | undefined = tagged.tag;
+  await api.patch("/records/{recordId}", {
+    path: { recordId: "r1" },
+    body: { ttl: 300 },
+    header: { "If-Match": tag },
+  });
+
+  return [zones.length, made.name, record.data, health.status, tagged.body.items.length];
 }
 
 /** These are mistakes, and the compiler has to say so. */
@@ -44,6 +53,12 @@ export async function refused() {
 
   // @ts-expect-error creating a zone needs a body
   await api.post("/zones");
+
+  // @ts-expect-error a zone that does not exist yet has no version to match
+  await api.post("/zones", { body: { name: "example.com." }, header: { "If-Match": '"1"' } });
+
+  // @ts-expect-error the header is If-Match
+  await api.delete("/records/{recordId}", { path: { recordId: "r1" }, header: { "If-Mach": '"1"' } });
 
   return wrong;
 }

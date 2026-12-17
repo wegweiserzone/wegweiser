@@ -4,7 +4,7 @@
 
 import { request } from "@playwright/test";
 
-import { expect, reset, seed, signIn, test } from "./fixtures";
+import { expect, meanwhile, reset, seed, signIn, test } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -324,4 +324,28 @@ test("an address that is not one is said so before it is sent", async ({ page, s
   await page.getByLabel("Address").fill("192.0.2.99");
   await expect(page.getByText('"1.2.3" is not an IPv4 address')).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add record" })).toBeEnabled();
+});
+
+// D57: the page read the zone at one version, and somebody changed it before
+// the new record was sent. The write is refused rather than made over that
+// change, and what was typed is still there to send once the page has read
+// the zone again.
+test("a record added over a change made meanwhile is refused", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.goto(at(server.url, "example.com."));
+  await expect(page.getByRole("cell", { name: "NS", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "+ New record" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("late");
+  await page.getByLabel("Address", { exact: true }).fill("203.0.113.20");
+  await meanwhile(server, "example.com.", "meanwhile");
+  await page.getByRole("button", { name: "Add record" }).click();
+
+  await expect(page.getByText("This zone was changed after this page read it")).toBeVisible();
+  await expect(page.getByLabel("Address", { exact: true })).toHaveValue("203.0.113.20");
+
+  await page.getByRole("button", { name: "Reload" }).click();
+  await page.getByRole("button", { name: "Add record" }).click();
+  await expect(page.getByRole("cell", { name: "203.0.113.20" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: '"written elsewhere"' })).toBeVisible();
 });

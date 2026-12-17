@@ -63,6 +63,14 @@ export class ApiError extends Error {
   get unauthenticated(): boolean {
     return this.status === 401;
   }
+
+  /**
+   * stale reports a change refused because the zone moved on after the page
+   * read it: the If-Match it sent no longer names the zone's version (D57).
+   */
+  get stale(): boolean {
+    return this.status === 412;
+  }
 }
 
 /**
@@ -96,6 +104,7 @@ type Operation<P extends keyof paths, M extends Method> = paths[P] extends Recor
 
 type QueryOf<O> = O extends { parameters: { query?: infer Q } } ? Q : never;
 type PathParamsOf<O> = O extends { parameters: { path: infer P } } ? P : never;
+type HeaderOf<O> = O extends { parameters: { header?: infer H } } ? H : never;
 /**
  * BodyOf is the JSON an operation accepts, or never when it accepts none.
  */
@@ -119,6 +128,7 @@ type ResultOf<O> = O extends { responses: infer R }
 /** Request is what a call may carry, with the parts this operation has. */
 type Request<O> = ([QueryOf<O>] extends [never] ? { query?: undefined } : { query?: QueryOf<O> }) &
   ([PathParamsOf<O>] extends [never] ? { path?: undefined } : { path: PathParamsOf<O> }) &
+  ([HeaderOf<O>] extends [never] ? { header?: undefined } : { header?: HeaderOf<O> }) &
   BodyPart<O> & { signal?: AbortSignal };
 
 /**
@@ -206,6 +216,16 @@ export class Client {
     return this.#send<P, "delete">("delete", path, args[0]);
   }
 
+  /**
+   * getTagged reads like get, and keeps the ETag the answer came with. A
+   * change that sends it back as If-Match is refused, rather than made, if
+   * the zone has changed since this read (D57).
+   */
+  async getTagged<P extends PathsFor<"get">>(path: P, ...args: Args<Operation<P, "get">>) {
+    const { result, response } = await this.#exchange<P, "get">("get", path, args[0]);
+    return { body: result, tag: response.headers.get("ETag") ?? undefined };
+  }
+
   /* ── Zonefiles ───────────────────────────────────────────────────────────
    *
    * The one pair of endpoints that is not JSON: a zonefile goes in and comes
@@ -244,6 +264,14 @@ export class Client {
     path: P,
     req?: Request<Operation<P, M>>,
   ): Promise<ResultOf<Operation<P, M>>> {
+    return (await this.#exchange(method, path, req)).result;
+  }
+
+  async #exchange<P extends keyof paths, M extends Method>(
+    method: M,
+    path: P,
+    req?: Request<Operation<P, M>>,
+  ): Promise<{ result: ResultOf<Operation<P, M>>; response: Response }> {
     // Inside the generic the request's shape is opaque, the intersection that
     // makes a call safe at the call site says nothing here. The typing that
     // matters has already been done by the time this runs.
@@ -251,6 +279,7 @@ export class Client {
       | {
           query?: Record<string, unknown>;
           path?: unknown;
+          header?: Record<string, string | undefined>;
           body?: unknown;
           signal?: AbortSignal;
         }
@@ -276,13 +305,14 @@ export class Client {
       accept: "application/json, application/problem+json",
       contentType: sent?.body === undefined ? undefined : "application/json",
       body: sent?.body === undefined ? undefined : JSON.stringify(sent.body),
+      headers: sent?.header,
       signal: sent?.signal,
     });
 
     if (response.status === 204 || response.headers.get("Content-Length") === "0") {
-      return undefined as ResultOf<Operation<P, M>>;
+      return { result: undefined as ResultOf<Operation<P, M>>, response };
     }
-    return (await response.json()) as ResultOf<Operation<P, M>>;
+    return { result: (await response.json()) as ResultOf<Operation<P, M>>, response };
   }
 
   /**
@@ -293,9 +323,18 @@ export class Client {
   async #fetch(
     method: Method,
     url: URL,
-    opts: { accept: string; contentType?: string; body?: BodyInit; signal?: AbortSignal },
+    opts: {
+      accept: string;
+      contentType?: string;
+      body?: BodyInit;
+      headers?: Record<string, string | undefined>;
+      signal?: AbortSignal;
+    },
   ): Promise<Response> {
     const headers = new Headers({ Accept: opts.accept });
+    for (const [name, value] of Object.entries(opts.headers ?? {})) {
+      if (value !== undefined) headers.set(name, value);
+    }
     if (changesState(method)) {
       const csrf = readCookie(csrfCookie);
       if (csrf) headers.set(csrfHeader, csrf);

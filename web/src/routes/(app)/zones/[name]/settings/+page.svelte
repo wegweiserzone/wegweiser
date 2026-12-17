@@ -59,6 +59,8 @@
   let draft = $state<Draft>(untrack(() => toDraft(data.zone)));
   let saving = $state(false);
   let refused = $state<string | null>(null);
+  /** stale is a refusal because the zone moved on, which a reload answers. */
+  let stale = $state(false);
   let saved = $state(false);
 
   // The zone can change under us: a save reloads it, and so does navigating
@@ -82,10 +84,15 @@
   async function save() {
     saving = true;
     refused = null;
+    stale = false;
     saved = false;
     try {
       await api.patch("/zones/{zoneId}", {
         path: { zoneId: zone.id },
+        // The zone this page shows is the version it was read at, and its
+        // ETag is that serial in quotes: a change made since is not written
+        // over (D57).
+        header: { "If-Match": `"${zone.soa.serial}"` },
         body: {
           soa: {
             primaryNs: draft.primaryNs.trim(),
@@ -107,8 +114,10 @@
       await invalidateAll();
       saved = true;
     } catch (err) {
-      refused =
-        err instanceof ApiError
+      stale = err instanceof ApiError && err.stale;
+      refused = stale
+        ? "This zone was changed after this page read it, so nothing was saved. Reloading shows it as it is now, and the edits made here are dropped."
+        : err instanceof ApiError
           ? (err.detail ?? err.title)
           : err instanceof Error
             ? err.message
@@ -135,7 +144,22 @@
   {/if}
 
   {#if refused}
-    <Notice tone="crit" title="The change was not saved">{refused}</Notice>
+    <Notice tone="crit" title="The change was not saved">
+      {refused}
+      {#snippet actions()}
+        {#if stale}
+          <Button
+            onclick={async () => {
+              await invalidateAll();
+              refused = null;
+              stale = false;
+            }}
+          >
+            Reload
+          </Button>
+        {/if}
+      {/snippet}
+    </Notice>
   {/if}
 
   <Section heading="Start of authority">

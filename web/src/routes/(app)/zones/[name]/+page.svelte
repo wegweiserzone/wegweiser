@@ -37,6 +37,12 @@
    * The listing is the server's, not this page's.
    */
   let records = $state<Record_[]>([]);
+  /**
+   * The version of the zone the listing was read at. Every write sends it back,
+   * so a change somebody else made in between is not silently written over
+   * (D57).
+   */
+  let tag = $state<string | undefined>(undefined);
   let loading = $state(true);
   let trouble = $state<string | null>(null);
 
@@ -75,7 +81,7 @@
     loading = true;
     trouble = null;
     try {
-      const answer = await api.get("/zones/{zoneId}/records", {
+      const { body: answer, tag: read } = await api.getTagged("/zones/{zoneId}/records", {
         path: { zoneId: zone.id },
         query: {
           limit: pageSize,
@@ -85,12 +91,14 @@
         },
       });
       records = answer.items;
+      tag = read;
       nextCursor = answer.nextCursor;
       // Remember what opens the page after this one, so Next can go there and
       // Previous can come back without re-walking from the start.
       if (answer.nextCursor) cursors[pageIndex + 1] = answer.nextCursor;
     } catch (err) {
       records = [];
+      tag = undefined;
       nextCursor = undefined;
       trouble =
         err instanceof NetworkError
@@ -167,7 +175,12 @@
     await invalidateAll();
   }
 
+  /** why says what went wrong, and notes whether a reload is the answer. */
   function why(err: unknown, fallback: string): string {
+    stale = err instanceof ApiError && err.stale;
+    if (stale) {
+      return "This zone was changed after this page read it, so nothing was written. Reload to see it as it is now, then send this again.";
+    }
     if (err instanceof ApiError) return err.detail ?? err.title;
     if (err instanceof NetworkError) return "The server did not answer.";
     return fallback;
@@ -182,7 +195,17 @@
   let newData = $state("");
   let newInvalid = $state(false);
   let refused = $state<string | null>(null);
+  /** stale is a refusal because the zone moved on, which a reload answers. */
+  let stale = $state(false);
   let working = $state(false);
+
+  /** reread reads the zone afresh after a stale refusal, keeping what was typed. */
+  async function reread() {
+    refused = null;
+    stale = false;
+    await load();
+    await invalidateAll();
+  }
 
   /** openAdding starts a new record from empty. */
   function openAdding() {
@@ -215,6 +238,7 @@
       const ttl = newTtl.trim();
       const result = await api.post("/zones/{zoneId}/records", {
         path: { zoneId: zone.id },
+        header: { "If-Match": tag },
         body: {
           name: qualify(newName),
           type: newType.trim().toUpperCase(),
@@ -273,6 +297,7 @@
     try {
       const result = await api.patch("/records/{recordId}", {
         path: { recordId: editing.id },
+        header: { "If-Match": tag },
         body: { ttl: Number(editTtl.trim()), data: editData.trim() },
       });
       editing = null;
@@ -291,6 +316,7 @@
     try {
       const result = await api.post("/records/{recordId}/detach", {
         path: { recordId: editing.id },
+        header: { "If-Match": tag },
       });
       editing = result.record;
       await afterWrite(result);
@@ -310,7 +336,10 @@
     working = true;
     refused = null;
     try {
-      await api.delete("/records/{recordId}", { path: { recordId: removing.id } });
+      await api.delete("/records/{recordId}", {
+        path: { recordId: removing.id },
+        header: { "If-Match": tag },
+      });
       removing = null;
       written = null;
       await load();
@@ -606,6 +635,21 @@
   }}
 />
 
+{#snippet refusal()}
+  {#if refused}
+    <div
+      class="flex items-start justify-between gap-3 rounded-sm border border-line border-l-2
+             border-l-crit bg-raised px-3 py-2 text-[13px] text-ink-mute"
+      role="alert"
+    >
+      <p>{refused}</p>
+      {#if stale}
+        <Button type="button" onclick={reread}>Reload</Button>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
 <!-- Add ---------------------------------------------------------------- -->
 <Dialog bind:open={adding} title="New record">
   <form id="add-record" class="flex flex-col gap-4" onsubmit={add}>
@@ -629,15 +673,7 @@
       hint="Left empty, the zone's default is used."
     />
 
-    {#if refused}
-      <p
-        class="rounded-sm border border-line border-l-2 border-l-crit bg-raised px-3 py-2
-               text-[13px] text-ink-mute"
-        role="alert"
-      >
-        {refused}
-      </p>
-    {/if}
+    {@render refusal()}
   </form>
 
   {#snippet actions()}
@@ -688,15 +724,7 @@
       disabled={editing !== null && managed(editing)}
     />
 
-    {#if refused}
-      <p
-        class="rounded-sm border border-line border-l-2 border-l-crit bg-raised px-3 py-2
-               text-[13px] text-ink-mute"
-        role="alert"
-      >
-        {refused}
-      </p>
-    {/if}
+    {@render refusal()}
   </form>
 
   {#snippet actions()}
@@ -734,15 +762,7 @@
     {/if}
   </p>
 
-  {#if refused}
-    <p
-      class="rounded-sm border border-line border-l-2 border-l-crit bg-raised px-3 py-2
-             text-[13px] text-ink-mute"
-      role="alert"
-    >
-      {refused}
-    </p>
-  {/if}
+  {@render refusal()}
 
   {#snippet actions()}
     <Button weight="quiet" onclick={() => (removing = null)}>Cancel</Button>

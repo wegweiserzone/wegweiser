@@ -16,6 +16,13 @@ public API is unstable and may change without a deprecation period.
   rather than made if the zone has changed since it was read. Reading a zone, its records or
   one record answers with that `ETag`, and so does every write except deleting a zone (D57).
 
+#### Web interface
+
+- Adding, editing, taking over or deleting a record, and saving a zone's settings, no longer
+  writes over a change somebody else made to the zone after the page read it. The page says
+  the zone has changed and offers to reload it. A record dialog keeps what was typed in it;
+  reloading the settings shows the zone as it now is (D57).
+
 ### Fixed
 
 #### DNS
