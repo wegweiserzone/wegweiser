@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"os"
 	"sort"
 	"strings"
 
@@ -21,24 +22,42 @@ import (
 // joinFlags say which member to ask, and in what role, when this node is to
 // join a cluster (docs/decisions/d44-starting-and-joining.md). They are not
 // settings: they name an act done once, which is why the file has no place
-// for them.
+// for them. A service is given them through its environment (D58).
 type joinFlags struct {
 	addr string
 	role string
+}
+
+// The variables that stand in for --join and --role, which a systemd drop-in
+// or a container sets without repeating the command line (D58).
+const (
+	joinEnv = "WEG_JOIN"
+	roleEnv = "WEG_ROLE"
+)
+
+// fromEnv takes from the environment what the command line did not say. A
+// flag that was given wins, as it does for every setting (D11).
+func (j *joinFlags) fromEnv(changed func(flag string) bool) {
+	if v := os.Getenv(joinEnv); v != "" && !changed("join") {
+		j.addr = v
+	}
+	if v := os.Getenv(roleEnv); v != "" && !changed("role") {
+		j.role = v
+	}
 }
 
 // check refuses a combination that cannot mean anything.
 func (j joinFlags) check(cfg *config.Config) error {
 	switch {
 	case j.addr == "" && j.role != string(cluster.RoleVoter):
-		return errors.New("--role says what to join as, and needs --join")
+		return errors.New("--role (" + roleEnv + ") says what to join as, and needs --join (" + joinEnv + ")")
 	case j.addr == "":
 		return nil
 	case cfg.Cluster == nil:
-		return errors.New("--join needs a cluster section in the configuration file: " +
+		return errors.New("--join (" + joinEnv + ") needs a cluster section in the configuration file: " +
 			"the address to advertise and the cluster's secret")
 	case j.role != string(cluster.RoleVoter) && j.role != string(cluster.RoleNonvoter):
-		return fmt.Errorf("--role %q is not a role; a node joins as %s or %s, and a witness is "+
+		return fmt.Errorf("the role %q is not a role; a node joins as %s or %s, and a witness is "+
 			"a program of its own, wegwitness%s", j.role, cluster.RoleVoter, cluster.RoleNonvoter,
 			suggest.DidYouMean(j.role, []string{string(cluster.RoleVoter), string(cluster.RoleNonvoter)}))
 	}

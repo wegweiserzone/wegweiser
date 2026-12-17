@@ -131,6 +131,7 @@ func newServeCommand(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			join.fromEnv(c.Flags().Changed)
 			if jerr := join.check(cfg); jerr != nil {
 				return jerr
 			}

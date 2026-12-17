@@ -388,6 +388,63 @@ func TestServeRefusesJoinFlagsThatMeanNothing(t *testing.T) {
 	}
 }
 
+// A service is told to join through its environment rather than a changed
+// command line (D58), so the variables are refused for the same reasons the
+// flags are. Not parallel: t.Setenv changes the whole process.
+func TestServeReadsJoinFromTheEnvironment(t *testing.T) {
+	conf, _ := clusterConfig(t)
+
+	for _, tc := range []struct {
+		name string
+		env  map[string]string
+		args []string
+		want string
+	}{
+		{"WEG_JOIN without a cluster section", map[string]string{"WEG_JOIN": "192.0.2.1:8054"}, nil, "cluster section"},
+		{"WEG_ROLE without a join", map[string]string{"WEG_ROLE": "nonvoter"}, []string{"--config", conf}, "needs --join"},
+		{"a role there is not", map[string]string{"WEG_JOIN": "192.0.2.1:8054", "WEG_ROLE": "witness"},
+			[]string{"--config", conf}, "not a role"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			// A variable that is not read lets the server start; the deadline
+			// turns that into a failure here instead of a hung test.
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			var stdout, stderr syncBuffer
+			args := append([]string{"serve", "--listen", "127.0.0.1:0", "--api-listen", "127.0.0.1:0",
+				"--db", filepath.Join(t.TempDir(), "weg.db")}, tc.args...)
+			if code := Execute(ctx, args, &stdout, &stderr); code == ExitOK {
+				t.Fatalf("exit code = %d, want a failure", code)
+			}
+			if !strings.Contains(stderr.String(), tc.want) {
+				t.Errorf("stderr = %q, want it to say %q", stderr.String(), tc.want)
+			}
+		})
+	}
+}
+
+// A flag given on the command line wins over the environment, as it does for
+// every setting (D11).
+func TestJoinFlagsWinOverTheEnvironment(t *testing.T) {
+	t.Setenv("WEG_JOIN", "192.0.2.1:8054")
+	t.Setenv("WEG_ROLE", "nonvoter")
+
+	j := joinFlags{addr: "192.0.2.2:8054", role: "voter"}
+	j.fromEnv(func(string) bool { return true })
+	if j.addr != "192.0.2.2:8054" || j.role != "voter" {
+		t.Errorf("with both flags given: %+v, want the flags", j)
+	}
+
+	j = joinFlags{role: "voter"}
+	j.fromEnv(func(string) bool { return false })
+	if j.addr != "192.0.2.1:8054" || j.role != "nonvoter" {
+		t.Errorf("with no flag given: %+v, want the environment", j)
+	}
+}
+
 // The secret is the cluster: whoever reads it can speak as any member (D43).
 // So showing the configuration says that there is one, and not what it is.
 func TestConfigShowKeepsTheClusterSecret(t *testing.T) {

@@ -8,7 +8,13 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+#### CLI
+
+- `weg serve` reads `WEG_JOIN` and `WEG_ROLE` when `--join` and `--role` are not given,
+  so a packaged service or a container is told to join through its environment instead of a
+  changed command line. A flag that is given still wins (D58).
 
 ## [0.11.0] - 2026-12-17
 
