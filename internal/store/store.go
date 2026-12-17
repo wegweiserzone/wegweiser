@@ -137,6 +137,12 @@ type Reader interface {
 	// and no restore replaces it (docs/decisions/d55-the-api-speaks-tls.md).
 	NodeSetting(ctx context.Context, key string) ([]byte, error)
 
+	// Trends returns the rows of one round of this node's trends, in slot
+	// order. Node-local like the settings above: no log snapshot carries them
+	// and no restore replaces them
+	// (docs/decisions/d59-a-server-keeps-its-own-trends.md).
+	Trends(ctx context.Context, tier int) ([]TrendRow, error)
+
 	// ExportReplicated streams everything a cluster replicates, which is what a
 	// log snapshot is made of
 	// (docs/decisions/d30-what-a-log-snapshot-contains.md). Call it inside
@@ -233,6 +239,18 @@ type Writer interface {
 	// PutNodeSetting stores a node-local value, replacing any previous one.
 	// The bytes are the caller's to encode.
 	PutNodeSetting(ctx context.Context, key string, value []byte) error
+
+	// PutTrend stores one row of this node's trends, replacing whatever held
+	// its slot in its round. The data is the caller's to encode.
+	PutTrend(ctx context.Context, row TrendRow) error
+}
+
+// TrendRow is one slot of one round of a node's trends: the interval that
+// starts at At, and what was measured in it.
+type TrendRow struct {
+	Tier, Slot int
+	At         time.Time
+	Data       []byte
 }
 
 // Tx is a read-write transaction. Reads inside it see its own uncommitted
