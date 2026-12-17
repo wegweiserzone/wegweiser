@@ -252,12 +252,13 @@ func anyRRset(n *node, c zone.Class) *rrset {
 // that glue, a referral to a name inside the delegated zone cannot be followed.
 //
 // TODO: a DS query at the delegation point is answered from the parent side
-// rather than referred (RFC 4035 §3.1.4.1). DNSSEC is out of scope for v0.1.
+// rather than referred (RFC 4035 §3.1.4.1). DNSSEC is outside the scope fence
+// (docs/conventions.md).
 func (t *zoneTree) referral(d *node, q Question, a *Answer) {
 	a.Rcode = wire.RcodeSuccess
 	// The class comes from the question rather than from the delegation,
-	// because an answer never mixes classes. In v0.1 only IN reaches here at
-	// all; the message layer refuses the rest (§2.2).
+	// because an answer never mixes classes. Only IN reaches here at all; the
+	// message layer refuses the rest (§2.2).
 	if set := d.find(q.Class, zone.TypeNS); set != nil {
 		a.Authority = append(a.Authority, set.rrs...)
 		t.addAddresses(set, d, a)

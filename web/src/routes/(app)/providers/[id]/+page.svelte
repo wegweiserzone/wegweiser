@@ -3,9 +3,9 @@
    * One identity provider: who it lets in, and how this server reaches it.
    * `new` in place of an identifier makes one, of the kind ?kind names.
    *
-   * Who it lets in comes first, grouped by scope from the strongest down,
-   * because that is the decision a provider is for; the connection is
-   * plumbing that is set once (docs/decisions/d51-accounts-come-from-an-identity-provider.md).
+   * How this server reaches it comes first, and who it lets in after that,
+   * grouped by scope from the strongest down
+   * (docs/decisions/d51-accounts-come-from-an-identity-provider.md).
    */
   import { untrack } from "svelte";
 

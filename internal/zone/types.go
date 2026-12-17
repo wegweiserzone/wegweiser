@@ -40,7 +40,7 @@ const (
 	TypeTLSA  = RRType(dns.TypeTLSA)
 	TypeSSHFP = RRType(dns.TypeSSHFP)
 
-	// DNSSEC types. Out of scope for v0.1, named so validation can recognise
+	// DNSSEC types. Outside the scope fence, named so validation can recognise
 	// and reject them rather than storing records it cannot maintain.
 	TypeDS         = RRType(dns.TypeDS)
 	TypeRRSIG      = RRType(dns.TypeRRSIG)
