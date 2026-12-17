@@ -1,0 +1,253 @@
+package trends
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"math"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/wegweiserzone/wegweiser/internal/metrics"
+	"github.com/wegweiserzone/wegweiser/internal/store"
+	"github.com/wegweiserzone/wegweiser/internal/store/sqlite"
+)
+
+// openStore is a migrated database in a directory of the test's own.
+func openStore(t *testing.T, path string) store.Store {
+	t.Helper()
+	st, err := sqlite.Open(t.Context(), sqlite.Options{Path: path})
+	if err != nil {
+		t.Fatalf("open the database: %v", err)
+	}
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	return st
+}
+
+func newRecorder(t *testing.T) (*Recorder, store.Store) {
+	t.Helper()
+	st := openStore(t, filepath.Join(t.TempDir(), "weg.db"))
+	t.Cleanup(func() { st.Close() })
+	r, err := Open(t.Context(), st)
+	if err != nil {
+		t.Fatalf("open the recorder: %v", err)
+	}
+	return r, st
+}
+
+func add(t *testing.T, r *Recorder, at time.Time, p Point) {
+	t.Helper()
+	if err := r.Add(t.Context(), at, p); err != nil {
+		t.Fatalf("add at %v: %v", at, err)
+	}
+}
+
+func view(t *testing.T, r *Recorder, now time.Time, rng Range, names ...string) View {
+	t.Helper()
+	v, err := r.View(now, rng, names)
+	if err != nil {
+		t.Fatalf("view %s: %v", rng, err)
+	}
+	return v
+}
+
+func last(v View) Sample {
+	s := v.Series[0].Samples
+	return s[len(s)-1]
+}
+
+func TestAMinuteFoldsTheTenSecondPoints(t *testing.T) {
+	t.Parallel()
+	r, _ := newRecorder(t)
+
+	for i := range 6 {
+		add(t, r, t0.Add(time.Duration(i)*10*time.Second), Point{"dns.queries": float64(i + 1)})
+	}
+	got := last(view(t, r, t0.Add(50*time.Second), Day, "dns.queries"))
+	if !got.At.Equal(t0) || got.Avg == nil || *got.Avg != 3.5 || got.Max == nil || *got.Max != 6 {
+		t.Errorf("the minute at %v reads %+v, want avg 3.5 and max 6 at %v", got.At, got, t0)
+	}
+}
+
+func TestAViewHasOneSampleForEveryStep(t *testing.T) {
+	t.Parallel()
+	r, _ := newRecorder(t)
+
+	now := t0.Add(90 * time.Second)
+	v := view(t, r, now, Day)
+	if len(v.Series) != len(Signals) {
+		t.Errorf("%d series, want every signal's %d", len(v.Series), len(Signals))
+	}
+	s := v.Series[0].Samples
+	if len(s) != 1440 || v.Step != time.Minute {
+		t.Fatalf("%d samples a %v apart, want 1440 a minute apart", len(s), v.Step)
+	}
+	if want := t0.Add(time.Minute); !s[len(s)-1].At.Equal(want) || !v.To.Equal(want) {
+		t.Errorf("the last sample is at %v and To %v, want the minute %v is in", s[len(s)-1].At, v.To, want)
+	}
+	if !v.From.Equal(s[0].At) || !s[1].At.Equal(s[0].At.Add(time.Minute)) {
+		t.Errorf("From %v, first two samples at %v and %v", v.From, s[0].At, s[1].At)
+	}
+}
+
+func TestAStaleSlotReadsAsAGap(t *testing.T) {
+	t.Parallel()
+	r, _ := newRecorder(t)
+
+	add(t, r, t0, Point{"dns.queries": 7})
+	// A day later the minute of t0 is the slot the current minute takes,
+	// and what it still holds is a day old.
+	v := view(t, r, t0.Add(24*time.Hour), Day, "dns.queries")
+	for _, s := range v.Series[0].Samples {
+		if s.Avg != nil || s.Max != nil {
+			t.Fatalf("the sample at %v reads %v, want a gap", s.At, *s.Avg)
+		}
+	}
+}
+
+func TestTheTrendsOutliveARestart(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "weg.db")
+
+	st := openStore(t, path)
+	r, err := Open(t.Context(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add(t, r, t0, Point{"dns.queries": 4})
+	add(t, r, t0.Add(time.Minute), Point{"dns.queries": 8})
+	if ferr := r.Flush(t.Context()); ferr != nil {
+		t.Fatalf("flush: %v", ferr)
+	}
+	st.Close()
+
+	st = openStore(t, path)
+	t.Cleanup(func() { st.Close() })
+	r, err = Open(t.Context(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := t0.Add(time.Minute)
+	day := view(t, r, now, Day, "dns.queries").Series[0].Samples
+	if a, b := day[len(day)-2], day[len(day)-1]; a.Avg == nil || *a.Avg != 4 || b.Avg == nil || *b.Avg != 8 {
+		t.Errorf("after a restart the last two minutes read %+v and %+v, want 4 and 8", a, b)
+	}
+	// The interval of the week round that was still open goes on where it
+	// stopped rather than starting again.
+	add(t, r, t0.Add(2*time.Minute), Point{"dns.queries": 12})
+	week := last(view(t, r, t0.Add(2*time.Minute), Week, "dns.queries"))
+	if week.Avg == nil || *week.Avg != 8 || *week.Max != 12 {
+		t.Errorf("the quarter hour reads %+v after a restart, want avg 8 and max 12", week)
+	}
+	// The ten-second round is memory only.
+	for _, s := range view(t, r, now, Hour, "dns.queries").Series[0].Samples {
+		if s.Avg != nil {
+			t.Fatalf("the hour round kept %v at %v across a restart", *s.Avg, s.At)
+		}
+	}
+}
+
+func TestTheTableNeverGrowsPastItsSlots(t *testing.T) {
+	t.Parallel()
+	r, st := newRecorder(t)
+
+	// Six hours and a minute apart, so the points land on every slot of
+	// the minute round, and 3200 of them run past 400 days.
+	at := t0
+	for range 3200 {
+		add(t, r, at, Point{"dns.queries": 1})
+		at = at.Add(6*time.Hour + time.Minute)
+	}
+	if err := r.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	total := 0
+	for tier, want := range map[int]int{1: 1440, 2: 672, 3: 744, 4: 400} {
+		rows, err := st.Trends(t.Context(), tier)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) > want {
+			t.Errorf("round %d holds %d rows, more than its %d slots", tier, len(rows), want)
+		}
+		total += len(rows)
+	}
+	if rows, err := st.Trends(t.Context(), 1); err != nil || len(rows) != 1440 {
+		t.Errorf("the minute round holds %d rows, want every slot taken", len(rows))
+	}
+	if total > 3256 {
+		t.Errorf("%d rows, want 3256 at most", total)
+	}
+}
+
+func TestAnUnknownSignalIsRefused(t *testing.T) {
+	t.Parallel()
+	r, _ := newRecorder(t)
+
+	if _, err := r.View(t0, Hour, []string{"dns.qeuries"}); !errors.Is(err, ErrUnknownSignal) {
+		t.Errorf("an unknown signal gave %v, want ErrUnknownSignal", err)
+	}
+	if _, err := r.View(t0, "2h", nil); !errors.Is(err, ErrUnknownRange) {
+		t.Errorf("an unknown range gave %v, want ErrUnknownRange", err)
+	}
+}
+
+func TestAViewEncodesWithoutNaN(t *testing.T) {
+	t.Parallel()
+	r, _ := newRecorder(t)
+
+	add(t, r, t0, Point{"dns.queries": math.NaN(), "dns.udp": math.Inf(1), "dns.p99": 3})
+	v := view(t, r, t0, Hour, "dns.queries", "dns.udp", "dns.p99")
+	if _, err := json.Marshal(v); err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	if got := last(v); got.Avg != nil {
+		t.Errorf("a NaN was kept as %v", *got.Avg)
+	}
+	// A quantile has a highest value and no average (D59).
+	if p99 := v.Series[2].Samples[len(v.Series[2].Samples)-1]; p99.Avg != nil || p99.Max == nil || *p99.Max != 3 {
+		t.Errorf("dns.p99 reads %+v, want a max of 3 and no average", p99)
+	}
+}
+
+func TestRunRecordsUntilStopped(t *testing.T) {
+	t.Parallel()
+	r, st := newRecorder(t)
+
+	var reads atomic.Int64
+	ctx, cancel := context.WithCancel(t.Context())
+	read := func(time.Time) (metrics.Cumulative, error) {
+		n := reads.Add(1)
+		if n == 20 {
+			cancel()
+		}
+		// A second of server time per tick, whatever the ticker says, so
+		// that all of it falls in one minute and nothing is written before
+		// the stop.
+		return metrics.Cumulative{
+			At:       t0.Add(time.Duration(n) * time.Second),
+			Counters: map[string]float64{"dns.queries": float64(n * 50)},
+		}, nil
+	}
+	done := make(chan struct{})
+	go func() {
+		r.Run(ctx, time.Millisecond, read, func() map[string]float64 { return nil },
+			func(err error) { t.Errorf("reported: %v", err) })
+		close(done)
+	}()
+	<-done
+
+	got := last(view(t, r, t0.Add(time.Duration(reads.Load())*time.Second), Hour, "dns.queries"))
+	if got.Avg == nil || *got.Avg != 50 {
+		t.Errorf("the last ten seconds read %+v, want 50 queries a second", got)
+	}
+	// Stopping wrote what was still open.
+	if rows, err := st.Trends(t.Context(), 4); err != nil || len(rows) != 1 {
+		t.Errorf("the day round holds %d rows (%v) after a stop, want 1", len(rows), err)
+	}
+}

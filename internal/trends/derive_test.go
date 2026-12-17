@@ -1,0 +1,154 @@
+package trends
+
+import (
+	"math"
+	"testing"
+	"time"
+
+	"github.com/wegweiserzone/wegweiser/internal/metrics"
+)
+
+var t0 = time.Unix(1_800_000_000, 0).UTC()
+
+// reading is a Cumulative at t0 plus the given seconds, with nothing in it
+// but what the test puts there.
+func reading(after float64, counters map[string]float64) metrics.Cumulative {
+	return metrics.Cumulative{
+		At:         t0.Add(time.Duration(after * float64(time.Second))),
+		Counters:   counters,
+		Gauges:     map[string]float64{},
+		Histograms: map[string]metrics.Histogram{},
+	}
+}
+
+func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
+
+func TestARateIsTheDifferenceOverTheInterval(t *testing.T) {
+	t.Parallel()
+
+	prev := reading(0, map[string]float64{"dns.queries": 100, "api.requests": 7, "process.cpu_seconds": 2})
+	cur := reading(10, map[string]float64{"dns.queries": 150, "api.requests": 9, "process.cpu_seconds": 3})
+
+	p, ok := Derive(prev, cur, nil)
+	if !ok {
+		t.Fatal("two readings ten seconds apart gave no point")
+	}
+	for name, want := range map[string]float64{"dns.queries": 5, "api.requests": 0.2, "process.cpu": 10} {
+		if !near(p[name], want) {
+			t.Errorf("%s = %v, want %v", name, p[name], want)
+		}
+	}
+}
+
+func TestAQuantileIsInterpolatedInItsBucket(t *testing.T) {
+	t.Parallel()
+
+	bounds := []float64{0.001, 0.002, 0.005}
+	prev := reading(0, map[string]float64{})
+	prev.Histograms["dns.latency"] = metrics.Histogram{Bounds: bounds, Counts: []uint64{4, 0, 0, 0}}
+	cur := reading(10, map[string]float64{})
+	cur.Histograms["dns.latency"] = metrics.Histogram{Bounds: bounds, Counts: []uint64{4, 10, 0, 0}}
+
+	p, ok := Derive(prev, cur, nil)
+	if !ok {
+		t.Fatal("no point")
+	}
+	// Only what fell in this interval counts: ten answers, all between 1 and
+	// 2 ms, so the median sits halfway.
+	if !near(p["dns.p50"], 1.5) {
+		t.Errorf("dns.p50 = %v ms, want 1.5", p["dns.p50"])
+	}
+
+	// Beyond the widest bound there is no edge to interpolate to, so the
+	// widest bound is the honest answer: at least that slow.
+	cur.Histograms["dns.latency"] = metrics.Histogram{Bounds: bounds, Counts: []uint64{4, 0, 0, 10}}
+	p, _ = Derive(prev, cur, nil)
+	if !near(p["dns.p99"], 5) {
+		t.Errorf("dns.p99 above every bound = %v ms, want 5", p["dns.p99"])
+	}
+}
+
+func TestAQuietIntervalHasNoSharesAndNoQuantiles(t *testing.T) {
+	t.Parallel()
+
+	same := map[string]float64{"dns.queries": 10, "dns.rcode.NOERROR": 10}
+	prev, cur := reading(0, same), reading(10, same)
+	h := metrics.Histogram{Bounds: []float64{0.001}, Counts: []uint64{10, 0}}
+	prev.Histograms["dns.latency"], cur.Histograms["dns.latency"] = h, h
+
+	p, ok := Derive(prev, cur, nil)
+	if !ok {
+		t.Fatal("no point")
+	}
+	if p["dns.queries"] != 0 {
+		t.Errorf("dns.queries = %v, want 0", p["dns.queries"])
+	}
+	for _, name := range []string{"dns.noerror", "dns.p50", "dns.p99"} {
+		if v, there := p[name]; there {
+			t.Errorf("%s = %v in an interval nothing was asked in", name, v)
+		}
+	}
+}
+
+func TestTheFirstReadAndAResetAreGaps(t *testing.T) {
+	t.Parallel()
+
+	cur := reading(10, map[string]float64{"dns.queries": 5})
+	if _, ok := Derive(metrics.Cumulative{}, cur, nil); ok {
+		t.Error("a first reading gave a point")
+	}
+	prev := reading(0, map[string]float64{"dns.queries": 50})
+	if _, ok := Derive(prev, cur, nil); ok {
+		t.Error("a counter that went backwards gave a point")
+	}
+	if _, ok := Derive(cur, cur, nil); ok {
+		t.Error("two readings at the same moment gave a point")
+	}
+}
+
+func TestGaugesAndFilesAreTakenAsTheyAre(t *testing.T) {
+	t.Parallel()
+
+	prev := reading(0, map[string]float64{})
+	cur := reading(10, map[string]float64{})
+	cur.Gauges["process.resident_bytes"] = 1 << 20
+	cur.Gauges["dns.under_load"] = 1
+	cur.Gauges["cert.expiry_unix"] = float64(cur.At.Add(36 * time.Hour).Unix())
+
+	p, ok := Derive(prev, cur, map[string]float64{"storage.free": 42})
+	if !ok {
+		t.Fatal("no point")
+	}
+	for name, want := range map[string]float64{
+		"process.resident": 1 << 20, "dns.under_load": 100, "cert.days": 1.5, "storage.free": 42,
+	} {
+		if !near(p[name], want) {
+			t.Errorf("%s = %v, want %v", name, p[name], want)
+		}
+	}
+	if _, there := p["process.heap"]; there {
+		t.Error("a gauge that was not read became a value")
+	}
+}
+
+// Every value Derive can produce is a signal there is, so nothing it
+// computes is dropped on the way to a view.
+func TestEveryDerivedValueIsASignal(t *testing.T) {
+	t.Parallel()
+
+	m := metrics.New()
+	prev, err := m.Cumulative(t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur, err := m.Cumulative(t0.Add(10 * time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := Derive(prev, cur, map[string]float64{"storage.database": 1, "storage.raft": 1, "storage.free": 1})
+	for name := range p {
+		if _, ok := Lookup(name); !ok {
+			t.Errorf("Derive produced %s, which is no signal", name)
+		}
+	}
+}
