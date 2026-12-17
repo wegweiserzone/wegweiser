@@ -43,5 +43,9 @@ The witness follows the same rule with `WEGWITNESS_JOIN`, in its own repository.
 
 ## Where this stands
 
-Decided, not built yet. `--join` and `--role` are flags only, there is no way to reset a
-member's certificate state but SQL, and the documentation shows bare `weg serve --join`.
+Built. `weg serve` reads `WEG_JOIN`, `WEG_ROLE` and `WEG_RESET_CERTIFICATE` beside its
+flags, in `internal/cli/serve.go` and `serve_cluster.go`. The reset is `certs.Reset`, which
+tries `certs.Open` to learn whether the member can start with what it stored. It runs once
+the database is open, before anything else in the start uses it. `weg config show` ends its
+table with a line saying that it shows a start from where it runs. The witness reads
+`WEGWITNESS_JOIN`.

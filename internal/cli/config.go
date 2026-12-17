@@ -58,7 +58,10 @@ func newConfigShowCommand(opts *options) *cobra.Command {
 			"and which of the four sources each value came from: a flag, an\n" +
 			"environment variable, the file, or the built-in default.\n\n" +
 			"Every flag `weg serve` takes is accepted here, so the question \"why\n" +
-			"is it listening there\" can be asked without starting anything.",
+			"is it listening there\" can be asked without starting anything.\n\n" +
+			"It shows a start from where it runs, as this user and with this\n" +
+			"environment. A service under systemd or in a container has its own,\n" +
+			"and may read a file this user cannot.",
 		Args: usageArgs(cobra.NoArgs),
 		Example: "  weg config show\n" +
 			"  weg config show --config ./wegweiser.yaml\n" +
@@ -135,7 +138,8 @@ func runConfigShow(opts *options, cfg *config.Config) error {
 
 		_, err := fmt.Fprintf(w,
 			"\na flag beats an environment variable, which beats the file, "+
-				"which beats the default.\nthe variables are %s.\n",
+				"which beats the default.\nthe variables are %s.\n"+
+				"this is a start from here, as this user; a service has its own environment.\n",
 			strings.Join(configEnvNames, ", "))
 		return err
 	})

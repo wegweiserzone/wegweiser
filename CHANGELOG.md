@@ -24,6 +24,14 @@ public API is unstable and may change without a deprecation period.
   than report success. The error such a member stops with names both ways, where it used to
   send you to SQL against the database (D58).
 
+### Changed
+
+#### CLI
+
+- `weg config show` says that it shows a start from where it runs, as the user running it. A
+  service under systemd or in a container has its own environment, and may read a file that
+  user cannot (D58).
+
 ## [0.11.0] - 2026-12-17
 
 ### Added
