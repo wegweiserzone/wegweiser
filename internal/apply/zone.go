@@ -16,6 +16,11 @@ type Meta struct {
 	Source  journal.Source
 	Actor   string
 	Comment string
+
+	// ExpectedSerial is the serial the change was prepared against. Where it
+	// is set and the zone has moved on, the change is refused with
+	// [ErrSerialMismatch]. Nil skips the check, as on [Command].
+	ExpectedSerial *zone.Serial
 }
 
 // Validate reports whether the metadata is usable.
@@ -281,6 +286,9 @@ func (a *Applier) updateZoneIn(
 	if err != nil {
 		return nil, err
 	}
+	if merr := expectSerial(before, meta.ExpectedSerial); merr != nil {
+		return nil, merr
+	}
 	if !before.Name.Equal(z.Name) {
 		// Renaming a zone is creating a different one: every record's owner
 		// name, every sort key and the whole journal belong to the old name.
@@ -385,6 +393,9 @@ func (a *Applier) deleteZoneIn(
 	z, err := tx.ZoneByID(ctx, zid)
 	if err != nil {
 		return nil, err
+	}
+	if merr := expectSerial(z, meta.ExpectedSerial); merr != nil {
+		return nil, merr
 	}
 
 	// Whatever this zone's records generated elsewhere goes with them. The

@@ -589,6 +589,74 @@ func TestApplyOptimisticConcurrency(t *testing.T) {
 	f.mustApply(cmd)
 }
 
+// Every change addressed to a zone can name the serial it was prepared against,
+// not only a change to its records, and is refused once the zone has moved on.
+func TestEveryChangeToAZoneCanNameTheSerialItExpects(t *testing.T) {
+	t.Parallel()
+
+	changes := map[string]func(f *fixture, meta apply.Meta) error{
+		"records": func(f *fixture, meta apply.Meta) error {
+			cmd := f.command(apply.RecordOp{
+				Action: apply.ActionAdd, Record: f.record("b.example.com.", zone.TypeA, 3600, "192.0.2.2"),
+			})
+			cmd.ExpectedSerial = meta.ExpectedSerial
+			_, err := f.a.Apply(t.Context(), cmd)
+			return err
+		},
+		"settings": func(f *fixture, meta apply.Meta) error {
+			next, err := f.s.ZoneByID(t.Context(), f.z.ID)
+			if err != nil {
+				return err
+			}
+			next.DefaultTTL++
+			_, err = f.a.UpdateZone(t.Context(), next, meta)
+			return err
+		},
+		"delete": func(f *fixture, meta apply.Meta) error {
+			_, err := f.a.DeleteZone(t.Context(), f.z.ID, meta)
+			return err
+		},
+		// A rollback to where the zone already is changes nothing, and is
+		// refused all the same: the check comes before anything is decided.
+		"rollback to where it is": func(f *fixture, meta apply.Meta) error {
+			_, err := f.a.Rollback(t.Context(), f.z.ID, f.serial(), meta)
+			return err
+		},
+		"reconcile": func(f *fixture, meta apply.Meta) error {
+			_, err := f.a.Reconcile(t.Context(), f.z.ID, meta)
+			return err
+		},
+	}
+
+	for name, change := range changes {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			stale := f.serial()
+			f.add("a")
+
+			meta := testMeta()
+			meta.ExpectedSerial = &stale
+			err := change(f, meta)
+			if !errors.Is(err, apply.ErrSerialMismatch) {
+				t.Fatalf("with a stale serial: %v, want an error wrapping apply.ErrSerialMismatch", err)
+			}
+			if !errors.Is(err, store.ErrConflict) {
+				t.Errorf("with a stale serial: %v, want it to stay a store.ErrConflict", err)
+			}
+			if got := f.serial(); got != stale.Next() {
+				t.Errorf("the refused change moved the zone to %s", got)
+			}
+
+			current := f.serial()
+			meta.ExpectedSerial = &current
+			if err := change(f, meta); err != nil {
+				t.Errorf("with the current serial: %v", err)
+			}
+		})
+	}
+}
+
 func TestApplyRejectsMalformedCommands(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

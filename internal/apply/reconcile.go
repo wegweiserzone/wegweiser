@@ -60,6 +60,9 @@ func (a *Applier) PlanReconcile(
 		if zerr != nil {
 			return nil, zerr
 		}
+		if merr := expectSerial(z, meta.ExpectedSerial); merr != nil {
+			return nil, merr
+		}
 
 		cs := &changeSet{}
 		if rerr := a.reconcileInto(ctx, tx, cs, z, res); rerr != nil {

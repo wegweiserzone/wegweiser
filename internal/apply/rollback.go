@@ -76,6 +76,9 @@ func (a *Applier) rollbackIn(
 	if err != nil {
 		return nil, err
 	}
+	if merr := expectSerial(z, meta.ExpectedSerial); merr != nil {
+		return nil, merr
+	}
 	if target == z.SOA.Serial {
 		return &Batch{}, nil
 	}

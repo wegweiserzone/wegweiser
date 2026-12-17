@@ -147,6 +147,22 @@ func (r *Result) Commit() *journal.Commit {
 	return r.Commits[0]
 }
 
+// ErrSerialMismatch refuses a change prepared against a serial the zone has
+// since moved on from. It is a [store.ErrConflict], and the one a client can
+// put right by reading the zone again.
+var ErrSerialMismatch = fmt.Errorf("%w: the zone has moved on", store.ErrConflict)
+
+// expectSerial refuses a change prepared against another serial than the one z
+// is at. It belongs straight after the zone is read inside the transaction,
+// before anything decides there is nothing to do.
+func expectSerial(z *zone.Zone, want *zone.Serial) error {
+	if want == nil || *want == z.SOA.Serial {
+		return nil
+	}
+	return fmt.Errorf("%w: the zone %s was at serial %s when this change was prepared and is now at %s; "+
+		"reload it and try again", ErrSerialMismatch, z.Name, want, z.SOA.Serial)
+}
+
 // errPlanned ends a planning transaction: it writes so it can read its own
 // work back, and a transaction only discards on failure.
 var errPlanned = errors.New("the plan is complete")
@@ -397,10 +413,8 @@ func (a *Applier) planIn(
 	if err != nil {
 		return nil, err
 	}
-	if cmd.ExpectedSerial != nil && *cmd.ExpectedSerial != z.SOA.Serial {
-		return nil, fmt.Errorf(
-			"%w: the zone %s was at serial %s when this change was prepared and is now at %s; "+
-				"reload it and try again", store.ErrConflict, z.Name, cmd.ExpectedSerial, z.SOA.Serial)
+	if merr := expectSerial(z, cmd.ExpectedSerial); merr != nil {
+		return nil, merr
 	}
 
 	cs := &changeSet{}
