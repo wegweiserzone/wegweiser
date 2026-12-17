@@ -138,7 +138,7 @@ func TestAFollowerForwardsAWrite(t *testing.T) {
 // no member leads (D51).
 func TestALoginStaysWhereItLands(t *testing.T) {
 	t.Parallel()
-	f := newHarness(t, func(cfg *Config) { cfg.Cluster = &follower{leader: unreachableAddr(t)} })
+	f := newHarness(t, func(cfg *Config) { cfg.Cluster = &follower{leader: hangupAddr(t)} })
 
 	resp := f.do(http.MethodPost, "/auth/session", map[string]string{"token": f.token},
 		func(r *http.Request) { r.Header.Del("Authorization") })
@@ -192,12 +192,12 @@ func TestAWriteWithNoLeaderToTakeIt(t *testing.T) {
 		want   string
 	}{
 		{"no member leads", &follower{}, "no leader"},
-		{"the leader cannot be reached", &follower{leader: unreachableAddr(t)}, "could not be reached"},
-		{"this member has left the cluster", &follower{leader: unreachableAddr(t), stall: &cluster.Stall{
+		{"the leader cannot be reached", &follower{leader: hangupAddr(t)}, "could not be reached"},
+		{"this member has left the cluster", &follower{leader: hangupAddr(t), stall: &cluster.Stall{
 			Entry: 7, Reason: errors.New("disk full"), At: time.Now(),
 		}}, "behind"},
-		{"this member has been taken out", &follower{leader: unreachableAddr(t), removed: true}, "has left"},
-		{"a witness leads", &follower{leader: unreachableAddr(t), leaderID: cluster.WitnessPrefix + "w"}, "able to take a write"},
+		{"this member has been taken out", &follower{leader: hangupAddr(t), removed: true}, "has left"},
+		{"a witness leads", &follower{leader: hangupAddr(t), leaderID: cluster.WitnessPrefix + "w"}, "able to take a write"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -304,6 +304,29 @@ func unreachableAddr(t *testing.T) string {
 		t.Fatalf("close: %v", err)
 	}
 	return addr
+}
+
+// hangupAddr is a loopback address that hangs up on whatever connects, for a
+// leader that cannot be reached. Its port is held until the test ends: one
+// from unreachableAddr is free for a server a parallel test starts, and the
+// write meant to fail would be answered by that server instead.
+func hangupAddr(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+	return l.Addr().String()
 }
 
 // D57: the condition on a write travels with it, and the member that leads is

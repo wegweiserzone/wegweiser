@@ -270,7 +270,7 @@ func TestCertificateNamesTheMemberAndIsAnsweredWhereItLands(t *testing.T) {
 	// A member that does not lead, with a leader nobody can reach: what it
 	// answers it answers itself, because its certificate is its own (D55).
 	h := newHarness(t, withCerts(t), func(cfg *Config) {
-		cfg.Cluster = &follower{leader: unreachableAddr(t)}
+		cfg.Cluster = &follower{leader: hangupAddr(t)}
 	})
 
 	var got gen.CertificateState
