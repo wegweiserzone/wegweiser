@@ -8,7 +8,16 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+#### Observation
+
+- `weg_api_requests_total` counts the API's answers by route and status code, a request
+  refused for want of a token included, and `weg_api_request_duration_seconds` times them.
+  The route is the pattern it matched, such as `/api/v1/zones/{zoneId}`, so a zone's id never
+  becomes a label. The query stream is counted but not timed, because it lasts as long as
+  somebody watches it. Writes another member forwards to this one are counted where they
+  came in.
 
 ## [0.12.0] - 2026-12-17
 

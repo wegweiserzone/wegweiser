@@ -518,3 +518,67 @@ func TestObserveProbeCountsWhatItFound(t *testing.T) {
 		}
 	}
 }
+
+// Every answer the API gives is counted under its route and its status, a
+// refusal for want of a token as much as a success
+// (docs/decisions/d59-a-server-keeps-its-own-trends.md).
+func TestObserveAPICountsEveryAnswer(t *testing.T) {
+	t.Parallel()
+
+	m := New()
+	route := "/api/v1/zones/{zoneId}"
+	m.ObserveAPI(route, 200, 3*time.Millisecond, false)
+	m.ObserveAPI(route, 404, time.Millisecond, false)
+	m.ObserveAPI(route, 401, time.Millisecond, false)
+	m.ObserveAPI(route, 200, 2*time.Millisecond, false)
+
+	for code, want := range map[string]float64{"200": 2, "404": 1, "401": 1} {
+		if got := testutil.ToFloat64(m.apiRequests.WithLabelValues(route, code)); got != want {
+			t.Errorf("%s %s = %v, want %v", route, code, got, want)
+		}
+	}
+	if got := apiSamples(t, m, route); got != 4 {
+		t.Errorf("the duration histogram of %s holds %d observations, want 4", route, got)
+	}
+}
+
+// A stream is open for as long as somebody watches it, so its duration is
+// not how long the API took to answer, and would swamp the ones that are.
+func TestAStreamIsCountedButNotTimed(t *testing.T) {
+	t.Parallel()
+
+	m := New()
+	route := "/api/v1/queries/stream"
+	m.ObserveAPI(route, 200, time.Hour, true)
+
+	if got := testutil.ToFloat64(m.apiRequests.WithLabelValues(route, "200")); got != 1 {
+		t.Errorf("the stream was counted %v times, want 1", got)
+	}
+	if got := apiSamples(t, m, route); got != 0 {
+		t.Errorf("the stream was timed %d times, want never", got)
+	}
+}
+
+// apiSamples is how many observations the API's duration histogram holds
+// for one route, and zero when it has none.
+func apiSamples(t *testing.T, m *Metrics, route string) uint64 {
+	t.Helper()
+
+	families, err := m.reg.Gather()
+	if err != nil {
+		t.Fatalf("gather: %v", err)
+	}
+	for _, mf := range families {
+		if mf.GetName() != "weg_api_request_duration_seconds" {
+			continue
+		}
+		for _, series := range mf.GetMetric() {
+			for _, l := range series.GetLabel() {
+				if l.GetName() == "route" && l.GetValue() == route {
+					return series.GetHistogram().GetSampleCount()
+				}
+			}
+		}
+	}
+	return 0
+}

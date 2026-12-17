@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -50,6 +51,10 @@ var durationBuckets = []float64{
 // commonly advertises, and 65535 is the largest message a stream can frame.
 var sizeBuckets = []float64{64, 128, 256, 512, 1232, 2048, 4096, 16384, 65535}
 
+// apiBuckets run from a read the database answers at once to a write that
+// waits on a cluster's quorum, which is the span an API call takes.
+var apiBuckets = []float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
+
 // Metrics is every collector this server exports, and the registry they are on.
 //
 // It is safe for concurrent use: the query path hands it events from every
@@ -70,6 +75,9 @@ type Metrics struct {
 	lag        *prometheus.GaugeVec
 	behind     *prometheus.GaugeVec
 	unanswered *prometheus.GaugeVec
+
+	apiRequests *prometheus.CounterVec
+	apiDuration *prometheus.HistogramVec
 
 	// pairs is what is known about each zone on each secondary, keyed by the
 	// pair D36 probes. It is held here rather than exported as a series per
@@ -187,6 +195,17 @@ func New() *Metrics {
 				"A secondary that has gone quiet reads zero behind, and this is where it shows.",
 		}, []string{"target"}),
 
+		apiRequests: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Namespace: namespace, Subsystem: "api", Name: "requests_total",
+			Help: "API requests answered, by route pattern and status code.",
+		}, []string{"route", "code"}),
+
+		apiDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Namespace: namespace, Subsystem: "api", Name: "request_duration_seconds",
+			Help:    "Time from reading an API request to having answered it, streams left out.",
+			Buckets: apiBuckets,
+		}, []string{"route"}),
+
 		zones: prometheus.NewGauge(prometheus.GaugeOpts{
 			Namespace: namespace, Subsystem: "snapshot", Name: "zones",
 			Help: "Zones in the snapshot queries are being answered from.",
@@ -235,7 +254,7 @@ func New() *Metrics {
 
 	m.reg.MustRegister(
 		m.queries, m.dropped, m.truncated, m.duration, m.size, m.notify, m.refusals,
-		m.probes, m.lag, m.behind, m.unanswered,
+		m.probes, m.lag, m.behind, m.unanswered, m.apiRequests, m.apiDuration,
 		m.zones, m.records, m.built, m.started, underLoad, clusterBehind, certExpiry,
 		buildInfo(),
 		collectors.NewGoCollector(),
@@ -341,6 +360,16 @@ func (m *Metrics) Observe(ev dns.Event) {
 	by.size.Observe(float64(ev.Size))
 	if ev.Truncated {
 		by.truncated.Inc()
+	}
+}
+
+// ObserveAPI records one API answer under the route pattern it matched, so
+// that a zone's name or a token's id never becomes a label. A stream is
+// counted but not timed: it lasts as long as somebody watches it.
+func (m *Metrics) ObserveAPI(route string, code int, d time.Duration, streaming bool) {
+	m.apiRequests.WithLabelValues(route, strconv.Itoa(code)).Inc()
+	if !streaming {
+		m.apiDuration.WithLabelValues(route).Observe(d.Seconds())
 	}
 }
 

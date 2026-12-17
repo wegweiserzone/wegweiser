@@ -282,7 +282,9 @@ func New(cfg Config) (*Server, http.Handler, error) {
 // middleware chain demands one on every request it sees.
 func (s *Server) handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle(basePath+"/", s.apiHandler(s.authenticator, s.forwarding))
+	// Counted here and only here: the cluster port serves writes another
+	// member already counted, and ACME's challenges are not API traffic.
+	mux.Handle(basePath+"/", s.observe(s.apiHandler(s.authenticator, s.forwarding)))
 	if s.ui != nil {
 		mux.Handle("/", s.ui)
 	} else {
@@ -295,7 +297,7 @@ func (s *Server) handler() http.Handler {
 //
 // The two arguments are what differs between the API's own listener and the
 // cluster port: who the caller is, and what happens once the route is known.
-func (s *Server) apiHandler(authenticate, routed func(http.Handler) http.Handler) http.Handler {
+func (s *Server) apiHandler(authenticate, routed func(http.Handler) http.Handler) *chi.Mux {
 	r := chi.NewRouter()
 	// No RealIP here on purpose. It rewrites RemoteAddr from headers the
 	// client sets, which would hand the rate limiter of D5 to whoever it is
@@ -331,7 +333,7 @@ func (s *Server) apiHandler(authenticate, routed func(http.Handler) http.Handler
 	if routed != nil {
 		perRoute = append(perRoute, routed)
 	}
-	return gen.HandlerWithOptions(strict, gen.ChiServerOptions{
+	gen.HandlerWithOptions(strict, gen.ChiServerOptions{
 		BaseURL:     basePath,
 		BaseRouter:  r,
 		Middlewares: perRoute,
@@ -339,6 +341,7 @@ func (s *Server) apiHandler(authenticate, routed func(http.Handler) http.Handler
 			writeProblem(w, r, badRequest("%v", err))
 		},
 	})
+	return r
 }
 
 // Forwarded is what the cluster port serves writes forwarded to this member
