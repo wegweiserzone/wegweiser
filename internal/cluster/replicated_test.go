@@ -50,7 +50,12 @@ func TestAWriteOnAFollowerIsRefusedBeforeItIsPlanned(t *testing.T) {
 	if err := a.node.AddVoter("b", b.addr); err != nil {
 		t.Fatalf("AddVoter b: %v", err)
 	}
-	waitFor(t, "b to know who leads", func() bool { leader, _ := b.node.Leader(); return leader == "a" })
+	// A heartbeat names the leader before any entry has reached b, and until
+	// one has, b is a server on its own whose writes are its own.
+	waitFor(t, "b to know who leads, and to hold the log", func() bool {
+		leader, _ := b.node.Leader()
+		return leader == "a" && b.node.Replicating()
+	})
 
 	if err := createZoneVia(t, b, "example.com."); !errors.Is(err, ErrNotLeader) {
 		t.Fatalf("CreateZone on the follower = %v, want it told it is not the leader", err)
