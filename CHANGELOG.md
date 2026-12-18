@@ -10,6 +10,21 @@ public API is unstable and may change without a deprecation period.
 
 ### Added
 
+#### API
+
+- `GET /api/v1/trends` answers with what this member measured over the last hour, day, week,
+  month or year: DNS and API traffic, error shares and latency, the secondaries, CPU, memory,
+  disk, the certificate and the snapshot. Every member records them every ten seconds by
+  itself, with nothing to set up, and keeps them in its own database for 400 days at most.
+  A restart empties the hour, which is kept in memory, and loses at most a minute of the
+  rest. `?series=` picks signals by name, and a name there
+  is not is refused with the one probably meant (D59).
+
+#### CLI
+
+- `weg trends [SIGNAL...] [--range 1h|1d|7d|30d|1y]` prints each signal's lowest, mean,
+  highest and latest value over the range, for the member `--server` names (D59).
+
 #### Observation
 
 - `weg_api_requests_total` counts the API's answers by route and status code, a request

@@ -57,6 +57,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read what this server did, over an hour up to a year
+         * @description What this member measured, every ten seconds, folded into five rounds:
+         *     an hour at ten seconds, a day at a minute, a week at fifteen minutes,
+         *     a month at an hour and 400 days at a day. Each member keeps its own,
+         *     in its own database. The hour is kept in memory, so a restart empties
+         *     it, and loses at most a minute of the rest
+         *     (docs/decisions/d59-a-server-keeps-its-own-trends.md).
+         *
+         *     Every series has one value for every step from `from` to `to`, in
+         *     two arrays of the same length: the mean of the step and the highest
+         *     value in it. A null is a gap, a step nothing was recorded in. A
+         *     latency quantile has no mean, only the highest value its step saw,
+         *     because the mean of quantiles is not a quantile.
+         */
+        get: operations["getTrends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/queries/stream": {
         parameters: {
             query?: never;
@@ -1503,6 +1534,39 @@ export interface components {
              */
             ratio: number;
         };
+        /** @description One range of this member's trends. */
+        Trends: {
+            /** @enum {string} */
+            range: "1h" | "1d" | "7d" | "30d" | "1y";
+            /** @description Seconds from one value to the next. */
+            step: number;
+            /**
+             * Format: date-time
+             * @description When the first step starts.
+             */
+            from: string;
+            /**
+             * Format: date-time
+             * @description When the last step starts, which is the one still open.
+             */
+            to: string;
+            series: components["schemas"]["TrendSeries"][];
+        };
+        TrendSeries: {
+            /** @example dns.queries */
+            name: string;
+            /**
+             * @description What a value counts: `/s` a rate, `%` a share, `ms`, `B`, `B/s`,
+             *     `days`, `zones`, or empty for a plain number.
+             */
+            unit: string;
+            /** @description A latency quantile, which has a highest value and no mean. */
+            peak: boolean;
+            /** @description The mean of each step, null where there is none. */
+            avg: (number | null)[];
+            /** @description The highest value of each step, null where there is none. */
+            max: (number | null)[];
+        };
         /** @enum {string} */
         ZoneKind: "forward" | "reverse";
         /** @description The start-of-authority parameters of a zone (RFC 1035 §3.3.13). */
@@ -2728,6 +2792,35 @@ export interface operations {
                 };
                 content: {
                     "text/plain": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTrends: {
+        parameters: {
+            query?: {
+                /** @description How far back to reach. Each range is one round. */
+                range?: "1h" | "1d" | "7d" | "30d" | "1y";
+                /**
+                 * @description Which signals to answer with, by name. Repeat it for several;
+                 *     leaving it out answers with every signal.
+                 */
+                series?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The range asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trends"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -27,6 +27,7 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/publish"
 	"github.com/wegweiserzone/wegweiser/internal/store/sqlite"
 	"github.com/wegweiserzone/wegweiser/internal/stream"
+	"github.com/wegweiserzone/wegweiser/internal/trends"
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
 
@@ -34,6 +35,10 @@ import (
 // They are answered from memory and take microseconds, so this is a bound on a
 // failure rather than on the ordinary case.
 const drainTimeout = 5 * time.Second
+
+// trendEvery is how often the registry is read into the trends, the finest
+// round of D59. A variable so that a test does not wait ten seconds a point.
+var trendEvery = 10 * time.Second
 
 // serveFlags are the bootstrap settings weg serve takes on the command line.
 //
@@ -441,6 +446,27 @@ func runServe(
 	cert := certManager.Current()
 	log.Info("API certificate", "source", string(cert.Source), "fingerprint", cert.Fingerprint, "expires", cert.NotAfter)
 
+	// What the server did, kept for a year (D59). Stopped before the store
+	// closes and waited for, because what is still open is written on the
+	// way out.
+	recorder, err := trends.Open(ctx, st)
+	if err != nil {
+		return err
+	}
+	raftDir := ""
+	if cfg.Cluster != nil {
+		raftDir = cfg.Cluster.Dir
+	}
+	recording, stopRecording := context.WithCancel(ctx)
+	var recorded sync.WaitGroup
+	recorded.Go(func() {
+		recorder.Run(recording, trendEvery, met.Cumulative, trends.Files(cfg.Database.Value, raftDir), report)
+	})
+	defer func() {
+		stopRecording()
+		recorded.Wait()
+	}()
+
 	apiSrv, handler, err := api.New(api.Config{
 		Store:       st,
 		Applier:     applier,
@@ -449,6 +475,7 @@ func runServe(
 		Secondaries: prober,
 		Cluster:     member,
 		Certs:       certManager,
+		Trends:      recorder,
 		Metrics:     met,
 		Stream:      tail,
 		UI:          cfg.APIUI.Value,
