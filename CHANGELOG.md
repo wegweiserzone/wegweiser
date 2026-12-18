@@ -50,11 +50,13 @@ public API is unstable and may change without a deprecation period.
 
 #### Web interface
 
-- The overview draws the trends of the member it talks to, over the last hour, day, week,
-  month or year: DNS queries and the answers that failed, DNS and API latency, API requests,
-  CPU, memory and storage. A line is the mean of each step with the highest value shaded
-  above it, except for latency, which draws the worst of each step. Pointing at a chart, or moving along it with the arrow keys, reads all of
-  them at the same moment, and each one opens as a table (D59).
+- *Trends* draws what the member it talks to measured over the last hour, day, week, month
+  or year: DNS queries and the answers that failed, DNS and API latency, API requests, CPU,
+  memory and storage, with what the process has answered since it started below. A line is
+  the mean of each step with the highest value shaded above it, except for latency, which
+  draws the worst of each step. Pointing at a chart, or moving along it with the arrow keys,
+  reads all of them at the same moment, and each one opens as a table. The range is in the
+  address, so a reload or a link keeps it (D59).
 - The overview leads with what is wrong. Every finding still open stands in its first line,
   the critical first and after the member that found it, or "Nothing unusual" when there is
   none. A list below names what was found over the last day, open or ended, and "Show in

@@ -12,14 +12,14 @@
   import { standing } from "#lib/standing.svelte.ts";
   import ReadOnly from "#lib/components/ReadOnly.svelte";
   import Bar from "#lib/components/Bar.svelte";
-  import Bars from "#lib/components/Bars.svelte";
   import Button from "#lib/components/Button.svelte";
   import Chip from "#lib/components/Chip.svelte";
   import Metric from "#lib/components/Metric.svelte";
   import Notice from "#lib/components/Notice.svelte";
+  import SinceStart from "#lib/components/SinceStart.svelte";
   import Sparkline from "#lib/components/Sparkline.svelte";
   import TrendChart from "#lib/components/TrendChart.svelte";
-  import { at, latest, loadTrends, moment, rangeFor, ranges, reading, stepAt, value } from "#lib/trends.ts";
+  import { at, charts, latest, loadTrends, moment, rangeFor, ranges, reading, signalsOf, spacing, stepAt, value } from "#lib/trends.ts";
   import type { TrendRange, Trends } from "#lib/trends.ts";
   import { loadFindings, open, said } from "#lib/findings.ts";
   import type { ServerFinding, ServerFindings } from "#lib/findings.ts";
@@ -99,65 +99,7 @@
     }
   }
 
-  /**
-   * The charts of what this server did over a range (D59): each line is a
-   * signal, and the colour says only whether it counts something failing.
-   */
-  const charts: { title: string; lines: { name: string; label: string; tone: "ink" | "mute" | "crit" }[] }[] = [
-    {
-      title: "DNS queries",
-      lines: [
-        { name: "dns.queries", label: "answered", tone: "ink" },
-        { name: "dns.dropped", label: "dropped", tone: "crit" },
-      ],
-    },
-    {
-      title: "DNS answers that failed",
-      lines: [
-        { name: "dns.nxdomain", label: "NXDOMAIN", tone: "ink" },
-        { name: "dns.refused", label: "REFUSED", tone: "mute" },
-        { name: "dns.servfail", label: "SERVFAIL", tone: "crit" },
-      ],
-    },
-    {
-      title: "DNS latency",
-      lines: [
-        { name: "dns.p99", label: "p99", tone: "ink" },
-        { name: "dns.p50", label: "median", tone: "mute" },
-      ],
-    },
-    {
-      title: "API requests",
-      lines: [
-        { name: "api.requests", label: "all", tone: "ink" },
-        { name: "api.4xx", label: "refused", tone: "mute" },
-        { name: "api.5xx", label: "failed", tone: "crit" },
-      ],
-    },
-    {
-      title: "API latency",
-      lines: [
-        { name: "api.p99", label: "p99", tone: "ink" },
-        { name: "api.p50", label: "median", tone: "mute" },
-      ],
-    },
-    { title: "CPU", lines: [{ name: "process.cpu", label: "of one core", tone: "ink" }] },
-    {
-      title: "Memory",
-      lines: [
-        { name: "process.resident", label: "resident", tone: "ink" },
-        { name: "process.heap", label: "heap", tone: "mute" },
-      ],
-    },
-    {
-      title: "Storage",
-      lines: [
-        { name: "storage.database", label: "database", tone: "ink" },
-        { name: "storage.raft", label: "cluster log", tone: "mute" },
-      ],
-    },
-  ];
-  const signals = [...charts.flatMap((c) => c.lines.map((l) => l.name)), "storage.free"];
+  const signals = [...signalsOf(charts), "storage.free"];
 
   let range = $state<TrendRange>("1h");
   let trends = $state<Trends | null>(null);
@@ -182,10 +124,6 @@
       trendsTrouble = err instanceof ApiError ? (err.detail ?? err.title) : "The trends could not be read.";
     }
   }
-
-  /** spacing says how far apart the steps of a range are. */
-  const spacing = (step: number) =>
-    step < 60 ? `every ${step} s` : step === 60 ? "every minute" : step < 3600 ? `every ${step / 60} min` : step === 3600 ? "every hour" : "every day";
 
   $effect(() => {
     // A range changes what a step is, so the cursor and the cadence go with it:
@@ -305,43 +243,6 @@
   });
 
   const dot = { ok: "bg-ok", warn: "bg-warn", crit: "bg-crit" } as const;
-
-  /**
-   * The latency buckets worth drawing.
-   */
-  const latencyBars = $derived.by(() => {
-    const buckets = readings?.latency ?? [];
-    // Seven empty rows say less than one line saying nothing was answered.
-    if (buckets.every((b) => b.count === 0)) return [];
-
-    const finite = buckets.filter((b) => Number.isFinite(b.bound));
-    const overflow = buckets.find((b) => !Number.isFinite(b.bound));
-
-    let last = finite.findLastIndex((b) => b.count > 0);
-    const target = finite.findIndex((b) => b.bound >= 0.001);
-    last = Math.max(last, target, 2);
-
-    const shown = finite.slice(0, last + 1).map((b) => ({
-      label: b.bound < 0.001 ? `${(b.bound * 1e6).toFixed(0)} µs` : `${b.bound * 1000} ms`,
-      count: b.count,
-    }));
-
-    // Anything past the last bucket has nowhere else to be said, and it is
-    // exactly the thing somebody would want to know about.
-    if (overflow && overflow.count > 0) {
-      shown.push({ label: "slower", count: overflow.count });
-    }
-    return shown;
-  });
-
-  const rcodeTone = (label: string) =>
-    label === "NOERROR"
-      ? ("ok" as const)
-      : label === "NXDOMAIN"
-        ? ("warn" as const)
-        : label === "SERVFAIL"
-          ? ("crit" as const)
-          : ("neutral" as const);
 
   const kindLabel: Record<string, string> = {
     edit: "Edit",
@@ -565,72 +466,7 @@
   </section>
 
   <div class="grid gap-6 xl:grid-cols-2">
-    <!-- What it answers -->
-    <section class="flex flex-col gap-3">
-      <div class="flex items-baseline gap-3">
-        <h2 class="sign text-[11px] text-ink-faint">Answers</h2>
-        <p class="text-[12px] text-ink-mute">Since this process started.</p>
-      </div>
-      <Bars
-        readings={readings?.byRcode ?? []}
-        total={readings?.answered ?? 0}
-        tone={rcodeTone}
-        empty="Nothing has been asked yet."
-      />
-
-      {#if readings && (readings.dropped > 0 || readings.truncated > 0)}
-        <p class="num flex flex-wrap gap-4 border-t border-line-soft pt-2.5 text-[11px] text-ink-faint">
-          {#if readings.truncated > 0}
-            <span>
-              {readings.truncated.toLocaleString("en")} truncated
-              <span class="text-ink-mute">— cut to fit UDP and marked TC</span>
-            </span>
-          {/if}
-          {#if readings.dropped > 0}
-            <span>
-              {readings.dropped.toLocaleString("en")} dropped
-              <span class="text-ink-mute">— no safe reply existed</span>
-            </span>
-          {/if}
-        </p>
-      {/if}
-    </section>
-
-    <!-- What it is asked -->
-    <section class="flex flex-col gap-3">
-      <div class="flex items-baseline gap-3">
-        <h2 class="sign text-[11px] text-ink-faint">Questions</h2>
-        <p class="text-[12px] text-ink-mute">
-          By type. Anything without a mnemonic is folded together.
-        </p>
-      </div>
-      <Bars
-        readings={(readings?.byType ?? []).slice(0, 7)}
-        total={readings?.answered ?? 0}
-        empty="Nothing has been asked yet."
-      />
-    </section>
-
-    <!-- How fast -->
-    <section class="flex flex-col gap-3">
-      <div class="flex items-baseline gap-3">
-        <h2 class="sign text-[11px] text-ink-faint">Latency</h2>
-        <span class="num ml-auto text-[12px] text-ink-mute">
-          {readings?.withinTarget != null
-            ? `${(readings.withinTarget * 100).toFixed(2)}% under 1 ms`
-            : "—"}
-        </span>
-      </div>
-      <Bars
-        readings={latencyBars}
-        total={readings?.answered ?? 0}
-        empty="Nothing has been answered yet."
-      />
-      <p class="text-[12px] text-ink-mute">
-        Time from reading a query to having written its response. The target is a 99th
-        percentile inside a millisecond.
-      </p>
-    </section>
+    <SinceStart {readings} />
 
     <!-- What changed -->
     <section class="flex flex-col gap-3">

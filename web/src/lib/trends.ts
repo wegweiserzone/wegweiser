@@ -1,5 +1,5 @@
 /**
- * What a server measured over time, as the overview draws it (D59).
+ * What a server measured over time, as the overview and the trends draw it (D59).
  */
 
 import { api } from "#lib/api/index.ts";
@@ -42,6 +42,92 @@ const reach: Record<TrendRange, number> = {
 export function rangeFor(when: Date, now = new Date()): TrendRange {
   const back = now.getTime() - when.getTime();
   return ranges.find((r) => back < reach[r]) ?? "1y";
+}
+
+/** spacing says how far apart the steps of a range are. */
+export function spacing(step: number): string {
+  if (step < 60) return `every ${step} s`;
+  if (step === 60) return "every minute";
+  if (step < 3600) return `every ${step / 60} min`;
+  return step === 3600 ? "every hour" : "every day";
+}
+
+/** Chart is one chart of a server's trends: what it draws, and in which group. */
+export interface Chart {
+  title: string;
+  group: "DNS" | "API" | "Resources";
+  lines: { name: string; label: string; tone: "ink" | "mute" | "crit" }[];
+}
+
+/**
+ * charts are what the trends are drawn as: each line is a signal, and the
+ * colour says only whether it counts something failing.
+ */
+export const charts: Chart[] = [
+  {
+    title: "DNS queries",
+    group: "DNS",
+    lines: [
+      { name: "dns.queries", label: "answered", tone: "ink" },
+      { name: "dns.dropped", label: "dropped", tone: "crit" },
+    ],
+  },
+  {
+    title: "DNS answers that failed",
+    group: "DNS",
+    lines: [
+      { name: "dns.nxdomain", label: "NXDOMAIN", tone: "ink" },
+      { name: "dns.refused", label: "REFUSED", tone: "mute" },
+      { name: "dns.servfail", label: "SERVFAIL", tone: "crit" },
+    ],
+  },
+  {
+    title: "DNS latency",
+    group: "DNS",
+    lines: [
+      { name: "dns.p99", label: "p99", tone: "ink" },
+      { name: "dns.p50", label: "median", tone: "mute" },
+    ],
+  },
+  {
+    title: "API requests",
+    group: "API",
+    lines: [
+      { name: "api.requests", label: "all", tone: "ink" },
+      { name: "api.4xx", label: "refused", tone: "mute" },
+      { name: "api.5xx", label: "failed", tone: "crit" },
+    ],
+  },
+  {
+    title: "API latency",
+    group: "API",
+    lines: [
+      { name: "api.p99", label: "p99", tone: "ink" },
+      { name: "api.p50", label: "median", tone: "mute" },
+    ],
+  },
+  { title: "CPU", group: "Resources", lines: [{ name: "process.cpu", label: "of one core", tone: "ink" }] },
+  {
+    title: "Memory",
+    group: "Resources",
+    lines: [
+      { name: "process.resident", label: "resident", tone: "ink" },
+      { name: "process.heap", label: "heap", tone: "mute" },
+    ],
+  },
+  {
+    title: "Storage",
+    group: "Resources",
+    lines: [
+      { name: "storage.database", label: "database", tone: "ink" },
+      { name: "storage.raft", label: "cluster log", tone: "mute" },
+    ],
+  },
+];
+
+/** signalsOf is every signal a set of charts draws. */
+export function signalsOf(drawn: Chart[]): string[] {
+  return drawn.flatMap((c) => c.lines.map((l) => l.name));
 }
 
 /**

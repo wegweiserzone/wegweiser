@@ -18,6 +18,11 @@
       icon: "M4 13h6V4H4v9Zm10 7h6v-9h-6v9ZM4 20h6v-4H4v4ZM14 8h6V4h-6v4Z",
     },
     {
+      href: "/trends",
+      label: "Trends",
+      icon: "M4 4v16h16M7 15l4-5 3 3 5-6",
+    },
+    {
       href: "/zones",
       label: "Zones",
       icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18",

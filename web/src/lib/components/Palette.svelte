@@ -36,6 +36,8 @@
    */
   const places = [
     { key: "o", label: "Overview", href: "/" },
+    // The r of trends, because the t is the tokens'.
+    { key: "r", label: "Trends", href: "/trends" },
     { key: "z", label: "Zones", href: "/zones" },
     { key: "s", label: "Query stream", href: "/stream" },
     { key: "a", label: "Ask", href: "/ask" },
