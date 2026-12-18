@@ -25,7 +25,8 @@ func newStatusCommand(opts *options) *cobra.Command {
 			"The first lines answer whether everything is all right: what the server\n" +
 			"serves, whether its cluster takes writes and how many voters it can lose\n" +
 			"(`weg cluster status` has the members), and how many copies of its zones\n" +
-			"on secondaries are known to be in step (`weg secondary status` has each).\n" +
+			"on secondaries are known to be in step (`weg secondary status` has each),\n" +
+			"and what any member finds wrong right now (`weg findings` has what ended).\n" +
 			"A single server, or one with no secondaries, has no line for them.\n\n" +
 			"`weg zone list` says what a server holds. This says what it has been\n" +
 			"doing: answers by response code, questions by type, and where the\n" +
@@ -82,6 +83,9 @@ type serverStanding struct {
 	*metrics.Summary
 	Cluster     *clusterStanding `json:"cluster,omitempty"`
 	Secondaries *copiesStanding  `json:"secondaries,omitempty"`
+	// Findings are the ones open now, every member's (D60); empty when
+	// nothing is wrong, and left out by a server that keeps none.
+	Findings *[]gen.ServerFinding `json:"findings,omitempty"`
 
 	status *gen.ClusterStatus
 }
@@ -126,6 +130,18 @@ func standingOf(ctx context.Context, client *gen.ClientWithResponses, s *metrics
 		}
 		st.Secondaries = c
 	}
+	if resp, err := client.GetFindingsWithResponse(ctx, &gen.GetFindingsParams{}); err == nil && resp.JSON200 != nil {
+		// The open ones, the critical first, each kind newest first as answered.
+		open := []gen.ServerFinding{}
+		for _, worst := range []gen.ServerFindingSeverity{gen.ServerFindingSeverityCrit, gen.ServerFindingSeverityWarn} {
+			for i := range resp.JSON200.Findings {
+				if f := &resp.JSON200.Findings[i]; f.Ended.IsNull() && f.Severity == worst {
+					open = append(open, *f)
+				}
+			}
+		}
+		st.Findings = &open
+	}
 	return st
 }
 
@@ -146,8 +162,34 @@ func writeStanding(w io.Writer, p *output.Printer, st *serverStanding) error {
 			return err
 		}
 	}
+	if st.Findings != nil {
+		if err := writeOpenFindings(w, p, label("findings"), *st.Findings); err != nil {
+			return err
+		}
+	}
 	_, err := fmt.Fprintln(w)
 	return err
+}
+
+// writeOpenFindings is a line for each finding open now, in the order given, or
+// one saying there is none.
+func writeOpenFindings(w io.Writer, p *output.Printer, label string, open []gen.ServerFinding) error {
+	if len(open) == 0 {
+		_, err := fmt.Fprintf(w, "%s  %s\n", label, p.Paint(output.ColorGreen, "nothing unusual"))
+		return err
+	}
+	for i := range open {
+		f := &open[i]
+		said := f.Summary
+		if m, err := f.Member.Get(); err == nil {
+			said = m + ": " + said
+		}
+		if _, err := fmt.Fprintf(w, "%s  %s  %s\n", label, p.Paint(severityColour(f.Severity), string(f.Severity)), said); err != nil {
+			return err
+		}
+		label = fmt.Sprintf("%-11s", "")
+	}
+	return nil
 }
 
 // writeStatus renders the summary for a terminal.

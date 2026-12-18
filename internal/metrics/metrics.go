@@ -104,6 +104,10 @@ type Metrics struct {
 	// published by the wiring, and nil until it is.
 	certExpiry atomic.Pointer[func() time.Time]
 
+	// findings is where the findings open now are read from, published by
+	// the wiring, and nil until it is.
+	findings atomic.Pointer[func() []Active]
+
 	byTransport [2]transportMetrics
 }
 
@@ -256,7 +260,12 @@ func New() *Metrics {
 		m.queries, m.dropped, m.truncated, m.duration, m.size, m.notify, m.refusals,
 		m.probes, m.lag, m.behind, m.unanswered, m.apiRequests, m.apiDuration,
 		m.zones, m.records, m.built, m.started, underLoad, clusterBehind, certExpiry,
-		buildInfo(),
+		buildInfo(), findingsCollector{m: m, desc: prometheus.NewDesc(
+			prometheus.BuildFQName(namespace, "findings", "active"),
+			"1 for each finding open now, by rule and how bad it is; nothing while nothing is wrong "+
+				"(docs/decisions/d60-a-server-says-when-something-is-wrong.md).",
+			[]string{"rule", "severity"}, nil,
+		)},
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 	)
@@ -321,6 +330,34 @@ func (m *Metrics) certificateExpiry() float64 {
 		return 0
 	}
 	return float64((*f)().Unix())
+}
+
+// Active is a finding open now, as the gauge labels it.
+type Active struct {
+	Rule, Severity string
+}
+
+// SetFindingsSource says where the findings open now are read from, which is
+// the watcher. Until it is set the gauge has no series.
+func (m *Metrics) SetFindingsSource(active func() []Active) { m.findings.Store(&active) }
+
+// findingsCollector is weg_findings_active, a series for each finding open at
+// the moment of the scrape.
+type findingsCollector struct {
+	m    *Metrics
+	desc *prometheus.Desc
+}
+
+func (c findingsCollector) Describe(ch chan<- *prometheus.Desc) { ch <- c.desc }
+
+func (c findingsCollector) Collect(ch chan<- prometheus.Metric) {
+	f := c.m.findings.Load()
+	if f == nil {
+		return
+	}
+	for _, a := range (*f)() {
+		ch <- prometheus.MustNewConstMetric(c.desc, prometheus.GaugeValue, 1, a.Rule, a.Severity)
+	}
 }
 
 // readFlag reads a published yes or no as a gauge: 1 for yes, and 0 for no or

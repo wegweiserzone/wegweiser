@@ -234,13 +234,28 @@ func TestRunRecordsUntilStopped(t *testing.T) {
 			Counters: map[string]float64{"dns.queries": float64(n * 50)},
 		}, nil
 	}
+	var observed []Point
 	done := make(chan struct{})
 	go func() {
 		r.Run(ctx, time.Millisecond, read, func() map[string]float64 { return nil },
+			func(at time.Time, p Point) {
+				if !at.Equal(t0.Add(time.Duration(len(observed)+2) * time.Second)) {
+					t.Errorf("observed a point at %v, out of step", at)
+				}
+				observed = append(observed, p)
+			},
 			func(err error) { t.Errorf("reported: %v", err) })
 		close(done)
 	}()
 	<-done
+
+	// The first read has nothing to be a rate against; every one after it is
+	// a point, and every point is observed.
+	if n := int(reads.Load()) - 1; len(observed) != n {
+		t.Errorf("observed %d points, want %d", len(observed), n)
+	} else if q := observed[n-1]["dns.queries"]; q != 50 {
+		t.Errorf("the last point observed has %v queries a second, want 50", q)
+	}
 
 	got := last(view(t, r, t0.Add(time.Duration(reads.Load())*time.Second), Hour, "dns.queries"))
 	if got.Avg == nil || *got.Avg != 50 {

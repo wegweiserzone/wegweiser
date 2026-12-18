@@ -304,10 +304,12 @@ func (r *Recorder) View(now time.Time, rng Range, names []string) (View, error) 
 }
 
 // Run reads the registry every interval and adds what changed, until ctx is
-// done; then it writes what is still open. A failed read or write is
-// reported and the next tick goes on.
+// done; then it writes what is still open. Every point it derives is handed
+// to observed as well, before it is added. A failed read or write is reported
+// and the next tick goes on.
 func (r *Recorder) Run(ctx context.Context, every time.Duration,
-	read func(time.Time) (metrics.Cumulative, error), files func() map[string]float64, report func(error),
+	read func(time.Time) (metrics.Cumulative, error), files func() map[string]float64,
+	observed func(time.Time, Point), report func(error),
 ) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
@@ -334,6 +336,7 @@ func (r *Recorder) Run(ctx context.Context, every time.Duration,
 			if !ok {
 				continue
 			}
+			observed(cur.At, p)
 			// A write that failed for the stop is not a fault: the slots
 			// stay changed, and the flush above writes them.
 			if err := r.Add(ctx, cur.At, p); err != nil && ctx.Err() == nil {

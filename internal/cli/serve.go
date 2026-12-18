@@ -23,6 +23,7 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/cluster"
 	"github.com/wegweiserzone/wegweiser/internal/config"
 	"github.com/wegweiserzone/wegweiser/internal/dns"
+	"github.com/wegweiserzone/wegweiser/internal/findings"
 	"github.com/wegweiserzone/wegweiser/internal/metrics"
 	"github.com/wegweiserzone/wegweiser/internal/publish"
 	"github.com/wegweiserzone/wegweiser/internal/store/sqlite"
@@ -453,14 +454,32 @@ func runServe(
 	if err != nil {
 		return err
 	}
+	// What is wrong in them, judged on every point (D60).
+	watcher, err := findings.Open(ctx, st)
+	if err != nil {
+		return err
+	}
+	met.SetFindingsSource(func() []metrics.Active {
+		open := watcher.Active()
+		out := make([]metrics.Active, len(open))
+		for i := range open {
+			out[i] = metrics.Active{Rule: open[i].Rule, Severity: open[i].Severity}
+		}
+		return out
+	})
 	raftDir := ""
 	if cfg.Cluster != nil {
 		raftDir = cfg.Cluster.Dir
 	}
 	recording, stopRecording := context.WithCancel(ctx)
+	observe := func(at time.Time, p trends.Point) {
+		if oerr := watcher.Observe(recording, at, p); oerr != nil && recording.Err() == nil {
+			report(oerr)
+		}
+	}
 	var recorded sync.WaitGroup
 	recorded.Go(func() {
-		recorder.Run(recording, trendEvery, met.Cumulative, trends.Files(cfg.Database.Value, raftDir), report)
+		recorder.Run(recording, trendEvery, met.Cumulative, trends.Files(cfg.Database.Value, raftDir), observe, report)
 	})
 	defer func() {
 		stopRecording()
@@ -476,6 +495,7 @@ func runServe(
 		Cluster:     member,
 		Certs:       certManager,
 		Trends:      recorder,
+		Findings:    watcher,
 		Metrics:     met,
 		Stream:      tail,
 		UI:          cfg.APIUI.Value,

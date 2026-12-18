@@ -218,6 +218,40 @@ func TestCertificateExpiryGauge(t *testing.T) {
 	}
 }
 
+func TestFindingsMetric(t *testing.T) {
+	t.Parallel()
+
+	m := New()
+	scrape := func() string {
+		t.Helper()
+		var buf bytes.Buffer
+		if _, err := m.WriteTo(&buf); err != nil {
+			t.Fatalf("WriteTo: %v", err)
+		}
+		return buf.String()
+	}
+	if got := scrape(); strings.Contains(got, "weg_findings_active{") {
+		t.Errorf("a series before any source was set:\n%s", got)
+	}
+
+	open := []Active{{Rule: "cert.expiring", Severity: "crit"}, {Rule: "unusual.dns.p99", Severity: "warn"}}
+	m.SetFindingsSource(func() []Active { return open })
+	got := scrape()
+	for _, want := range []string{
+		`weg_findings_active{rule="cert.expiring",severity="crit"} 1`,
+		`weg_findings_active{rule="unusual.dns.p99",severity="warn"} 1`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the scrape does not carry %s", want)
+		}
+	}
+
+	open = nil
+	if got := scrape(); strings.Contains(got, "weg_findings_active{") {
+		t.Errorf("a finding that ended is still scraped:\n%s", got)
+	}
+}
+
 func TestWriteTo(t *testing.T) {
 	t.Parallel()
 

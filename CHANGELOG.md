@@ -32,6 +32,10 @@ public API is unstable and may change without a deprecation period.
 
 - `weg trends [SIGNAL...] [--range 1h|1d|7d|30d|1y]` prints each signal's lowest, mean,
   highest and latest value over the range, for the member `--server` names (D59).
+- `weg findings [--since 72h|DATE]` lists what each member found wrong in its own trends,
+  newest first, with when it started and when it ended, or "still" while it lasts.
+  `weg status` names the findings open now, the critical first, or says there is nothing
+  unusual (D60).
 
 #### Observation
 
@@ -41,6 +45,8 @@ public API is unstable and may change without a deprecation period.
   becomes a label. The query stream is counted but not timed, because it lasts as long as
   somebody watches it. Writes another member forwards to this one are counted where they
   came in.
+- `weg_findings_active{rule,severity}` is 1 for each finding open now, so an alert can follow
+  what the server finds wrong without anybody choosing thresholds (D60).
 
 #### Web interface
 
