@@ -1,0 +1,1 @@
+import{X as e}from"./mv4qm6wi.js";import{t}from"./CPS2x2AI.js";import{t as n}from"./di86tgFk.js";import"./wFhjk3xo.js";var r=new WeakMap;function i(i){let a=n.url,o=r.get(a)??new Set;return!a.searchParams.has(i)||o.has(i)?!1:(o.add(i),r.set(a,o),e(()=>{let e=new URL(a.href);e.searchParams.delete(i),t(e,{state:n.state,shallow:!0,replace:!0})}),!0)}export{i as t};
