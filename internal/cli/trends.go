@@ -4,9 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -148,35 +146,11 @@ func summariseTrend(s gen.TrendSeries) trendRow {
 	return row
 }
 
-// trendValue is a number as a person reads it in a table: bytes in binary units,
-// whole numbers whole, two significant digits below one, so that a small value
-// does not read as none, and two decimals at most for the rest.
+// trendValue is a number as a person reads it in a table, or a dash for a range
+// that holds nothing for it.
 func trendValue(v *float64, unit string) string {
 	if v == nil {
 		return "—"
 	}
-	if unit == "B" || unit == "B/s" {
-		return bytesOf(*v)
-	}
-	if *v == math.Trunc(*v) || math.Abs(*v) >= 100 {
-		return strconv.FormatFloat(*v, 'f', 0, 64)
-	}
-	if math.Abs(*v) < 1 {
-		scale := math.Pow(10, 1-math.Floor(math.Log10(math.Abs(*v))))
-		return strconv.FormatFloat(math.Round(*v*scale)/scale, 'f', -1, 64)
-	}
-	return strconv.FormatFloat(math.Round(*v*100)/100, 'f', -1, 64)
-}
-
-func bytesOf(n float64) string {
-	units := []string{"B", "KiB", "MiB", "GiB", "TiB"}
-	i := 0
-	for math.Abs(n) >= 1024 && i < len(units)-1 {
-		n /= 1024
-		i++
-	}
-	if i == 0 {
-		return strconv.FormatFloat(n, 'f', 0, 64) + " B"
-	}
-	return strconv.FormatFloat(n, 'f', 1, 64) + " " + units[i]
+	return trends.Format(*v, unit)
 }
