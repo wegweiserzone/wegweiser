@@ -84,13 +84,16 @@ func (t *txn) PutFinding(ctx context.Context, row *store.FindingRow) error {
 	return nil
 }
 
-// PruneFindings forgets what ended before before, and all but the keep
-// findings that started last.
+// PruneFindings forgets what ended before before, and all but the keep ended
+// findings that started last. One still open is never forgotten: the watcher
+// writes to it again.
 func (t *txn) PruneFindings(ctx context.Context, before time.Time, keep int) error {
 	_, err := t.q.ExecContext(ctx, `
 		DELETE FROM findings
-		WHERE ended < ?
-		   OR id NOT IN (SELECT id FROM findings ORDER BY started DESC, id DESC LIMIT ?)`,
+		WHERE ended IS NOT NULL
+		  AND (ended < ?
+		   OR id NOT IN (SELECT id FROM findings WHERE ended IS NOT NULL
+		                 ORDER BY started DESC, id DESC LIMIT ?))`,
 		before.UnixMilli(), keep)
 	return err
 }

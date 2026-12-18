@@ -87,7 +87,7 @@ func testFindings(t *testing.T, open Open) {
 		}
 	})
 
-	t.Run("pruning drops what ended long ago, and all but the newest", func(t *testing.T) {
+	t.Run("pruning drops what ended long ago, and all but the newest, never one still open", func(t *testing.T) {
 		t.Parallel()
 		s := open(t)
 		stale := ended(finding(at), at.Add(time.Hour))
@@ -106,9 +106,17 @@ func testFindings(t *testing.T, open Open) {
 		put(t, s, rows...)
 		mustUpdate(t, s, func(tx store.Tx) error { return tx.PruneFindings(ctxOf(t), at, 1000) })
 		got, err = s.Findings(ctxOf(t), at)
-		if err != nil || len(got) != 1000 || got[0].ID != rows[1000].ID || got[999].ID != rows[1].ID {
-			t.Errorf("after pruning to 1000, Findings holds %d, %v, want the 1000 newest", len(got), err)
+		if err != nil || len(got) != 1001 || got[0].ID != rows[1000].ID || got[999].ID != rows[1].ID {
+			t.Fatalf("after pruning to 1000, Findings holds %d, %v, want the 1000 newest that ended", len(got), err)
 		}
+		// The open one is the oldest of all, and the watcher still writes to
+		// it: were it gone, its next write would be refused, and every write
+		// after it with it.
+		if got[1000].ID != forgotten.ID {
+			t.Errorf("after pruning to 1000, the oldest left is %+v, want the one still open", got[1000])
+		}
+		forgotten.Seen = at.Add(72 * time.Hour)
+		put(t, s, forgotten)
 	})
 
 	// D60: a finding is about that machine, like its trends.

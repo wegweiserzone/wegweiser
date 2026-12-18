@@ -254,7 +254,7 @@ type Writer interface {
 	PutFinding(ctx context.Context, row *FindingRow) error
 
 	// PruneFindings forgets the findings that ended before before, and every
-	// one but the keep that started last.
+	// ended one but the keep that started last. A finding still open is kept.
 	PruneFindings(ctx context.Context, before time.Time, keep int) error
 }
 
