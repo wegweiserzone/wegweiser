@@ -143,6 +143,11 @@ type Reader interface {
 	// (docs/decisions/d59-a-server-keeps-its-own-trends.md).
 	Trends(ctx context.Context, tier int) ([]TrendRow, error)
 
+	// Findings returns this node's findings that are still open or ended at
+	// since or later, newest first. Node-local like its trends
+	// (docs/decisions/d60-a-server-says-when-something-is-wrong.md).
+	Findings(ctx context.Context, since time.Time) ([]FindingRow, error)
+
 	// ExportReplicated streams everything a cluster replicates, which is what a
 	// log snapshot is made of
 	// (docs/decisions/d30-what-a-log-snapshot-contains.md). Call it inside
@@ -243,6 +248,14 @@ type Writer interface {
 	// PutTrend stores one row of this node's trends, replacing whatever held
 	// its slot in its round. The data is the caller's to encode.
 	PutTrend(ctx context.Context, row TrendRow) error
+
+	// PutFinding stores a finding of this node. One with no ID is new and is
+	// given one; any other replaces the finding of that ID, which must exist.
+	PutFinding(ctx context.Context, row *FindingRow) error
+
+	// PruneFindings forgets the findings that ended before before, and every
+	// one but the keep that started last.
+	PruneFindings(ctx context.Context, before time.Time, keep int) error
 }
 
 // TrendRow is one slot of one round of a node's trends: the interval that
@@ -251,6 +264,19 @@ type TrendRow struct {
 	Tier, Slot int
 	At         time.Time
 	Data       []byte
+}
+
+// FindingRow is one thing a node found wrong: under which rule and for which
+// signal, from Started until Ended, nil while it lasts. Seen is the last time
+// it still held. Value is what started it, Peak the worst it got, and Usual
+// what the signal is otherwise, for a finding that compares with that.
+type FindingRow struct {
+	ID                              int64
+	Rule, Signal, Severity, Summary string
+	Started, Seen                   time.Time
+	Ended                           *time.Time
+	Value, Peak                     float64
+	Usual                           *float64
 }
 
 // Tx is a read-write transaction. Reads inside it see its own uncommitted
