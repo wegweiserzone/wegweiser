@@ -46,6 +46,8 @@ export type CheckStep = components["schemas"]["CheckStep"];
 export type CertificateState = components["schemas"]["CertificateState"];
 export type Trends = components["schemas"]["Trends"];
 export type TrendSeries = components["schemas"]["TrendSeries"];
+export type ServerFindings = components["schemas"]["ServerFindings"];
+export type ServerFinding = components["schemas"]["ServerFinding"];
 
 /**
  * onUnauthenticated is what the interface does when a session has ended.

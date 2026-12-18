@@ -19,8 +19,10 @@
   import Notice from "#lib/components/Notice.svelte";
   import Sparkline from "#lib/components/Sparkline.svelte";
   import TrendChart from "#lib/components/TrendChart.svelte";
-  import { at, latest, loadTrends, moment, ranges, reading, value } from "#lib/trends.ts";
+  import { at, latest, loadTrends, moment, rangeFor, ranges, reading, stepAt, value } from "#lib/trends.ts";
   import type { TrendRange, Trends } from "#lib/trends.ts";
+  import { loadFindings, open, said } from "#lib/findings.ts";
+  import type { ServerFinding, ServerFindings } from "#lib/findings.ts";
 
   /** How often the counters are read again. The rate is the difference. */
   const every = 2000;
@@ -161,6 +163,8 @@
   let trends = $state<Trends | null>(null);
   let trendsTrouble = $state<string | null>(null);
   let cursor = $state<number | null>(null);
+  /** aim is a moment the cursor goes to once its range has been read. */
+  let aim: Date | null = null;
 
   async function loadTrendsNow() {
     const asked = range;
@@ -170,6 +174,10 @@
       if (asked !== range) return;
       trends = got;
       trendsTrouble = null;
+      if (aim) {
+        cursor = stepAt(got, aim);
+        aim = null;
+      }
     } catch (err) {
       trendsTrouble = err instanceof ApiError ? (err.detail ?? err.title) : "The trends could not be read.";
     }
@@ -189,6 +197,33 @@
     return () => clearInterval(ticking);
   });
 
+  /**
+   * findings are what every member found wrong in its own trends over the
+   * last day (D60); null where the server keeps none.
+   */
+  let findings = $state<ServerFindings | null>(null);
+
+  async function loadFindingsNow() {
+    try {
+      findings = await loadFindings();
+    } catch {
+      findings = null;
+    }
+  }
+
+  /** showInTrends moves the charts to the moment a finding started. */
+  function showInTrends(f: ServerFinding) {
+    const when = new Date(f.started);
+    const r = rangeFor(when);
+    if (r === range && trends?.range === r) {
+      cursor = stepAt(trends, when);
+    } else {
+      aim = when;
+      range = r;
+    }
+    document.getElementById("trends-heading")?.scrollIntoView({ block: "start" });
+  }
+
   const free = $derived.by(() => {
     const s = trends?.series.find((x) => x.name === "storage.free");
     const i = s ? latest(s) : -1;
@@ -200,9 +235,17 @@
     loadCommits();
     loadCopies();
     loadMetrics();
+    loadFindingsNow();
 
     const ticking = setInterval(loadMetrics, every);
-    return () => clearInterval(ticking);
+    // A finding is judged every ten seconds; a page out of view need not ask.
+    const watching = setInterval(() => {
+      if (!document.hidden) loadFindingsNow();
+    }, 10_000);
+    return () => {
+      clearInterval(ticking);
+      clearInterval(watching);
+    };
   });
 
   const uptime = $derived.by(() => {
@@ -252,6 +295,11 @@
               href: "/secondaries",
             },
       );
+    }
+    if (findings) {
+      const now = open(findings.findings);
+      if (now.length === 0) out.push({ tone: "ok", text: "Nothing unusual", href: "#findings" });
+      for (const f of now) out.push({ tone: f.severity, text: said(f), href: "#findings" });
     }
     return out;
   });
@@ -316,6 +364,7 @@
         loadCopies();
         loadMetrics();
         loadTrendsNow();
+        loadFindingsNow();
         standing.refresh();
       }}
     >
@@ -398,6 +447,61 @@
     <Notice tone="warn" title="The counters could not be read">
       {refusedMetrics} Everything else on this screen comes from elsewhere and still works.
     </Notice>
+  {/if}
+
+  <!-- What is wrong, or was, and where in the trends it shows (D60) -->
+  {#if findings}
+    <section id="findings" class="flex scroll-mt-5 flex-col gap-2.5" aria-labelledby="findings-heading">
+      <div class="flex items-baseline gap-3">
+        <h2 id="findings-heading" class="sign text-[11px] text-ink-faint">Findings</h2>
+        <p class="hidden text-[11px] text-ink-faint sm:block">
+          what each server found unusual in its own trends, over the last day
+        </p>
+      </div>
+      {#if findings.findings.length === 0}
+        <p class="text-[13px] text-ink-faint">Nothing unusual in the last 24 hours.</p>
+      {:else}
+        <ul class="flex flex-col divide-y divide-line-soft border-y border-line-soft">
+          {#each findings.findings as f (`${f.member}/${f.rule}/${f.started}`)}
+            <!-- The last column is as wide on every row, so the times line up. -->
+            <li
+              class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 py-1.5
+                     sm:grid-cols-[auto_minmax(0,1fr)_auto_7rem]"
+            >
+              <span class="size-2 rounded-full {f.ended ? 'bg-line' : dot[f.severity]}" aria-hidden="true"></span>
+              <span
+                class="min-w-0 text-[13px] {f.ended
+                  ? 'text-ink-mute'
+                  : f.severity === 'crit'
+                    ? 'text-crit'
+                    : 'text-warn'}"
+              >
+                <span class="sr-only">{f.severity === "crit" ? "Critical" : "Warning"}:</span>
+                {said(f)}
+              </span>
+              <!-- Below the summary on a narrow screen, columns of their own on a wide one. -->
+              <span class="col-start-2 flex flex-wrap items-baseline gap-x-3 sm:contents">
+                <span class="num text-[11px] whitespace-nowrap text-ink-faint" title={exact(f.started)}>
+                  {ago(f.started)}, {f.ended ? `ended ${ago(f.ended)}` : "still open"}
+                </span>
+                {#if f.signal}
+                  <button
+                    type="button"
+                    onclick={() => showInTrends(f)}
+                    class="sign text-[10px] text-ink-faint underline-offset-2 hover:text-ink hover:underline
+                           sm:justify-self-end"
+                  >
+                    Show in trends
+                  </button>
+                {:else}
+                  <span class="hidden sm:block"></span>
+                {/if}
+              </span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
   {/if}
 
   <!-- Queries -->

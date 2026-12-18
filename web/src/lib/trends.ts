@@ -21,6 +21,29 @@ export function at(t: Trends, i: number): Date {
   return new Date(new Date(t.from).getTime() + i * t.step * 1000);
 }
 
+/** stepAt is the step of a range that holds when, or the nearest end of it. */
+export function stepAt(t: Trends, when: Date): number {
+  const from = new Date(t.from).getTime();
+  const last = Math.round((new Date(t.to).getTime() - from) / (t.step * 1000));
+  const i = Math.floor((when.getTime() - from) / (t.step * 1000));
+  return Math.max(0, Math.min(last, i));
+}
+
+/** How far back each range reaches: its steps times their length. */
+const reach: Record<TrendRange, number> = {
+  "1h": 360 * 10e3,
+  "1d": 1440 * 60e3,
+  "7d": 672 * 900e3,
+  "30d": 744 * 3600e3,
+  "1y": 400 * 86400e3,
+};
+
+/** rangeFor is the shortest range that still reaches back to when. */
+export function rangeFor(when: Date, now = new Date()): TrendRange {
+  const back = now.getTime() - when.getTime();
+  return ranges.find((r) => back < reach[r]) ?? "1y";
+}
+
 /**
  * reading is the value a step is drawn at: its mean, or for a quantile, which
  * has no mean, the highest one the step saw.

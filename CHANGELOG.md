@@ -55,6 +55,10 @@ public API is unstable and may change without a deprecation period.
   CPU, memory and storage. A line is the mean of each step with the highest value shaded
   above it, except for latency, which draws the worst of each step. Pointing at a chart, or moving along it with the arrow keys, reads all of
   them at the same moment, and each one opens as a table (D59).
+- The overview leads with what is wrong. Every finding still open stands in its first line,
+  the critical first and after the member that found it, or "Nothing unusual" when there is
+  none. A list below names what was found over the last day, open or ended, and "Show in
+  trends" moves the charts to the range and the moment a finding started (D60).
 
 ## [0.12.0] - 2026-12-17
 
