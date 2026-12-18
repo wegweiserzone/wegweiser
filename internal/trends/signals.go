@@ -50,6 +50,7 @@ var Signals = []Signal{
 	{Name: "storage.database", Unit: "B"},
 	{Name: "storage.raft", Unit: "B"},
 	{Name: "storage.free", Unit: "B"},
+	{Name: "storage.free_share", Unit: "%"},
 
 	{Name: "cert.days", Unit: "days"},
 	{Name: "snapshot.zones", Unit: ""},

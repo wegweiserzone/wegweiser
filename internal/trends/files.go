@@ -7,8 +7,9 @@ import (
 )
 
 // Files reads how much the database and the Raft log take on disk, and how
-// much is left where the database is. raftDir is empty on a server in no
-// cluster. What cannot be read is left out, not read as zero.
+// much is left where the database is, in bytes and as a share of the
+// filesystem. raftDir is empty on a server in no cluster. What cannot be read
+// is left out, not read as zero.
 func Files(database, raftDir string) func() map[string]float64 {
 	return func() map[string]float64 {
 		out := map[string]float64{}
@@ -21,8 +22,11 @@ func Files(database, raftDir string) func() map[string]float64 {
 				out["storage.raft"] = size
 			}
 		}
-		if free, ok := freeBytes(filepath.Dir(database)); ok {
-			out["storage.free"] = free
+		if avail, total, ok := free(filepath.Dir(database)); ok {
+			out["storage.free"] = avail
+			if total > 0 {
+				out["storage.free_share"] = avail / total * 100
+			}
 		}
 		return out
 	}

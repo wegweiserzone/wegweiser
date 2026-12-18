@@ -100,7 +100,7 @@ func Derive(prev, cur metrics.Cumulative, files map[string]float64) (Point, bool
 	if expiry, ok := cur.Gauges["cert.expiry_unix"]; ok {
 		p["cert.days"] = (expiry - float64(cur.At.UnixNano())/float64(time.Second)) / 86400
 	}
-	for _, name := range []string{"storage.database", "storage.raft", "storage.free"} {
+	for _, name := range []string{"storage.database", "storage.raft", "storage.free", "storage.free_share"} {
 		if v, ok := files[name]; ok {
 			p[name] = v
 		}

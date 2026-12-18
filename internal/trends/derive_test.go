@@ -115,12 +115,13 @@ func TestGaugesAndFilesAreTakenAsTheyAre(t *testing.T) {
 	cur.Gauges["dns.under_load"] = 1
 	cur.Gauges["cert.expiry_unix"] = float64(cur.At.Add(36 * time.Hour).Unix())
 
-	p, ok := Derive(prev, cur, map[string]float64{"storage.free": 42})
+	p, ok := Derive(prev, cur, map[string]float64{"storage.free": 42, "storage.free_share": 12.5})
 	if !ok {
 		t.Fatal("no point")
 	}
 	for name, want := range map[string]float64{
 		"process.resident": 1 << 20, "dns.under_load": 100, "cert.days": 1.5, "storage.free": 42,
+		"storage.free_share": 12.5,
 	} {
 		if !near(p[name], want) {
 			t.Errorf("%s = %v, want %v", name, p[name], want)
@@ -145,7 +146,9 @@ func TestEveryDerivedValueIsASignal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, _ := Derive(prev, cur, map[string]float64{"storage.database": 1, "storage.raft": 1, "storage.free": 1})
+	p, _ := Derive(prev, cur, map[string]float64{
+		"storage.database": 1, "storage.raft": 1, "storage.free": 1, "storage.free_share": 1,
+	})
 	for name := range p {
 		if _, ok := Lookup(name); !ok {
 			t.Errorf("Derive produced %s, which is no signal", name)
