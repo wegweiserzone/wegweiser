@@ -69,4 +69,18 @@ was seen.
 
 ## Where this stands
 
-Decided, not built yet.
+Built. The rules are `internal/findings`, the table is migration `0008`, and `weg serve` hands
+the watcher every point the trends recorder derives. `GET /findings`, `weg findings`,
+`weg status` and `weg_findings_active` answer from it. The overview names the findings still
+open in its first line, lists the last day's below it, and moves the trends to the moment one
+started.
+
+The thousand kept are the findings that have ended. The ones still open, at most one for each
+rule, are kept beside them, because the watcher goes on writing to them.
+
+When a finding was last seen is written at most once a minute, so one that a stop left open
+ends up to a minute before the member actually stopped. A deviation needs thirty values of its
+signal in the hour, and a missing value is not one of them: on a server that is asked almost
+nothing, a latency may have no normal to stand out from for much longer than five minutes. The
+overview draws the trends of the member it talks to, so showing another member's finding in
+them shows this member's charts at that moment.
