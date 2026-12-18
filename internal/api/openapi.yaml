@@ -178,6 +178,36 @@ paths:
               schema: { $ref: "#/components/schemas/Trends" }
         default: { $ref: "#/components/responses/Problem" }
 
+  /findings:
+    get:
+      operationId: getFindings
+      tags: [metrics]
+      summary: Read what the servers found wrong
+      description: |
+        What each member found unusual in its own trends, against fixed
+        rules and against its own last hour, and whether anything is still
+        wrong (docs/decisions/d60-a-server-says-when-something-is-wrong.md).
+        A finding is open until five calm minutes have passed.
+
+        In a cluster the member asked asks every other one, witnesses aside,
+        and lists what each found. A member that does not answer within two
+        seconds is itself listed, as `member.unreachable`; that finding is
+        not kept anywhere.
+      parameters:
+        - name: since
+          in: query
+          description: |
+            How far back to list findings that have ended. Open ones are
+            always listed. At most 30 days back; the default is a day.
+          schema: { type: string, format: date-time }
+      responses:
+        "200":
+          description: The findings, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerFindings" }
+        default: { $ref: "#/components/responses/Problem" }
+
   /queries/stream:
     get:
       operationId: streamQueries
@@ -2176,6 +2206,54 @@ components:
           type: array
           description: The highest value of each step, null where there is none.
           items: { type: [number, "null"], format: double }
+
+    ServerFindings:
+      type: object
+      required: [verdict, findings]
+      properties:
+        verdict:
+          type: string
+          enum: [ok, warn, crit]
+          description: The worst of the findings still open, or ok when none is.
+        findings:
+          type: array
+          items: { $ref: "#/components/schemas/ServerFinding" }
+
+    ServerFinding:
+      type: object
+      description: One thing a server found unusual in its own trends.
+      required: [member, rule, signal, severity, summary, started, ended, value, peak, usual]
+      properties:
+        member:
+          type: [string, "null"]
+          description: The member that found it, null on a single server.
+          example: ns2
+        rule: { type: string, example: unusual.dns.nxdomain }
+        signal:
+          type: string
+          description: The trend it was found in, empty when no trend stands behind it.
+          example: dns.nxdomain
+        severity: { type: string, enum: [warn, crit] }
+        summary:
+          type: string
+          example: "The NXDOMAIN share at 61%, usually 3%"
+        started: { type: string, format: date-time }
+        ended:
+          type: [string, "null"]
+          format: date-time
+          description: When it ended, null while it is open.
+        value:
+          type: number
+          format: double
+          description: The value that opened it.
+        peak:
+          type: number
+          format: double
+          description: The worst value while it was open.
+        usual:
+          type: [number, "null"]
+          format: double
+          description: The mean of the hour before, for a deviation; null for a fixed rule.
 
     ZoneKind:
       type: string

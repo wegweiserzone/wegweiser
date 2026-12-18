@@ -100,8 +100,8 @@ func (s *Server) askMembers(ctx context.Context, members []gen.ClusterMemberStat
 			continue
 		}
 		wg.Go(func() {
-			got, aerr := askMember(ctx, client, m.Address, identity)
-			if aerr != nil {
+			var got gen.ClusterStatus
+			if aerr := askMember(ctx, client, m.Address, identity, "/cluster", &got); aerr != nil {
 				trouble := aerr.Error()
 				m.Trouble = &trouble
 				return
@@ -112,31 +112,31 @@ func (s *Server) askMembers(ctx context.Context, members []gen.ClusterMemberStat
 	wg.Wait()
 }
 
-// askMember asks the member at addr for its own status.
-func askMember(ctx context.Context, client *http.Client, addr, identity string) (gen.ClusterStatus, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+basePath+"/cluster", http.NoBody)
+// askMember asks the member at addr, over the cluster port, for what it alone
+// answers at path, and reads that into into.
+func askMember(ctx context.Context, client *http.Client, addr, identity, path string, into any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+basePath+path, http.NoBody)
 	if err != nil {
-		return gen.ClusterStatus{}, err
+		return err
 	}
 	req.Header.Set(forwardedHeader, identity)
 	resp, err := client.Do(req)
 	if err != nil {
-		return gen.ClusterStatus{}, notReached(err)
+		return notReached(err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		var problem gen.Problem
 		if derr := json.NewDecoder(resp.Body).Decode(&problem); derr != nil || problem.Detail == nil {
-			return gen.ClusterStatus{}, fmt.Errorf("it answered %s", resp.Status)
+			return fmt.Errorf("it answered %s", resp.Status)
 		}
-		return gen.ClusterStatus{}, errors.New(*problem.Detail)
+		return errors.New(*problem.Detail)
 	}
-	var st gen.ClusterStatus
-	if err := json.NewDecoder(resp.Body).Decode(&st); err != nil {
-		return gen.ClusterStatus{}, fmt.Errorf("its answer could not be read: %w", err)
+	if err := json.NewDecoder(resp.Body).Decode(into); err != nil {
+		return fmt.Errorf("its answer could not be read: %w", err)
 	}
-	return st, nil
+	return nil
 }
 
 // notReached says in a few words why a member could not be asked. The whole

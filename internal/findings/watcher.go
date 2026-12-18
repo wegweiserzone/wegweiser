@@ -13,9 +13,10 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/trends"
 )
 
-// How long findings are kept, and how many at most (D60).
+// How long findings are kept, and how many at most (D60). KeepFor is also
+// how far back GET /findings reaches.
 const (
-	keepFor    = 30 * 24 * time.Hour
+	KeepFor    = 30 * 24 * time.Hour
 	keepAtMost = 1000
 )
 
@@ -148,7 +149,7 @@ func (w *Watcher) Observe(ctx context.Context, at time.Time, p trends.Point) err
 				return err
 			}
 		}
-		return tx.PruneFindings(ctx, at.Add(-keepFor), keepAtMost)
+		return tx.PruneFindings(ctx, at.Add(-KeepFor), keepAtMost)
 	})
 
 	w.mu.Lock()

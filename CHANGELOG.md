@@ -19,6 +19,14 @@ public API is unstable and may change without a deprecation period.
   A restart empties the hour, which is kept in memory, and loses at most a minute of the
   rest. `?series=` picks signals by name, and an unknown name is refused with the one
   probably meant (D59).
+- `GET /api/v1/findings` answers with what the servers found wrong in their own trends: a
+  certificate close to expiring, a disk running full, secondaries behind or not answering,
+  DNS under load or dropping queries, failing API requests, and anything unusual against the
+  member's own last hour, such as a jump in NXDOMAIN answers or in latency. Each finding
+  says when it started, when it ended and how bad it got, and `verdict` is the worst of those
+  still open. In a cluster the member asked asks every other one, and lists one that does
+  not answer within two seconds as a finding of its own. `?since=` reaches back up to 30
+  days for findings that have ended (D60).
 
 #### CLI
 

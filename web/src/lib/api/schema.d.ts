@@ -88,6 +88,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read what the servers found wrong
+         * @description What each member found unusual in its own trends, against fixed
+         *     rules and against its own last hour, and whether anything is still
+         *     wrong (docs/decisions/d60-a-server-says-when-something-is-wrong.md).
+         *     A finding is open until five calm minutes have passed.
+         *
+         *     In a cluster the member asked asks every other one, witnesses aside,
+         *     and lists what each found. A member that does not answer within two
+         *     seconds is itself listed, as `member.unreachable`; that finding is
+         *     not kept anywhere.
+         */
+        get: operations["getFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/queries/stream": {
         parameters: {
             query?: never;
@@ -1567,6 +1595,55 @@ export interface components {
             /** @description The highest value of each step, null where there is none. */
             max: (number | null)[];
         };
+        ServerFindings: {
+            /**
+             * @description The worst of the findings still open, or ok when none is.
+             * @enum {string}
+             */
+            verdict: "ok" | "warn" | "crit";
+            findings: components["schemas"]["ServerFinding"][];
+        };
+        /** @description One thing a server found unusual in its own trends. */
+        ServerFinding: {
+            /**
+             * @description The member that found it, null on a single server.
+             * @example ns2
+             */
+            member: string | null;
+            /** @example unusual.dns.nxdomain */
+            rule: string;
+            /**
+             * @description The trend it was found in, empty when no trend stands behind it.
+             * @example dns.nxdomain
+             */
+            signal: string;
+            /** @enum {string} */
+            severity: "warn" | "crit";
+            /** @example The NXDOMAIN share at 61%, usually 3% */
+            summary: string;
+            /** Format: date-time */
+            started: string;
+            /**
+             * Format: date-time
+             * @description When it ended, null while it is open.
+             */
+            ended: string | null;
+            /**
+             * Format: double
+             * @description The value that opened it.
+             */
+            value: number;
+            /**
+             * Format: double
+             * @description The worst value while it was open.
+             */
+            peak: number;
+            /**
+             * Format: double
+             * @description The mean of the hour before, for a deviation; null for a fixed rule.
+             */
+            usual: number | null;
+        };
         /** @enum {string} */
         ZoneKind: "forward" | "reverse";
         /** @description The start-of-authority parameters of a zone (RFC 1035 §3.3.13). */
@@ -2821,6 +2898,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Trends"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getFindings: {
+        parameters: {
+            query?: {
+                /**
+                 * @description How far back to list findings that have ended. Open ones are
+                 *     always listed. At most 30 days back; the default is a day.
+                 */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The findings, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerFindings"];
                 };
             };
             default: components["responses"]["Problem"];

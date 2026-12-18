@@ -67,10 +67,12 @@ type leading struct {
 	carried atomic.Pointer[http.Header]
 }
 
-func newLeading(t *testing.T) *leading {
+func newLeading(t *testing.T, tweak ...func(*Config)) *leading {
 	t.Helper()
 	l := &leading{}
-	l.harness = newHarness(t, func(cfg *Config) { cfg.Cluster = &member{started: true} })
+	l.harness = newHarness(t, append([]func(*Config){
+		func(cfg *Config) { cfg.Cluster = &member{started: true} },
+	}, tweak...)...)
 	forwarded := l.api.Forwarded()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := r.Header.Clone()
