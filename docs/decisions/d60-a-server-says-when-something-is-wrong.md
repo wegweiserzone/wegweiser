@@ -84,3 +84,9 @@ signal in the hour, and a missing value is not one of them: on a server that is 
 nothing, a latency may have no normal to stand out from for much longer than five minutes.
 *Trends* draws the member the interface talks to, so showing another member's finding in them
 shows this member's charts at that moment.
+
+A member that does not answer is listed from the first time the member asked could not reach
+it, which that member remembers in memory alone: asked through another one, or after a
+restart, the silence starts again. A member that answers it serves no findings, as one from
+before them does, is left out, so in a cluster halfway through an upgrade the older members
+say nothing.

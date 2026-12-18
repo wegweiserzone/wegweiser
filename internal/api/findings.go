@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -80,6 +81,7 @@ func (s *Server) askForFindings(ctx context.Context, since, now time.Time) ([]ge
 	path := "/findings?since=" + url.QueryEscape(since.Format(time.RFC3339Nano))
 
 	answers := make([][]gen.ServerFinding, len(st.Members))
+	troubles := make([]error, len(st.Members))
 	var wg sync.WaitGroup
 	for i, m := range st.Members {
 		if m.ID == self || cluster.IsWitness(m.ID) {
@@ -87,23 +89,64 @@ func (s *Server) askForFindings(ctx context.Context, since, now time.Time) ([]ge
 		}
 		wg.Go(func() {
 			var got gen.ServerFindings
-			if aerr := askMember(ctx, client, m.Address, identity, path, &got); aerr != nil {
-				answers[i] = []gen.ServerFinding{{
-					Member:   nullable.NewNullableWithValue(m.ID),
-					Rule:     "member.unreachable",
-					Severity: gen.ServerFindingSeverityWarn,
-					Summary:  "Could not ask " + m.ID + ": " + aerr.Error(),
-					Started:  now,
-					Ended:    nullable.NewNullNullable[time.Time](),
-					Usual:    nullable.NewNullNullable[float64](),
-				}}
+			aerr := askMember(ctx, client, m.Address, identity, path, &got)
+			// A member that serves no findings, as one from before them does, was
+			// reached and has nothing to say.
+			var said memberError
+			if errors.As(aerr, &said) && said.status == http.StatusNotFound {
 				return
 			}
-			answers[i] = got.Findings
+			troubles[i], answers[i] = aerr, got.Findings
 		})
 	}
 	wg.Wait()
+
+	var down []string
+	for i := range st.Members {
+		if troubles[i] != nil {
+			down = append(down, st.Members[i].ID)
+		}
+	}
+	downSince := s.unreached.note(down, now)
+	for i, m := range st.Members {
+		if troubles[i] != nil {
+			answers[i] = []gen.ServerFinding{{
+				Member:   nullable.NewNullableWithValue(m.ID),
+				Rule:     "member.unreachable",
+				Severity: gen.ServerFindingSeverityWarn,
+				Summary:  "Could not ask " + m.ID + ": " + troubles[i].Error(),
+				Started:  downSince[m.ID],
+				Ended:    nullable.NewNullNullable[time.Time](),
+				Usual:    nullable.NewNullNullable[float64](),
+			}}
+		}
+	}
 	return slices.Concat(answers...), nil
+}
+
+// unreached remembers since when each member could not be asked, so that a
+// finding about one keeps its start across a page asking every ten seconds.
+// It is this member's memory: asked through another one, or after a restart,
+// the count starts again.
+type unreached struct {
+	mu    sync.Mutex
+	since map[string]time.Time
+}
+
+// note keeps since when each member in down has not answered, starting now
+// for one that answered last time, and forgets every other member.
+func (u *unreached) note(down []string, now time.Time) map[string]time.Time {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	next := make(map[string]time.Time, len(down))
+	for _, id := range down {
+		next[id] = now
+		if t, ok := u.since[id]; ok {
+			next[id] = t
+		}
+	}
+	u.since = next
+	return next
 }
 
 func serverFinding(member nullable.Nullable[string], f *findings.Finding) gen.ServerFinding {

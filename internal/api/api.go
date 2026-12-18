@@ -202,6 +202,7 @@ type Server struct {
 	metrics     *metrics.Metrics
 	trends      *trends.Recorder
 	findings    *findings.Watcher
+	unreached   unreached
 
 	// forwardTransport carries writes to the leader; nil without a cluster.
 	forwardTransport *http.Transport

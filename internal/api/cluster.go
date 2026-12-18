@@ -129,15 +129,23 @@ func askMember(ctx context.Context, client *http.Client, addr, identity, path st
 	if resp.StatusCode != http.StatusOK {
 		var problem gen.Problem
 		if derr := json.NewDecoder(resp.Body).Decode(&problem); derr != nil || problem.Detail == nil {
-			return fmt.Errorf("it answered %s", resp.Status)
+			return memberError{status: resp.StatusCode, said: "it answered " + resp.Status}
 		}
-		return errors.New(*problem.Detail)
+		return memberError{status: resp.StatusCode, said: *problem.Detail}
 	}
 	if err := json.NewDecoder(resp.Body).Decode(into); err != nil {
 		return fmt.Errorf("its answer could not be read: %w", err)
 	}
 	return nil
 }
+
+// memberError is a member's answer other than a success: its status, and what it said.
+type memberError struct {
+	status int
+	said   string
+}
+
+func (a memberError) Error() string { return a.said }
 
 // notReached says in a few words why a member could not be asked. The whole
 // chain names the URL, the transport and the dial, and the reader wants only

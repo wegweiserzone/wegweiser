@@ -3,8 +3,10 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -180,5 +182,72 @@ func TestFindingsAskEveryMember(t *testing.T) {
 	}
 	if len(alone.Findings) != 2 {
 		t.Errorf("the leader answered %+v, want its open finding and the one that ended", alone.Findings)
+	}
+}
+
+// A member that does not answer is listed from the first time it did not,
+// however often a page asks, and from the start again once it has answered in
+// between. One that answers it serves no findings, as one from before D60
+// does, was reached and has nothing to say.
+func TestFindingsSayHowLongAMemberHasNotAnswered(t *testing.T) {
+	t.Parallel()
+	start := time.Unix(1_800_000_000, 0).UTC()
+	var clock atomic.Int64
+	clock.Store(start.UnixNano())
+	at := func(d time.Duration) time.Time {
+		clock.Store(start.Add(d).UnixNano())
+		return start.Add(d)
+	}
+	older := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(older.Close)
+	var failing atomic.Bool
+	failing.Store(true)
+	flaky := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if failing.Load() {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if _, err := w.Write([]byte(`{"verdict":"ok","findings":[]}`)); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(flaky.Close)
+	h := newHarness(t, watching(t, start, start), func(cfg *Config) {
+		cfg.Cluster = &follower{members: []cluster.MemberState{
+			{ID: "ns2", Address: "192.0.2.2:8054", Role: cluster.RoleVoter},
+			{ID: "ns3", Address: strings.TrimPrefix(flaky.URL, "http://"), Role: cluster.RoleVoter},
+			{ID: "ns4", Address: strings.TrimPrefix(older.URL, "http://"), Role: cluster.RoleVoter},
+		}}
+		cfg.Now = func() time.Time { return time.Unix(0, clock.Load()).UTC() }
+	})
+	ns3 := func() (gen.ServerFinding, bool) {
+		t.Helper()
+		var got gen.ServerFindings
+		h.decode(h.do(http.MethodGet, "/findings", nil), http.StatusOK, &got)
+		by := byRule(t, got)
+		if f, ok := by["ns4 member.unreachable"]; ok {
+			t.Errorf("ns4 serves no findings and is listed as %+v, want it left out", f)
+		}
+		f, ok := by["ns3 member.unreachable"]
+		return f, ok
+	}
+
+	if f, ok := ns3(); !ok || !f.Started.Equal(start) {
+		t.Fatalf("ns3 = %+v (listed %t), want it not answering from the first ask", f, ok)
+	}
+	at(time.Minute)
+	if f, ok := ns3(); !ok || !f.Started.Equal(start) {
+		t.Errorf("a minute later ns3 started at %s, want still %s", f.Started, start)
+	}
+
+	failing.Store(false)
+	if f, ok := ns3(); ok {
+		t.Errorf("ns3 answered and is listed as %+v", f)
+	}
+	failing.Store(true)
+	again := at(2 * time.Minute)
+	if f, ok := ns3(); !ok || !f.Started.Equal(again) {
+		t.Errorf("failing again, ns3 = %+v (listed %t), want it from %s, not from the first time", f, ok, again)
 	}
 }
