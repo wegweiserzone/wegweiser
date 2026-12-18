@@ -38,4 +38,12 @@ apart.
 
 ## Where this stands
 
-Decided, not built yet.
+Built. The signals and the rounds are `internal/trends`, the table is migration `0007`, and
+`weg serve` reads the registry into them every ten seconds. `GET /trends` and `weg trends`
+answer with any of the signals. The overview draws eight charts from them: DNS queries, the
+answers that failed, DNS and API latency, API requests, CPU, memory and storage. The
+secondaries, the certificate and the snapshot are recorded and answered but not drawn yet.
+
+Each member answers with its own trends, and the overview shows the member it talks to; a
+cluster is not drawn as one. Free disk space is read on Linux only, the one system the server
+is packaged for, and is a gap anywhere else.
