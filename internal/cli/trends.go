@@ -149,7 +149,8 @@ func summariseTrend(s gen.TrendSeries) trendRow {
 }
 
 // trendValue is a number as a person reads it in a table: bytes in binary units,
-// whole numbers whole, and two decimals at most for the rest.
+// whole numbers whole, two significant digits below one, so that a small value
+// does not read as none, and two decimals at most for the rest.
 func trendValue(v *float64, unit string) string {
 	if v == nil {
 		return "—"
@@ -159,6 +160,10 @@ func trendValue(v *float64, unit string) string {
 	}
 	if *v == math.Trunc(*v) || math.Abs(*v) >= 100 {
 		return strconv.FormatFloat(*v, 'f', 0, 64)
+	}
+	if math.Abs(*v) < 1 {
+		scale := math.Pow(10, 1-math.Floor(math.Log10(math.Abs(*v))))
+		return strconv.FormatFloat(math.Round(*v*scale)/scale, 'f', -1, 64)
 	}
 	return strconv.FormatFloat(math.Round(*v*100)/100, 'f', -1, 64)
 }

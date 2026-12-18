@@ -79,6 +79,26 @@ func TestTrendsCommandPrintsATable(t *testing.T) {
 	})
 }
 
+// TestTrendValueKeepsSmallValues: a value below one keeps two significant
+// digits, because a rare drop or an idle CPU rounded to "0" reads as nothing
+// having happened.
+func TestTrendValueKeepsSmallValues(t *testing.T) {
+	t.Parallel()
+	for v, want := range map[float64]string{
+		0:        "0",
+		0.0012:   "0.0012",
+		0.000012: "0.000012",
+		0.04:     "0.04",
+		0.456:    "0.46",
+		2.346:    "2.35",
+		250.4:    "250",
+	} {
+		if got := trendValue(&v, "/s"); got != want {
+			t.Errorf("trendValue(%v) = %q, want %q", v, got, want)
+		}
+	}
+}
+
 // TestServeKeepsTrends is the recorder wired into the binary: what the server
 // answers turns up in its trends, and what is still open is written when it
 // stops (D59).

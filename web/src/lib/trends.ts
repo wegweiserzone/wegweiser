@@ -64,11 +64,16 @@ export function summarise(s: TrendSeries): Summary {
   return { min, avg: n > 0 && !s.peak ? sum / n : null, max, last };
 }
 
-/** value writes a number as a person reads it: bytes in binary units, the rest with two decimals at most. */
+/**
+ * value writes a number as a person reads it: bytes in binary units, the rest
+ * with two decimals at most, and below one with two significant digits, so
+ * that a small value does not read as none.
+ */
 export function value(v: number | null, unit: string): string {
   if (v === null) return "—";
   if (unit === "B" || unit === "B/s") return bytes(v) + (unit === "B/s" ? "/s" : "");
   if (Number.isInteger(v) || Math.abs(v) >= 100) return Math.round(v).toLocaleString("en");
+  if (Math.abs(v) < 1) return String(Number(v.toPrecision(2)));
   return String(Math.round(v * 100) / 100);
 }
 

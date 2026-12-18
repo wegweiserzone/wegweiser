@@ -1,4 +1,21 @@
+import { value } from "#lib/trends.ts";
+
 import { expect, signIn, test } from "./fixtures";
+
+test("a small value keeps its digits rather than reading as none", () => {
+  // A rare drop or an idle CPU rounded to "0" reads as nothing having happened.
+  for (const [v, want] of [
+    [0, "0"],
+    [0.0012, "0.0012"],
+    [0.000012, "0.000012"],
+    [0.04, "0.04"],
+    [0.456, "0.46"],
+    [2.346, "2.35"],
+    [250.4, "250"],
+  ] as const) {
+    expect(value(v, "/s"), `value(${v})`).toBe(want);
+  }
+});
 
 const charts = [
   "DNS queries",
