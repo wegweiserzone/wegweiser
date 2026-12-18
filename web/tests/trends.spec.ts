@@ -109,3 +109,19 @@ test("the trends say what this process has answered since it started", async ({ 
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
 });
+
+test("the overview draws DNS over the day, and leads to the rest", async ({ page, server }) => {
+  await signIn(page, server);
+
+  const trends = page.getByRole("region", { name: "Trends" });
+  await expect(trends.getByRole("slider")).toHaveCount(3);
+  for (const title of ["DNS queries", "DNS answers that failed", "DNS latency"]) {
+    await expect(trends.getByRole("slider", { name: `${title} over the last 1d` })).toBeVisible();
+  }
+  // No range to choose here: that is what the trends page is for.
+  await expect(page.getByRole("group", { name: "Range" })).toHaveCount(0);
+
+  await trends.getByRole("link", { name: "All trends" }).click();
+  await expect(page).toHaveURL(/\/trends\?range=1d$/);
+  await expect(page.getByRole("slider", { name: "API latency over the last 1d" })).toBeVisible();
+});

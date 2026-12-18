@@ -127,7 +127,7 @@
     <section class="flex flex-col gap-4" aria-labelledby="group-{group}">
       <h2 id="group-{group}" class="sign text-[11px] text-ink-faint">{group}</h2>
       <div
-        class="grid gap-x-8 gap-y-6 transition-opacity md:grid-cols-2 2xl:grid-cols-3
+        class="grid gap-x-8 gap-y-6 transition-opacity md:grid-cols-2 xl:grid-cols-3
                {trends && trends.range !== range ? 'opacity-60' : ''}"
       >
         {#each charts.filter((c) => c.group === group) as chart (chart.title)}

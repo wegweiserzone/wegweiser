@@ -88,33 +88,34 @@ test("the overview leads with what is wrong, and shows where in the trends", asy
   await expect(list.getByRole("listitem").filter({ hasText: "512.0 MiB" })).toContainText("still open");
   // Nothing in the trends stands behind a member that did not answer.
   await expect(
-    list.getByRole("listitem").filter({ hasText: "Could not ask" }).getByRole("button", { name: "Show in trends" }),
+    list.getByRole("listitem").filter({ hasText: "Could not ask" }).getByRole("link", { name: "Show in trends" }),
   ).toHaveCount(0);
 
-  // Twenty minutes back is inside the hour already shown: the cursor moves there.
-  const trends = page.getByRole("region", { name: "Trends" });
-  await expect(trends.getByText("one value every 10 s, kept by this server")).toBeVisible();
-  await ended.getByRole("button", { name: "Show in trends" }).click();
-  await expect(trends.getByRole("button", { name: "1h" })).toHaveAttribute("aria-pressed", "true");
-  await expect(trends.getByRole("slider", { name: "DNS queries over the last 1h" })).toHaveAttribute(
+  // Twenty minutes back is inside the hour: the trends open on it, at that moment.
+  await ended.getByRole("link", { name: "Show in trends" }).click();
+  await expect(page).toHaveURL(/\/trends\?range=1h&at=/);
+  const range = page.getByRole("group", { name: "Range" });
+  await expect(range.getByRole("button", { name: "1h" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("slider", { name: "DNS queries over the last 1h" })).toHaveAttribute(
     "aria-valuenow",
     /^23[7-9]$/,
   );
-  await expect(trends.getByText(/one value every/)).toBeHidden();
+  await expect(page.getByText(/one value every/)).toBeHidden();
 
   // Two hours back is past the hour, so the day is shown, at that moment.
-  await list.getByRole("listitem").filter({ hasText: "512.0 MiB" }).getByRole("button", { name: "Show in trends" }).click();
-  await expect(trends.getByRole("button", { name: "1d" })).toHaveAttribute("aria-pressed", "true");
-  await expect(trends.getByRole("slider", { name: "DNS queries over the last 1d" })).toHaveAttribute(
+  await page.goBack();
+  await list.getByRole("listitem").filter({ hasText: "512.0 MiB" }).getByRole("link", { name: "Show in trends" }).click();
+  await expect(range.getByRole("button", { name: "1d" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("slider", { name: "DNS queries over the last 1d" })).toHaveAttribute(
     "aria-valuenow",
     /^1(31[6-9]|32[0-1])$/,
   );
 });
 
-test("with nothing wrong, the overview says so", async ({ page, server }) => {
+test("with nothing wrong, the overview says so once", async ({ page, server }) => {
   await page.route("**/api/v1/findings", (route) => route.fulfill({ json: { verdict: "ok", findings: [] } }));
   await signIn(page, server);
 
   await expect(page.getByRole("list", { name: "How this server stands" }).getByText("Nothing unusual")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Findings" }).getByText("Nothing unusual in the last 24 hours.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Findings" })).toHaveCount(0);
 });

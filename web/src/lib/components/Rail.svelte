@@ -3,6 +3,7 @@
    * The left rail: where you are, where you can go, and who you are.
    */
   import { page } from "$app/state";
+  import { exact } from "#lib/format.ts";
   import { session } from "#lib/session.svelte.ts";
   import { theme } from "#lib/theme.svelte.ts";
   import Brand from "./Brand.svelte";
@@ -135,7 +136,11 @@
       >
         {(session.who?.name ?? "?").slice(0, 2)}
       </span>
-      <div class="min-w-0">
+      <!-- When the session ends is worth finding, not worth a line of its own. -->
+      <div
+        class="min-w-0"
+        title={session.who?.expiresAt ? `Ends ${exact(session.who.expiresAt)}` : "Ends when the server restarts"}
+      >
         <p class="truncate text-xs leading-tight">{session.who?.name ?? "unknown"}</p>
         <p class="sign text-[10px] text-ink-faint">
           {session.who?.scopes?.at(-1) ?? "—"}

@@ -59,8 +59,18 @@ public API is unstable and may change without a deprecation period.
   address, so a reload or a link keeps it (D59).
 - The overview leads with what is wrong. Every finding still open stands in its first line,
   the critical first and after the member that found it, or "Nothing unusual" when there is
-  none. A list below names what was found over the last day, open or ended, and "Show in
-  trends" moves the charts to the range and the moment a finding started (D60).
+  none. A list below, there only when something was found, names what was found over the
+  last day, open or ended, and "Show in trends" opens *Trends* at the range and the moment a
+  finding started (D60).
+
+### Changed
+
+#### Web interface
+
+- The overview fits on one screen: what is wrong, the numbers, DNS over the last day and the
+  recent changes. What the process has answered since it started moved to *Trends*. The
+  queries per second of the last two minutes are gone, and so is *This session* with the age
+  of the snapshot: the rail names the session, and pointing at the name says when it ends.
 
 ## [0.12.0] - 2026-12-17
 

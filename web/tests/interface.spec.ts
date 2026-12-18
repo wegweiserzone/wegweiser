@@ -37,9 +37,12 @@ test("signing in shows the shell reading a live server", async ({ page, server }
   await expect(
     page.getByText(/^(Answering for \d+ zones?|Serving, and holding no zones yet)$/),
   ).toBeVisible();
-  // The session is the one the token opened.
-  await expect(page.getByText("bootstrap")).toHaveCount(2); // rail and overview
+  // The session is the one the token opened, and the rail says when it ends:
+  // year first, whatever the browser's language, because 10/8 is two different days.
+  const who = page.getByText("bootstrap");
+  await expect(who).toHaveCount(1);
   await expect(page.getByText("admin").first()).toBeVisible();
+  await expect(who.locator("..")).toHaveAttribute("title", /^Ends \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
 });
 
 // The counters come from the server's own metrics, which is the only place
@@ -47,20 +50,13 @@ test("signing in shows the shell reading a live server", async ({ page, server }
 test("the overview reads what the server has answered", async ({ page, server }) => {
   await signIn(page, server);
 
-  // Exact, because the trends below have headings of their own, such as "DNS latency".
-  for (const name of ["Answers", "Questions", "Latency", "Recent changes"]) {
-    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
-  }
+  await expect(page.getByRole("heading", { name: "Recent changes", exact: true })).toBeVisible();
 
   // Uptime is derived from weg_process_start_timestamp_seconds, so a duration here
   // means the exposition format was parsed rather than skipped. Read off the
   // metric itself: a page-wide match also finds the build's commit, which is
   // seven hex digits and often starts with a number followed by a letter.
   await expect(page.locator('dt:text-is("Uptime") + dd')).toHaveText(/^\d+[dhm]/);
-  // Year first, whatever the browser's language: 10/8 is two different days.
-  await expect(page.locator('dt:text-is("Ends") + dd')).toHaveText(
-    /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/,
-  );
 });
 
 // Every section in the rail leads somewhere. There is no "soon" any more:

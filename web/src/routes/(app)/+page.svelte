@@ -1,6 +1,8 @@
 <script lang="ts">
   /**
-   * What this server is and what it has been doing.
+   * What this server is and what it has been doing, on one screen: whether
+   * anything is wrong, the numbers that say how it stands, how DNS went over
+   * the day, and what was changed. The rest of the trends have a page.
    */
   import { goto } from "$app/navigation";
   import { api, ApiError, NetworkError } from "#lib/api/index.ts";
@@ -8,7 +10,6 @@
   import { ago, exact } from "#lib/format.ts";
   import { read } from "#lib/metrics.ts";
   import type { Readings } from "#lib/metrics.ts";
-  import { session } from "#lib/session.svelte.ts";
   import { standing } from "#lib/standing.svelte.ts";
   import ReadOnly from "#lib/components/ReadOnly.svelte";
   import Bar from "#lib/components/Bar.svelte";
@@ -16,19 +17,14 @@
   import Chip from "#lib/components/Chip.svelte";
   import Metric from "#lib/components/Metric.svelte";
   import Notice from "#lib/components/Notice.svelte";
-  import SinceStart from "#lib/components/SinceStart.svelte";
-  import Sparkline from "#lib/components/Sparkline.svelte";
   import TrendChart from "#lib/components/TrendChart.svelte";
-  import { at, charts, latest, loadTrends, moment, rangeFor, ranges, reading, signalsOf, spacing, stepAt, value } from "#lib/trends.ts";
-  import type { TrendRange, Trends } from "#lib/trends.ts";
+  import { at, charts, loadTrends, moment, rangeFor, signalsOf } from "#lib/trends.ts";
+  import type { Trends } from "#lib/trends.ts";
   import { loadFindings, open, said } from "#lib/findings.ts";
   import type { ServerFinding, ServerFindings } from "#lib/findings.ts";
 
   /** How often the counters are read again. The rate is the difference. */
   const every = 2000;
-
-  /** How many rates the sparkline keeps: two minutes at that interval. */
-  const kept = 60;
 
   let health = $state<Health | null>(null);
   let readings = $state<Readings | null>(null);
@@ -36,7 +32,7 @@
   let trouble = $state<string | null>(null);
   let refusedMetrics = $state<string | null>(null);
 
-  let rates = $state<(number | null)[]>(new Array(kept).fill(null));
+  let rate = $state(0);
   let previous: { answered: number; at: number } | null = null;
 
   async function loadHealth() {
@@ -81,8 +77,7 @@
       // so it establishes the baseline and reports nothing.
       if (previous) {
         const seconds = (at - previous.at) / 1000;
-        const rate = seconds > 0 ? Math.max(0, (now.answered - previous.answered) / seconds) : 0;
-        rates = [...rates.slice(1), rate];
+        rate = seconds > 0 ? Math.max(0, (now.answered - previous.answered) / seconds) : 0;
       }
       previous = { answered: now.answered, at };
 
@@ -99,41 +94,21 @@
     }
   }
 
-  const signals = [...signalsOf(charts), "storage.free"];
+  /** The charts the overview draws: DNS, over the day, the range a finding is listed for. */
+  const drawn = charts.filter((c) => c.group === "DNS");
 
-  let range = $state<TrendRange>("1h");
   let trends = $state<Trends | null>(null);
   let trendsTrouble = $state<string | null>(null);
   let cursor = $state<number | null>(null);
-  /** aim is a moment the cursor goes to once its range has been read. */
-  let aim: Date | null = null;
 
   async function loadTrendsNow() {
-    const asked = range;
     try {
-      const got = await loadTrends(asked, signals);
-      // An answer for a range somebody has since moved away from is not shown.
-      if (asked !== range) return;
-      trends = got;
+      trends = await loadTrends("1d", signalsOf(drawn));
       trendsTrouble = null;
-      if (aim) {
-        cursor = stepAt(got, aim);
-        aim = null;
-      }
     } catch (err) {
       trendsTrouble = err instanceof ApiError ? (err.detail ?? err.title) : "The trends could not be read.";
     }
   }
-
-  $effect(() => {
-    // A range changes what a step is, so the cursor and the cadence go with it:
-    // the hour moves every ten seconds, the rest at most once a minute.
-    void range;
-    cursor = null;
-    loadTrendsNow();
-    const ticking = setInterval(loadTrendsNow, range === "1h" ? 10_000 : 60_000);
-    return () => clearInterval(ticking);
-  });
 
   /**
    * findings are what every member found wrong in its own trends over the
@@ -149,24 +124,10 @@
     }
   }
 
-  /** showInTrends moves the charts to the moment a finding started. */
-  function showInTrends(f: ServerFinding) {
-    const when = new Date(f.started);
-    const r = rangeFor(when);
-    if (r === range && trends?.range === r) {
-      cursor = stepAt(trends, when);
-    } else {
-      aim = when;
-      range = r;
-    }
-    document.getElementById("trends-heading")?.scrollIntoView({ block: "start" });
+  /** inTrends is the trends page at the moment a finding started, in the shortest range that reaches it. */
+  function inTrends(f: ServerFinding): string {
+    return `/trends?${new URLSearchParams({ range: rangeFor(new Date(f.started)), at: f.started })}`;
   }
-
-  const free = $derived.by(() => {
-    const s = trends?.series.find((x) => x.name === "storage.free");
-    const i = s ? latest(s) : -1;
-    return s && i >= 0 ? `${value(reading(s, i), s.unit)} free` : undefined;
-  });
 
   $effect(() => {
     loadHealth();
@@ -174,15 +135,19 @@
     loadCopies();
     loadMetrics();
     loadFindingsNow();
+    loadTrendsNow();
 
     const ticking = setInterval(loadMetrics, every);
     // A finding is judged every ten seconds; a page out of view need not ask.
     const watching = setInterval(() => {
       if (!document.hidden) loadFindingsNow();
     }, 10_000);
+    // A step of the day is a minute long.
+    const drawing = setInterval(loadTrendsNow, 60_000);
     return () => {
       clearInterval(ticking);
       clearInterval(watching);
+      clearInterval(drawing);
     };
   });
 
@@ -196,8 +161,6 @@
     if (hours > 0) return `${hours}h ${String(minutes).padStart(2, "0")}m`;
     return `${minutes}m`;
   });
-
-  const rate = $derived(rates.at(-1) ?? 0);
 
   type Fact = { tone: "ok" | "warn" | "crit"; text: string; href?: string; title?: string };
 
@@ -236,7 +199,7 @@
     }
     if (findings) {
       const now = open(findings.findings);
-      if (now.length === 0) out.push({ tone: "ok", text: "Nothing unusual", href: "#findings" });
+      if (now.length === 0) out.push({ tone: "ok", text: "Nothing unusual" });
       for (const f of now) out.push({ tone: f.severity, text: said(f), href: "#findings" });
     }
     return out;
@@ -350,8 +313,9 @@
     </Notice>
   {/if}
 
-  <!-- What is wrong, or was, and where in the trends it shows (D60) -->
-  {#if findings}
+  <!-- What is wrong, or was, and where in the trends it shows (D60). A day with
+       nothing found needs no section: the first line already says so. -->
+  {#if findings && findings.findings.length > 0}
     <section id="findings" class="flex scroll-mt-5 flex-col gap-2.5" aria-labelledby="findings-heading">
       <div class="flex items-baseline gap-3">
         <h2 id="findings-heading" class="sign text-[11px] text-ink-faint">Findings</h2>
@@ -359,183 +323,110 @@
           what each server found unusual in its own trends, over the last day
         </p>
       </div>
-      {#if findings.findings.length === 0}
-        <p class="text-[13px] text-ink-faint">Nothing unusual in the last 24 hours.</p>
-      {:else}
-        <ul class="flex flex-col divide-y divide-line-soft border-y border-line-soft">
-          {#each findings.findings as f (`${f.member}/${f.rule}/${f.started}`)}
-            <!-- The last column is as wide on every row, so the times line up. -->
-            <li
-              class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 py-1.5
-                     sm:grid-cols-[auto_minmax(0,1fr)_auto_7rem]"
+      <ul class="flex flex-col divide-y divide-line-soft border-y border-line-soft">
+        {#each findings.findings as f (`${f.member}/${f.rule}/${f.started}`)}
+          <!-- The last column is as wide on every row, so the times line up. -->
+          <li
+            class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 py-1.5
+                   sm:grid-cols-[auto_minmax(0,1fr)_auto_7rem]"
+          >
+            <span class="size-2 rounded-full {f.ended ? 'bg-line' : dot[f.severity]}" aria-hidden="true"></span>
+            <span
+              class="min-w-0 text-[13px] {f.ended
+                ? 'text-ink-mute'
+                : f.severity === 'crit'
+                  ? 'text-crit'
+                  : 'text-warn'}"
             >
-              <span class="size-2 rounded-full {f.ended ? 'bg-line' : dot[f.severity]}" aria-hidden="true"></span>
-              <span
-                class="min-w-0 text-[13px] {f.ended
-                  ? 'text-ink-mute'
-                  : f.severity === 'crit'
-                    ? 'text-crit'
-                    : 'text-warn'}"
-              >
-                <span class="sr-only">{f.severity === "crit" ? "Critical" : "Warning"}:</span>
-                {said(f)}
+              <span class="sr-only">{f.severity === "crit" ? "Critical" : "Warning"}:</span>
+              {said(f)}
+            </span>
+            <!-- Below the summary on a narrow screen, columns of their own on a wide one. -->
+            <span class="col-start-2 flex flex-wrap items-baseline gap-x-3 sm:contents">
+              <span class="num text-[11px] whitespace-nowrap text-ink-faint" title={exact(f.started)}>
+                {ago(f.started)}, {f.ended ? `ended ${ago(f.ended)}` : "still open"}
               </span>
-              <!-- Below the summary on a narrow screen, columns of their own on a wide one. -->
-              <span class="col-start-2 flex flex-wrap items-baseline gap-x-3 sm:contents">
-                <span class="num text-[11px] whitespace-nowrap text-ink-faint" title={exact(f.started)}>
-                  {ago(f.started)}, {f.ended ? `ended ${ago(f.ended)}` : "still open"}
-                </span>
-                {#if f.signal}
-                  <button
-                    type="button"
-                    onclick={() => showInTrends(f)}
-                    class="sign text-[10px] text-ink-faint underline-offset-2 hover:text-ink hover:underline
-                           sm:justify-self-end"
-                  >
-                    Show in trends
-                  </button>
-                {:else}
-                  <span class="hidden sm:block"></span>
-                {/if}
-              </span>
-            </li>
-          {/each}
-        </ul>
-      {/if}
+              {#if f.signal}
+                <a
+                  href={inTrends(f)}
+                  class="sign text-[10px] text-ink-faint underline-offset-2 hover:text-ink hover:underline
+                         sm:justify-self-end"
+                >
+                  Show in trends
+                </a>
+              {:else}
+                <span class="hidden sm:block"></span>
+              {/if}
+            </span>
+          </li>
+        {/each}
+      </ul>
     </section>
   {/if}
 
-  <!-- Queries -->
-  <section class="flex flex-col gap-2.5">
-    <div class="flex items-baseline gap-3">
-      <h2 class="sign text-[11px] text-ink-faint">Queries per second</h2>
-      <p class="num hidden text-[11px] text-ink-faint sm:block">
-        the last two minutes, from the difference between counter readings
-      </p>
-      <span class="num ml-auto text-[12px] text-ink-mute">
-        peak {Math.max(0, ...rates.map((r) => r ?? 0)).toFixed(0)} /s
-      </span>
-    </div>
-    <Sparkline series={rates} label="Queries per second over the last two minutes" />
-  </section>
-
-  <!-- What it did, over a range this member keeps (D59) -->
+  <!-- How DNS went over the day; the rest of the trends, and other ranges, have a page (D59) -->
   <section class="flex flex-col gap-4" aria-labelledby="trends-heading">
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-2">
       <h2 id="trends-heading" class="sign text-[11px] text-ink-faint">Trends</h2>
-      <div class="flex rounded-md border border-line" role="group" aria-label="Range">
-        {#each ranges as r (r)}
-          <button
-            type="button"
-            aria-pressed={range === r}
-            onclick={() => (range = r)}
-            class="num px-2.5 py-1 text-[12px] first:rounded-l-md last:rounded-r-md
-                   {range === r ? 'bg-raised text-ink' : 'text-ink-mute hover:text-ink'}"
-          >
-            {r}
-          </button>
-        {/each}
-      </div>
-      <p class="num ml-auto text-[12px] text-ink-mute">
-        {#if trends && cursor !== null}
-          {moment(at(trends, cursor), trends.range, true)}
-        {:else if trends}
-          one value {spacing(trends.step)}, kept by this server
-        {/if}
-      </p>
+      <p class="hidden text-[11px] text-ink-faint sm:block">DNS over the last day</p>
+      <span class="num ml-auto text-[12px] text-ink-mute">
+        {#if trends && cursor !== null}{moment(at(trends, cursor), trends.range, true)}{/if}
+      </span>
+      <a
+        href="/trends?range=1d"
+        class="sign text-[10px] text-ink-faint underline-offset-2 hover:text-ink hover:underline"
+      >
+        All trends
+      </a>
     </div>
 
     {#if trendsTrouble}
       <Notice tone="warn" title="The trends could not be read">{trendsTrouble}</Notice>
     {/if}
 
-    <div
-      class="grid gap-x-8 gap-y-6 transition-opacity md:grid-cols-2 2xl:grid-cols-4
-             {trends && trends.range !== range ? 'opacity-60' : ''}"
-    >
-      {#each charts as chart (chart.title)}
-        <TrendChart
-          title={chart.title}
-          lines={chart.lines}
-          {trends}
-          bind:cursor
-          note={chart.title === "Storage" ? free : undefined}
-        />
+    <div class="grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-3">
+      {#each drawn as chart (chart.title)}
+        <TrendChart title={chart.title} lines={chart.lines} {trends} bind:cursor />
       {/each}
     </div>
   </section>
 
-  <div class="grid gap-6 xl:grid-cols-2">
-    <SinceStart {readings} />
+  <!-- What changed -->
+  <section class="flex flex-col gap-3">
+    <div class="flex items-baseline gap-3">
+      <h2 class="sign text-[11px] text-ink-faint">Recent changes</h2>
+      <a
+        href="/history"
+        class="sign ml-auto text-[10px] text-ink-faint underline-offset-2 hover:text-ink hover:underline"
+      >
+        all of it
+      </a>
+    </div>
 
-    <!-- What changed -->
-    <section class="flex flex-col gap-3">
-      <div class="flex items-baseline gap-3">
-        <h2 class="sign text-[11px] text-ink-faint">Recent changes</h2>
-        <a
-          href="/history"
-          class="sign ml-auto text-[10px] text-ink-faint underline-offset-2 hover:text-ink hover:underline"
-        >
-          all of it
-        </a>
-      </div>
-
-      {#if commits.length === 0}
-        <p class="text-[13px] text-ink-faint">Nothing has been written yet.</p>
-      {:else}
-        <ul class="flex flex-col divide-y divide-line-soft border-y border-line-soft">
-          {#each commits as commit (commit.id)}
-            <li class="grid grid-cols-[5rem_minmax(0,1fr)_auto] items-center gap-3 py-1.5">
-              <span class="num text-[11px] text-ink-faint">
-                {commit.serialFrom}<span class="px-0.5">→</span><span class="text-ink"
-                  >{commit.serialTo}</span
-                >
-              </span>
-              <span class="flex min-w-0 items-center gap-2">
-                <Chip>{kindLabel[commit.kind] ?? commit.kind}</Chip>
-                <span class="num truncate text-[12px]">{commit.zoneName}</span>
-              </span>
-              <span
-                class="num text-[11px] whitespace-nowrap text-ink-faint"
-                title={exact(commit.createdAt)}
+    {#if commits.length === 0}
+      <p class="text-[13px] text-ink-faint">Nothing has been written yet.</p>
+    {:else}
+      <ul class="flex flex-col divide-y divide-line-soft border-y border-line-soft">
+        {#each commits as commit (commit.id)}
+          <li class="grid grid-cols-[5rem_minmax(0,1fr)_auto] items-center gap-3 py-1.5">
+            <span class="num text-[11px] text-ink-faint">
+              {commit.serialFrom}<span class="px-0.5">→</span><span class="text-ink"
+                >{commit.serialTo}</span
               >
-                {ago(commit.createdAt)}
-              </span>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
-  </div>
-
-  <!-- The session, and where the rest of this lives -->
-  <section class="flex flex-col gap-3 border-t border-line pt-5">
-    <h2 class="sign text-[11px] text-ink-faint">This session</h2>
-    <dl class="grid max-w-3xl grid-cols-[8rem_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-[13px]">
-      <dt class="text-ink-mute">Token</dt>
-      <dd class="num">{session.who?.name ?? "—"}</dd>
-
-      <dt class="text-ink-mute">Allowed</dt>
-      <dd class="flex flex-wrap gap-1.5">
-        {#each session.who?.scopes ?? [] as scope (scope)}
-          <Chip tone={scope === "admin" ? "signal" : "neutral"}>{scope}</Chip>
+            </span>
+            <span class="flex min-w-0 items-center gap-2">
+              <Chip>{kindLabel[commit.kind] ?? commit.kind}</Chip>
+              <span class="num truncate text-[12px]">{commit.zoneName}</span>
+            </span>
+            <span
+              class="num text-[11px] whitespace-nowrap text-ink-faint"
+              title={exact(commit.createdAt)}
+            >
+              {ago(commit.createdAt)}
+            </span>
+          </li>
         {/each}
-      </dd>
-
-      <dt class="text-ink-mute">Ends</dt>
-      <dd class="num">
-        {session.who?.expiresAt
-          ? exact(session.who.expiresAt)
-          : "when the server restarts"}
-      </dd>
-
-      <dt class="text-ink-mute">Snapshot</dt>
-      <dd class="num" title={exact(readings?.snapshotAt?.toISOString())}>
-        {readings?.snapshotAt ? ago(readings.snapshotAt.toISOString()) : "—"}
-      </dd>
-
-      <dt class="text-ink-mute">Version</dt>
-      <dd class="num">{health?.version ?? "—"}</dd>
-    </dl>
+      </ul>
+    {/if}
   </section>
 </div>
