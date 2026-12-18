@@ -44,6 +44,8 @@ export type GroupMapping = components["schemas"]["GroupMapping"];
 export type IdentityProviderCheck = components["schemas"]["IdentityProviderCheck"];
 export type CheckStep = components["schemas"]["CheckStep"];
 export type CertificateState = components["schemas"]["CertificateState"];
+export type Trends = components["schemas"]["Trends"];
+export type TrendSeries = components["schemas"]["TrendSeries"];
 
 /**
  * onUnauthenticated is what the interface does when a session has ended.

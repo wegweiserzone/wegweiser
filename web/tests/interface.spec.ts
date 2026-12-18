@@ -47,10 +47,10 @@ test("signing in shows the shell reading a live server", async ({ page, server }
 test("the overview reads what the server has answered", async ({ page, server }) => {
   await signIn(page, server);
 
-  await expect(page.getByRole("heading", { name: "Answers" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Questions" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Latency" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Recent changes" })).toBeVisible();
+  // Exact, because the trends below have headings of their own, such as "DNS latency".
+  for (const name of ["Answers", "Questions", "Latency", "Recent changes"]) {
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  }
 
   // Uptime is derived from weg_process_start_timestamp_seconds, so a duration here
   // means the exposition format was parsed rather than skipped. Read off the

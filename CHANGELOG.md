@@ -17,8 +17,8 @@ public API is unstable and may change without a deprecation period.
   disk, the certificate and the snapshot. Every member records them every ten seconds by
   itself, with nothing to set up, and keeps them in its own database for 400 days at most.
   A restart empties the hour, which is kept in memory, and loses at most a minute of the
-  rest. `?series=` picks signals by name, and a name there
-  is not is refused with the one probably meant (D59).
+  rest. `?series=` picks signals by name, and an unknown name is refused with the one
+  probably meant (D59).
 
 #### CLI
 
@@ -33,6 +33,14 @@ public API is unstable and may change without a deprecation period.
   becomes a label. The query stream is counted but not timed, because it lasts as long as
   somebody watches it. Writes another member forwards to this one are counted where they
   came in.
+
+#### Web interface
+
+- The overview draws the trends of the member it talks to, over the last hour, day, week,
+  month or year: DNS queries and the answers that failed, DNS and API latency, API requests,
+  CPU, memory and storage. A line is the mean of each step with the highest value shaded
+  above it, except for latency, which draws the worst of each step. Pointing at a chart, or moving along it with the arrow keys, reads all of
+  them at the same moment, and each one opens as a table (D59).
 
 ## [0.12.0] - 2026-12-17
 

@@ -18,6 +18,9 @@
   import Metric from "#lib/components/Metric.svelte";
   import Notice from "#lib/components/Notice.svelte";
   import Sparkline from "#lib/components/Sparkline.svelte";
+  import TrendChart from "#lib/components/TrendChart.svelte";
+  import { at, latest, loadTrends, moment, ranges, reading, value } from "#lib/trends.ts";
+  import type { TrendRange, Trends } from "#lib/trends.ts";
 
   /** How often the counters are read again. The rate is the difference. */
   const every = 2000;
@@ -93,6 +96,104 @@
           : "The counters could not be read.";
     }
   }
+
+  /**
+   * The charts of what this server did over a range (D59): each line is a
+   * signal, and the colour says only whether it counts something failing.
+   */
+  const charts: { title: string; lines: { name: string; label: string; tone: "ink" | "mute" | "crit" }[] }[] = [
+    {
+      title: "DNS queries",
+      lines: [
+        { name: "dns.queries", label: "answered", tone: "ink" },
+        { name: "dns.dropped", label: "dropped", tone: "crit" },
+      ],
+    },
+    {
+      title: "DNS answers that failed",
+      lines: [
+        { name: "dns.nxdomain", label: "NXDOMAIN", tone: "ink" },
+        { name: "dns.refused", label: "REFUSED", tone: "mute" },
+        { name: "dns.servfail", label: "SERVFAIL", tone: "crit" },
+      ],
+    },
+    {
+      title: "DNS latency",
+      lines: [
+        { name: "dns.p99", label: "p99", tone: "ink" },
+        { name: "dns.p50", label: "median", tone: "mute" },
+      ],
+    },
+    {
+      title: "API requests",
+      lines: [
+        { name: "api.requests", label: "all", tone: "ink" },
+        { name: "api.4xx", label: "refused", tone: "mute" },
+        { name: "api.5xx", label: "failed", tone: "crit" },
+      ],
+    },
+    {
+      title: "API latency",
+      lines: [
+        { name: "api.p99", label: "p99", tone: "ink" },
+        { name: "api.p50", label: "median", tone: "mute" },
+      ],
+    },
+    { title: "CPU", lines: [{ name: "process.cpu", label: "of one core", tone: "ink" }] },
+    {
+      title: "Memory",
+      lines: [
+        { name: "process.resident", label: "resident", tone: "ink" },
+        { name: "process.heap", label: "heap", tone: "mute" },
+      ],
+    },
+    {
+      title: "Storage",
+      lines: [
+        { name: "storage.database", label: "database", tone: "ink" },
+        { name: "storage.raft", label: "cluster log", tone: "mute" },
+      ],
+    },
+  ];
+  const signals = [...charts.flatMap((c) => c.lines.map((l) => l.name)), "storage.free"];
+
+  let range = $state<TrendRange>("1h");
+  let trends = $state<Trends | null>(null);
+  let trendsTrouble = $state<string | null>(null);
+  let cursor = $state<number | null>(null);
+
+  async function loadTrendsNow() {
+    const asked = range;
+    try {
+      const got = await loadTrends(asked, signals);
+      // An answer for a range somebody has since moved away from is not shown.
+      if (asked !== range) return;
+      trends = got;
+      trendsTrouble = null;
+    } catch (err) {
+      trendsTrouble = err instanceof ApiError ? (err.detail ?? err.title) : "The trends could not be read.";
+    }
+  }
+
+  /** spacing says how far apart the steps of a range are. */
+  const spacing = (step: number) =>
+    step < 60 ? `every ${step} s` : step === 60 ? "every minute" : step < 3600 ? `every ${step / 60} min` : step === 3600 ? "every hour" : "every day";
+
+  $effect(() => {
+    // A range changes what a step is, so the cursor and the cadence go with it:
+    // the hour moves every ten seconds, the rest at most once a minute.
+    void range;
+    cursor = null;
+    loadTrendsNow();
+    const ticking = setInterval(loadTrendsNow, range === "1h" ? 10_000 : 60_000);
+    return () => clearInterval(ticking);
+  });
+
+  const free = $derived.by(() => {
+    const s = trends?.series.find((x) => x.name === "storage.free");
+    const i = s ? latest(s) : -1;
+    return s && i >= 0 ? `${value(reading(s, i), s.unit)} free` : undefined;
+  });
 
   $effect(() => {
     loadHealth();
@@ -214,6 +315,7 @@
         loadCommits();
         loadCopies();
         loadMetrics();
+        loadTrendsNow();
         standing.refresh();
       }}
     >
@@ -310,6 +412,52 @@
       </span>
     </div>
     <Sparkline series={rates} label="Queries per second over the last two minutes" />
+  </section>
+
+  <!-- What it did, over a range this member keeps (D59) -->
+  <section class="flex flex-col gap-4" aria-labelledby="trends-heading">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <h2 id="trends-heading" class="sign text-[11px] text-ink-faint">Trends</h2>
+      <div class="flex rounded-md border border-line" role="group" aria-label="Range">
+        {#each ranges as r (r)}
+          <button
+            type="button"
+            aria-pressed={range === r}
+            onclick={() => (range = r)}
+            class="num px-2.5 py-1 text-[12px] first:rounded-l-md last:rounded-r-md
+                   {range === r ? 'bg-raised text-ink' : 'text-ink-mute hover:text-ink'}"
+          >
+            {r}
+          </button>
+        {/each}
+      </div>
+      <p class="num ml-auto text-[12px] text-ink-mute">
+        {#if trends && cursor !== null}
+          {moment(at(trends, cursor), trends.range, true)}
+        {:else if trends}
+          one value {spacing(trends.step)}, kept by this server
+        {/if}
+      </p>
+    </div>
+
+    {#if trendsTrouble}
+      <Notice tone="warn" title="The trends could not be read">{trendsTrouble}</Notice>
+    {/if}
+
+    <div
+      class="grid gap-x-8 gap-y-6 transition-opacity md:grid-cols-2 2xl:grid-cols-4
+             {trends && trends.range !== range ? 'opacity-60' : ''}"
+    >
+      {#each charts as chart (chart.title)}
+        <TrendChart
+          title={chart.title}
+          lines={chart.lines}
+          {trends}
+          bind:cursor
+          note={chart.title === "Storage" ? free : undefined}
+        />
+      {/each}
+    </div>
   </section>
 
   <div class="grid gap-6 xl:grid-cols-2">
