@@ -6,10 +6,13 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
+	"github.com/wegweiserzone/wegweiser/internal/buildinfo"
 	"github.com/wegweiserzone/wegweiser/internal/cluster"
 )
 
@@ -44,6 +47,9 @@ func (m *member) Status(context.Context) (cluster.Status, error) {
 func (m *member) IsLeader() bool            { return m.started }
 func (m *member) Leader() (id, addr string) { return m.Member() }
 func (m *member) Left() error               { return nil }
+
+// Following is what a leader says of it: nobody to hear from.
+func (m *member) Following() (cluster.Following, bool) { return cluster.Following{}, m.started }
 
 func (m *member) Remove(id string) error {
 	switch id {
@@ -325,5 +331,55 @@ func TestQuorumOf(t *testing.T) {
 		if (got == nil) != (tt.want == nil) || (got != nil && *got != *tt.want) {
 			t.Errorf("%s: quorum = %+v, want %+v", tt.name, got, tt.want)
 		}
+	}
+}
+
+// D61: each member says its version and how long ago it heard from the
+// leader, and the member that asks says how long each one took to answer. A
+// member from before then answers without them, and that is no trouble.
+func TestTheStatusSaysVersionsAndContact(t *testing.T) {
+	t.Parallel()
+	leader := newLeading(t)
+	older := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if _, err := w.Write([]byte(`{"self":{"id":"ns4","address":"192.0.2.4:8054"},` +
+			`"replicating":true,"removed":false,"applied":3,"committed":3,"members":[]}`)); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(older.Close)
+	f := newHarness(t, func(cfg *Config) {
+		cfg.Cluster = &follower{leader: leader.port, contact: 42 * time.Millisecond, members: []cluster.MemberState{
+			{ID: "ns1", Address: leader.port, Role: cluster.RoleVoter, Leader: true},
+			{ID: "ns2", Address: "192.0.2.2:8054", Role: cluster.RoleVoter},
+			{ID: "ns3", Address: unreachableAddr(t), Role: cluster.RoleNonvoter},
+			{ID: "ns4", Address: strings.TrimPrefix(older.URL, "http://"), Role: cluster.RoleNonvoter},
+		}}
+	})
+
+	var got gen.ClusterStatus
+	f.decode(f.do(http.MethodGet, "/cluster", nil), http.StatusOK, &got)
+	want := buildinfo.Get().Version
+	if got.Version == nil || *got.Version != want || got.LeaderContactMs == nil || *got.LeaderContactMs != 42 {
+		t.Errorf("status = %+v, want version %s and the leader heard 42 ms ago", got, want)
+	}
+	by := map[string]gen.ClusterMemberState{}
+	for _, m := range got.Members {
+		by[m.Id] = m
+	}
+	if m := by["ns2"]; m.Progress == nil || m.Progress.Version == nil || *m.Progress.Version != want ||
+		m.Progress.LeaderContactMs == nil || *m.Progress.LeaderContactMs != 42 || m.AnswerMs != nil {
+		t.Errorf("ns2 = %+v, want its own version and contact, and no answer time", m)
+	}
+	if m := by["ns1"]; m.Progress == nil || m.Progress.Version == nil || *m.Progress.Version != want ||
+		m.Progress.LeaderContactMs != nil || m.AnswerMs == nil || *m.AnswerMs < 0 {
+		t.Errorf("ns1 = %+v, want its version, no contact as the leader, and how long it took", m)
+	}
+	if m := by["ns3"]; m.AnswerMs != nil {
+		t.Errorf("ns3 = %+v, want no answer time from a member that did not answer", m)
+	}
+	if m := by["ns4"]; m.Trouble != nil || m.Progress == nil || m.Progress.Version != nil ||
+		m.Progress.LeaderContactMs != nil || m.AnswerMs == nil {
+		t.Errorf("ns4 = %+v, want an older member's progress without version or contact", m)
 	}
 }

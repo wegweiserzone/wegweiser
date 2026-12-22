@@ -2513,6 +2513,19 @@ export interface components {
             committed: number;
             behind?: components["schemas"]["ClusterStall"];
             /**
+             * @description The version this node runs. Absent on a witness and on a member from
+             *     before it was told (docs/decisions/d61-every-member-says-how-closely-it-follows.md).
+             * @example 0.13.0
+             */
+            version?: string;
+            /**
+             * Format: int64
+             * @description How many milliseconds ago this node last heard from the leader. Absent
+             *     on the leader, which has nobody to hear from, on a member that has
+             *     left, and where it was not told.
+             */
+            leaderContactMs?: number;
+            /**
              * @description Every member, as this node's copy of the configuration lists them.
              *     Empty on a node in no cluster, and on one that has stopped over
              *     an entry it could not apply, which no longer has a copy to read.
@@ -2565,6 +2578,13 @@ export interface components {
             progress?: components["schemas"]["ClusterProgress"];
             /** @description Why the member could not be asked, or what it answered instead. */
             trouble?: string;
+            /**
+             * Format: int64
+             * @description How many milliseconds the member took to answer, from the question
+             *     to the end of its answer over the cluster port. Present only for a
+             *     member that was asked and answered.
+             */
+            answerMs?: number;
         };
         /** @description How far one member has got, as it said itself just now. */
         ClusterProgress: {
@@ -2581,6 +2601,19 @@ export interface components {
             /** @description True once the member has been taken out of the cluster. */
             removed: boolean;
             behind?: components["schemas"]["ClusterStall"];
+            /**
+             * @description The version the member runs. Absent on a witness and on a member from
+             *     before it was told (docs/decisions/d61-every-member-says-how-closely-it-follows.md).
+             * @example 0.13.0
+             */
+            version?: string;
+            /**
+             * Format: int64
+             * @description How many milliseconds ago the member last heard from the leader. Absent
+             *     on the leader, which has nobody to hear from, on a member that has
+             *     left, and where it was not told.
+             */
+            leaderContactMs?: number;
         };
         /**
          * @description Where this node stopped applying the log, present only when it has.

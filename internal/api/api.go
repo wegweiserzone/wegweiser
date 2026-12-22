@@ -105,6 +105,9 @@ type Cluster interface {
 	Status(ctx context.Context) (cluster.Status, error)
 	// Replicating reports whether this node is a member of a cluster yet.
 	Replicating() bool
+	// Following says how closely this member follows its leader, false on
+	// one that has left (docs/decisions/d61-every-member-says-how-closely-it-follows.md).
+	Following() (cluster.Following, bool)
 	// IsLeader reports whether this member leads.
 	IsLeader() bool
 	// Leader names the member leading, empty while none is.

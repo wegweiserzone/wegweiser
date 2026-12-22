@@ -27,6 +27,12 @@ type follower struct {
 	members []cluster.MemberState
 	// leaderID is who leads; empty is ns1.
 	leaderID string
+	// contact is how long ago it heard from the leader; zero is never.
+	contact time.Duration
+}
+
+func (f *follower) Following() (cluster.Following, bool) {
+	return cluster.Following{Contact: f.contact, Heard: f.contact > 0}, !f.removed && f.stall == nil
 }
 
 func (f *follower) Init(context.Context) error { return cluster.ErrMember }

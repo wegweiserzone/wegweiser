@@ -3365,6 +3365,19 @@ components:
             The last entry this node knows to be committed. A member that
             keeps up has this equal to `applied`, or nearly.
         behind: { $ref: "#/components/schemas/ClusterStall" }
+        version:
+          type: string
+          example: "0.13.0"
+          description: |
+            The version this node runs. Absent on a witness and on a member from
+            before it was told (docs/decisions/d61-every-member-says-how-closely-it-follows.md).
+        leaderContactMs:
+          type: integer
+          format: int64
+          description: |
+            How many milliseconds ago this node last heard from the leader. Absent
+            on the leader, which has nobody to hear from, on a member that has
+            left, and where it was not told.
         members:
           type: array
           description: |
@@ -3424,6 +3437,13 @@ components:
         trouble:
           type: string
           description: Why the member could not be asked, or what it answered instead.
+        answerMs:
+          type: integer
+          format: int64
+          description: |
+            How many milliseconds the member took to answer, from the question
+            to the end of its answer over the cluster port. Present only for a
+            member that was asked and answered.
 
     ClusterProgress:
       type: object
@@ -3442,6 +3462,19 @@ components:
           type: boolean
           description: True once the member has been taken out of the cluster.
         behind: { $ref: "#/components/schemas/ClusterStall" }
+        version:
+          type: string
+          example: "0.13.0"
+          description: |
+            The version the member runs. Absent on a witness and on a member from
+            before it was told (docs/decisions/d61-every-member-says-how-closely-it-follows.md).
+        leaderContactMs:
+          type: integer
+          format: int64
+          description: |
+            How many milliseconds ago the member last heard from the leader. Absent
+            on the leader, which has nobody to hear from, on a member that has
+            left, and where it was not told.
 
     ClusterStall:
       type: object

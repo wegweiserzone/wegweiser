@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
+	"github.com/wegweiserzone/wegweiser/internal/buildinfo"
 	"github.com/wegweiserzone/wegweiser/internal/cluster"
 )
 
@@ -31,6 +32,7 @@ func (s *Server) GetCluster(
 		return nil, err
 	}
 	id, addr := s.cluster.Member()
+	version := buildinfo.Get().Version
 	out := gen.GetCluster200JSONResponse{
 		Self:        gen.ClusterMember{Id: id, Address: addr},
 		Replicating: s.cluster.Replicating(),
@@ -38,6 +40,11 @@ func (s *Server) GetCluster(
 		Applied:     logIndex(st.Applied),
 		Committed:   logIndex(st.Committed),
 		Members:     make([]gen.ClusterMemberState, 0, len(st.Members)),
+		Version:     &version,
+	}
+	if f, ok := s.cluster.Following(); ok && f.Heard {
+		ms := f.Contact.Milliseconds()
+		out.LeaderContactMs = &ms
 	}
 	for _, m := range st.Members {
 		out.Members = append(out.Members, gen.ClusterMemberState{
@@ -101,12 +108,14 @@ func (s *Server) askMembers(ctx context.Context, members []gen.ClusterMemberStat
 		}
 		wg.Go(func() {
 			var got gen.ClusterStatus
+			asked := time.Now()
 			if aerr := askMember(ctx, client, m.Address, identity, "/cluster", &got); aerr != nil {
 				trouble := aerr.Error()
 				m.Trouble = &trouble
 				return
 			}
-			m.Progress = progressOf(got)
+			took := time.Since(asked).Milliseconds()
+			m.AnswerMs, m.Progress = &took, progressOf(got)
 		})
 	}
 	wg.Wait()
@@ -167,6 +176,7 @@ func notReached(err error) error {
 func progressOf(st gen.ClusterStatus) *gen.ClusterProgress {
 	return &gen.ClusterProgress{
 		Applied: st.Applied, Committed: st.Committed, Removed: st.Removed, Behind: st.Behind,
+		Version: st.Version, LeaderContactMs: st.LeaderContactMs,
 	}
 }
 
