@@ -90,3 +90,6 @@ it, which that member remembers in memory alone: asked through another one, or a
 restart, the silence starts again. A member that answers it serves no findings, as one from
 before them does, is left out, so in a cluster halfway through an upgrade the older members
 say nothing.
+
+[D61](d61-every-member-says-how-closely-it-follows.md) adds a fact of the first kind, a member
+that has not heard from its leader, and it is built beside the others in `internal/findings`.

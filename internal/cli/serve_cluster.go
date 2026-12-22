@@ -117,6 +117,10 @@ func startMember(
 	}
 	port.repl.Bind(node)
 	met.SetStallSource(func() bool { return node.Left() != nil })
+	met.SetFollowingSource(func() (metrics.Following, bool) {
+		f, ok := node.Following()
+		return metrics.Following(f), ok
+	})
 
 	switch {
 	case join.addr == "":

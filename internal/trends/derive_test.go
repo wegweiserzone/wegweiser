@@ -113,6 +113,8 @@ func TestGaugesAndFilesAreTakenAsTheyAre(t *testing.T) {
 	cur := reading(10, map[string]float64{})
 	cur.Gauges["process.resident_bytes"] = 1 << 20
 	cur.Gauges["dns.under_load"] = 1
+	cur.Gauges["cluster.leader_contact_seconds"] = 0.25
+	cur.Gauges["cluster.unapplied_entries"] = 3
 	cur.Gauges["cert.expiry_unix"] = float64(cur.At.Add(36 * time.Hour).Unix())
 
 	p, ok := Derive(prev, cur, map[string]float64{"storage.free": 42, "storage.free_share": 12.5})
@@ -121,7 +123,7 @@ func TestGaugesAndFilesAreTakenAsTheyAre(t *testing.T) {
 	}
 	for name, want := range map[string]float64{
 		"process.resident": 1 << 20, "dns.under_load": 100, "cert.days": 1.5, "storage.free": 42,
-		"storage.free_share": 12.5,
+		"storage.free_share": 12.5, "cluster.contact": 250, "cluster.unapplied": 3,
 	} {
 		if !near(p[name], want) {
 			t.Errorf("%s = %v, want %v", name, p[name], want)
@@ -138,6 +140,9 @@ func TestEveryDerivedValueIsASignal(t *testing.T) {
 	t.Parallel()
 
 	m := metrics.New()
+	m.SetFollowingSource(func() (metrics.Following, bool) {
+		return metrics.Following{Contact: time.Second, Heard: true, Unapplied: 1}, true
+	})
 	prev, err := m.Cumulative(t0)
 	if err != nil {
 		t.Fatal(err)

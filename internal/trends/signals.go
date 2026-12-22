@@ -52,6 +52,9 @@ var Signals = []Signal{
 	{Name: "storage.free", Unit: "B"},
 	{Name: "storage.free_share", Unit: "%"},
 
+	{Name: "cluster.contact", Unit: "ms"},
+	{Name: "cluster.unapplied", Unit: "entries"},
+
 	{Name: "cert.days", Unit: "days"},
 	{Name: "snapshot.zones", Unit: ""},
 	{Name: "snapshot.records", Unit: ""},

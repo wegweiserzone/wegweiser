@@ -108,6 +108,10 @@ type Metrics struct {
 	// the wiring, and nil until it is.
 	findings atomic.Pointer[func() []Active]
 
+	// following is how closely this member follows its leader, published by
+	// the wiring, and nil on a server in no cluster.
+	following atomic.Pointer[func() (Following, bool)]
+
 	byTransport [2]transportMetrics
 }
 
@@ -266,6 +270,21 @@ func New() *Metrics {
 				"(docs/decisions/d60-a-server-says-when-something-is-wrong.md).",
 			[]string{"rule", "severity"}, nil,
 		)},
+		followingCollector{
+			m: m,
+			contact: prometheus.NewDesc(
+				prometheus.BuildFQName(namespace, "cluster", "leader_contact_seconds"),
+				"How long ago this member last heard from its leader; nothing on the leader, and on a "+
+					"member that has left (docs/decisions/d61-every-member-says-how-closely-it-follows.md).",
+				nil, nil,
+			),
+			unapplied: prometheus.NewDesc(
+				prometheus.BuildFQName(namespace, "cluster", "unapplied_entries"),
+				"How many entries are committed that this member has not carried out yet "+
+					"(docs/decisions/d61-every-member-says-how-closely-it-follows.md).",
+				nil, nil,
+			),
+		},
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 	)
@@ -357,6 +376,48 @@ func (c findingsCollector) Collect(ch chan<- prometheus.Metric) {
 	}
 	for _, a := range (*f)() {
 		ch <- prometheus.MustNewConstMetric(c.desc, prometheus.GaugeValue, 1, a.Rule, a.Severity)
+	}
+}
+
+// Following is how closely this member follows its leader, as the cluster
+// gauges read it. Contact counts only where Heard says there is one.
+type Following struct {
+	Contact   time.Duration
+	Heard     bool
+	Unapplied uint64
+}
+
+// SetFollowingSource says where it is read from how closely this member
+// follows its leader, which is the member itself. Until it is set, and while
+// it says false, neither gauge has a series.
+func (m *Metrics) SetFollowingSource(following func() (Following, bool)) {
+	m.following.Store(&following)
+}
+
+// followingCollector is weg_cluster_leader_contact_seconds and
+// weg_cluster_unapplied_entries, each there only when it has something to say.
+type followingCollector struct {
+	m                  *Metrics
+	contact, unapplied *prometheus.Desc
+}
+
+func (c followingCollector) Describe(ch chan<- *prometheus.Desc) {
+	ch <- c.contact
+	ch <- c.unapplied
+}
+
+func (c followingCollector) Collect(ch chan<- prometheus.Metric) {
+	src := c.m.following.Load()
+	if src == nil {
+		return
+	}
+	f, ok := (*src)()
+	if !ok {
+		return
+	}
+	ch <- prometheus.MustNewConstMetric(c.unapplied, prometheus.GaugeValue, float64(f.Unapplied))
+	if f.Heard {
+		ch <- prometheus.MustNewConstMetric(c.contact, prometheus.GaugeValue, f.Contact.Seconds())
 	}
 }
 

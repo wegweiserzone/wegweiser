@@ -336,3 +336,29 @@ func TestAFailedWriteIsWrittenLater(t *testing.T) {
 		t.Errorf("stored = %+v, %v, want the one finding, ended", stored, err)
 	}
 }
+
+// D61: a member that has not heard from its leader for more than 500 ms, three
+// values in a row, is a warning, and for more than 5 seconds a critical one.
+func TestLeaderContactRule(t *testing.T) {
+	t.Parallel()
+	f := &feeder{t: t, w: open(t, openStore(t))}
+	f.feed(5, trends.Point{"cluster.contact": 150})
+	f.feed(3, trends.Point{"cluster.contact": 500})
+	none(t, f.w, "heartbeats arrive as often as they should")
+
+	f.feed(2, trends.Point{"cluster.contact": 600})
+	none(t, f.w, "two late values are not yet three")
+	f.feed(1, trends.Point{"cluster.contact": 600})
+	if got := only(t, f.w); got.Rule != "cluster.contact" || got.Severity != Warn ||
+		got.Summary != "The leader has not been heard from for 600 ms" {
+		t.Errorf("%+v, want a warning that the leader has not been heard from for 600 ms", got)
+	}
+
+	f.feed(1, trends.Point{"cluster.contact": 6200})
+	if got := only(t, f.w); got.Severity != Crit || got.Summary != "The leader has not been heard from for 6.2 s" {
+		t.Errorf("%+v, want it critical, for 6.2 s", got)
+	}
+
+	f.feed(calmPoints, trends.Point{})
+	none(t, f.w, "a member that became the leader has nobody to hear from")
+}

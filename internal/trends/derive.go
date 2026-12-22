@@ -41,6 +41,8 @@ var gauges = map[string]struct {
 	"process.gc_pause":     {"process.gc_pause_max_seconds", 1000},
 	"snapshot.zones":       {"snapshot.zones", 1},
 	"snapshot.records":     {"snapshot.records", 1},
+	"cluster.contact":      {"cluster.leader_contact_seconds", 1000},
+	"cluster.unapplied":    {"cluster.unapplied_entries", 1},
 }
 
 // Derive is what happened between two readings. It is false when there is

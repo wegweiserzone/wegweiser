@@ -565,6 +565,36 @@ func (n *Node) Status(ctx context.Context) (Status, error) {
 	return st, nil
 }
 
+// Following is how closely a member follows its leader
+// (docs/decisions/d61-every-member-says-how-closely-it-follows.md).
+type Following struct {
+	// Contact is how long ago this member last heard from the leader. Heard
+	// is false where there is nobody to hear from: on the leader, and on a
+	// member that has not heard from one since it started.
+	Contact time.Duration
+	Heard   bool
+	// Unapplied is how many entries are committed that this member has not
+	// carried out yet.
+	Unapplied uint64
+}
+
+// Following says how closely this member follows its leader. It is false on
+// a node in no cluster, and on a member that has stopped or left, whose
+// silence is expected rather than a fault.
+func (n *Node) Following() (Following, bool) {
+	if !n.Replicating() || n.raft.State() == raft.Shutdown || n.Left() != nil {
+		return Following{}, false
+	}
+	var f Following
+	if applied, committed := n.raft.AppliedIndex(), n.raft.CommitIndex(); committed > applied {
+		f.Unapplied = committed - applied
+	}
+	if last := n.raft.LastContact(); !n.IsLeader() && !last.IsZero() {
+		f.Contact, f.Heard = time.Since(last), true
+	}
+	return f, true
+}
+
 // DialForward opens a stream to the member at addr that carries a write
 // forwarded to it (docs/decisions/d40-a-write-reaches-the-leader.md).
 func (n *Node) DialForward(ctx context.Context, addr string) (net.Conn, error) {

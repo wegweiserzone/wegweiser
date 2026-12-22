@@ -3,6 +3,8 @@ package cluster
 import (
 	"errors"
 	"testing"
+
+	"github.com/hashicorp/raft"
 )
 
 // threeVoters starts a cluster of a, b and c, all voting, with one zone in it.
@@ -31,6 +33,10 @@ func TestARemovedFollowerKnowsItHasLeft(t *testing.T) {
 		t.Fatalf("Remove b: %v", err)
 	}
 	waitFor(t, "b to know it has left", func() bool { return errors.Is(b.node.Left(), ErrRemoved) })
+	// D61: its silence is expected now, and no finding.
+	if f, ok := b.node.Following(); ok {
+		t.Errorf("b follows %+v once it has left, want nothing", f)
+	}
 
 	propose(t, a, "two.example.")
 	holds(t, c, 2)
@@ -96,5 +102,38 @@ func TestARemovalNeedsAMemberToRemoveAndLeavesAVoter(t *testing.T) {
 	}
 	if err := a.node.Remove("n"); err != nil {
 		t.Errorf("removing the non-voter: %v", err)
+	}
+}
+
+// D61: a follower says how long ago it heard from the leader, the leader has
+// nobody to hear from, and a member that has stopped says nothing. One that
+// has left says nothing either, which TestARemovedFollowerKnowsItHasLeft checks.
+func TestAFollowerSaysHowLongAgoItHeardTheLeader(t *testing.T) {
+	t.Parallel()
+	alone := startMember(t, "alone")
+	if f, ok := alone.node.Following(); ok {
+		t.Errorf("a node in no cluster follows %+v, want nothing", f)
+	}
+
+	// b leads after having followed, so it has heard from a leader before.
+	a, b, c := threeVoters(t)
+	if err := a.node.raft.LeadershipTransferToServer(raft.ServerID(b.id), raft.ServerAddress(b.addr)).Error(); err != nil {
+		t.Fatalf("hand leadership to b: %v", err)
+	}
+	waitFor(t, "b to lead", b.node.IsLeader)
+	if f, ok := b.node.Following(); !ok || f.Heard {
+		t.Errorf("the leader follows %+v, %v, want a reading without contact", f, ok)
+	}
+	waitFor(t, "a to hear from b and apply everything committed", func() bool {
+		f, ok := a.node.Following()
+		return ok && f.Heard && f.Unapplied == 0
+	})
+	if f, _ := a.node.Following(); f.Contact <= 0 || f.Contact > electionPatience {
+		t.Errorf("a follows %+v, want the leader heard a moment ago", f)
+	}
+
+	c.stop(t)
+	if f, ok := c.node.Following(); ok {
+		t.Errorf("a stopped member follows %+v, want nothing", f)
 	}
 }

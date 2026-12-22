@@ -43,7 +43,8 @@ Built. The signals and the rounds are `internal/trends`, the table is migration 
 answer with any of the signals. *Trends* in the interface draws eight charts from them: DNS
 queries, the answers that failed, DNS and API latency, API requests, CPU, memory and storage.
 The overview draws the first three over the last day and leads there for the rest. The
-secondaries, the certificate and the snapshot are recorded and answered but not drawn yet.
+secondaries, the certificate and the snapshot are recorded and answered but not drawn yet, and
+so are the two cluster signals of [D61](d61-every-member-says-how-closely-it-follows.md).
 
 Each member answers with its own trends, and the interface shows the member it talks to; a
 cluster is not drawn as one. Free disk space is read on Linux only, the one system the server

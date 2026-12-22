@@ -616,3 +616,61 @@ func apiSamples(t *testing.T, m *Metrics, route string) uint64 {
 	}
 	return 0
 }
+
+// D61: the cluster gauges are there only for a member that follows a
+// cluster, and the contact only for one that has a leader to hear from.
+func TestFollowingMetrics(t *testing.T) {
+	t.Parallel()
+
+	m := New()
+	read := func() (string, Cumulative) {
+		t.Helper()
+		var buf bytes.Buffer
+		if _, err := m.WriteTo(&buf); err != nil {
+			t.Fatalf("WriteTo: %v", err)
+		}
+		c, err := m.Cumulative(time.Now())
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		return buf.String(), c
+	}
+	none := func(when string) {
+		t.Helper()
+		got, c := read()
+		for _, name := range []string{"weg_cluster_leader_contact_seconds ", "weg_cluster_unapplied_entries "} {
+			if strings.Contains(got, name) {
+				t.Errorf("%s: the scrape carries %s", when, name)
+			}
+		}
+		for _, key := range []string{"cluster.leader_contact_seconds", "cluster.unapplied_entries"} {
+			if v, ok := c.Gauges[key]; ok {
+				t.Errorf("%s: %s = %v, want it left out", when, key, v)
+			}
+		}
+	}
+	none("before a source was set")
+
+	var f Following
+	ok := false
+	m.SetFollowingSource(func() (Following, bool) { return f, ok })
+	none("on a member that follows no cluster")
+
+	f, ok = Following{Unapplied: 2}, true
+	got, c := read()
+	if !strings.Contains(got, "weg_cluster_unapplied_entries 2") || c.Gauges["cluster.unapplied_entries"] != 2 {
+		t.Errorf("the leader's unapplied entries are not 2:\n%s", got)
+	}
+	if _, has := c.Gauges["cluster.leader_contact_seconds"]; has || strings.Contains(got, "weg_cluster_leader_contact_seconds ") {
+		t.Error("the leader has a contact, which it has nobody to hear from")
+	}
+
+	f = Following{Contact: 250 * time.Millisecond, Heard: true}
+	got, c = read()
+	if !strings.Contains(got, "weg_cluster_leader_contact_seconds 0.25") || c.Gauges["cluster.leader_contact_seconds"] != 0.25 {
+		t.Errorf("a follower's contact is not 0.25 s:\n%s", got)
+	}
+	if c.Gauges["cluster.unapplied_entries"] != 0 {
+		t.Errorf("unapplied = %v, want 0", c.Gauges["cluster.unapplied_entries"])
+	}
+}

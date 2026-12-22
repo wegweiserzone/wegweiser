@@ -86,6 +86,21 @@ var rules = append([]rule{
 	held("api.failing", "api.5xx", inARow, func(v float64) string {
 		return "The API fails " + trends.Format(v, "/s") + " requests a second"
 	}),
+	{
+		// D61: heartbeats come every 100 to 200 ms, so 500 is late, and five
+		// seconds is no leader at all.
+		name: "cluster.contact", signal: "cluster.contact", after: inARow,
+		judge: func(v float64, _ trends.Point, _ *window) (string, *float64) {
+			return worstOf(v > 5000, v > 500), nil
+		},
+		say: func(v float64, _ trends.Point, _ *float64) string {
+			since := trends.Format(v, "ms") + " ms"
+			if v >= 1000 {
+				since = trends.Format(v/1000, "") + " s"
+			}
+			return "The leader has not been heard from for " + since
+		},
+	},
 },
 	unusual("dns.queries", "DNS queries", 50),
 	unusual("dns.nxdomain", "The NXDOMAIN share", 20),

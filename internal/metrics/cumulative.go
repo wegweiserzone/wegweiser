@@ -98,6 +98,9 @@ func (m *Metrics) Cumulative(now time.Time) (Cumulative, error) {
 		"process.heap_bytes":     "go_memstats_heap_alloc_bytes",
 		"process.goroutines":     "go_goroutines",
 		"process.open_files":     "process_open_fds",
+		// D61: there only on a member that follows a cluster.
+		"cluster.leader_contact_seconds": namespace + "_cluster_leader_contact_seconds",
+		"cluster.unapplied_entries":      namespace + "_cluster_unapplied_entries",
 	} {
 		if f[name] != nil {
 			c.Gauges[key] = gaugeOf(f, name)

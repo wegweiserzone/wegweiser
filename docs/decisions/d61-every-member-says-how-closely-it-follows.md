@@ -59,4 +59,10 @@ and a chart of the whole cluster. Every member's trends are its own, as D59 has 
 
 ## Where this stands
 
-Decided, not built yet.
+Partly built. Every member in a cluster records `cluster.contact` and `cluster.unapplied`,
+Prometheus reads them, and the rule is in `internal/findings`. `GET /cluster`, the CLI and
+the interface do not show any of it yet.
+
+A member that was taken out without hearing of it believes it is still one, as D46 has it.
+It hears from no leader any more, and the rule says so until it is joined again or run on its
+own.
