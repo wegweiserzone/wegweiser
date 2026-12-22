@@ -147,7 +147,8 @@ metrics and `/healthz`; trends of what the server did, kept by every member for 
 ([D59](decisions/d59-a-server-keeps-its-own-trends.md)), and findings of what in them is wrong
 ([D60](decisions/d60-a-server-says-when-something-is-wrong.md)); a single node, or a cluster of them kept in step through Raft, in
 the shape [D25](decisions/d25-cluster-shape.md) gives it, with a write sent to any member
-reaching the leader ([D40](decisions/d40-a-write-reaches-the-leader.md)), and a witness
+reaching the leader ([D40](decisions/d40-a-write-reaches-the-leader.md)) and every member
+saying how closely it follows that leader ([D61](decisions/d61-every-member-says-how-closely-it-follows.md)), and a witness
 for two servers that want a third vote ([D39](decisions/d39-the-witness.md)), which is
 `wegwitness` in a repository of its own.
 
