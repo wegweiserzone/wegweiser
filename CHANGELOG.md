@@ -75,6 +75,12 @@ public API is unstable and may change without a deprecation period.
 
 ### Changed
 
+#### CLI
+
+- `weg cluster status` shows the version each member runs, with "(differs)" beside one that
+  is not the version of the member asked, and how long ago each member last heard from its
+  leader. A member behind reads "2 entries behind" where it read "2 behind" (D61).
+
 #### Web interface
 
 - The overview fits on one screen: what is wrong, the numbers, DNS over the last day and the

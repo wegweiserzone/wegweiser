@@ -12,6 +12,7 @@ import (
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
 	"github.com/wegweiserzone/wegweiser/internal/cli/output"
+	"github.com/wegweiserzone/wegweiser/internal/trends"
 )
 
 // newClusterCommand groups what a node does about the servers it keeps its
@@ -249,7 +250,9 @@ func printClusterStatus(w io.Writer, p *output.Printer, st *gen.ClusterStatus) e
 		}
 	}
 
-	t := newTable(w, "MEMBER", "ADDRESS", "ROLE", "LOG")
+	// LOG is last: it is the one column painted, and an escape sequence in any
+	// other would push the columns after it out of line.
+	t := newTable(w, "MEMBER", "ADDRESS", "ROLE", "VERSION", "CONTACT", "LOG")
 	var trouble []string
 	for _, m := range st.Members {
 		var marks []string
@@ -266,7 +269,8 @@ func printClusterStatus(w io.Writer, p *output.Printer, st *gen.ClusterStatus) e
 		if m.Trouble != nil {
 			trouble = append(trouble, fmt.Sprintf("%s: %s\n", m.Id, *m.Trouble))
 		}
-		t.row(name, m.Address, string(m.Role), progress(p, m.Progress, furthest))
+		t.row(name, m.Address, string(m.Role), versionOf(m, st.Version), contactOf(m.Progress),
+			progress(p, m.Progress, furthest))
 	}
 	if err := t.flush(); err != nil {
 		return err
@@ -289,9 +293,32 @@ func progress(p *output.Printer, g *gen.ClusterProgress, furthest int64) string 
 	case g.Removed:
 		return p.Paint(output.ColorRed, "left")
 	case g.Applied < furthest:
-		return p.Paint(output.ColorYellow, fmt.Sprintf("%d behind", furthest-g.Applied))
+		return p.Paint(output.ColorYellow, fmt.Sprintf("%d entries behind", furthest-g.Applied))
 	}
 	return "current"
+}
+
+// versionOf is the version a member said it runs, marked where it differs
+// from the member asked. A witness counts its versions on its own, and is
+// never compared (docs/decisions/d61-every-member-says-how-closely-it-follows.md).
+func versionOf(m gen.ClusterMemberState, own *string) string {
+	if m.Progress == nil || m.Progress.Version == nil {
+		return "-"
+	}
+	v := *m.Progress.Version
+	if own != nil && v != *own && m.Role != gen.ClusterMemberStateRoleWitness {
+		return v + " (differs)"
+	}
+	return v
+}
+
+// contactOf is how long ago a member last heard from its leader, and a dash
+// where it has nobody to hear from or did not say.
+func contactOf(g *gen.ClusterProgress) string {
+	if g == nil || g.LeaderContactMs == nil {
+		return "-"
+	}
+	return trends.Millis(float64(*g.LeaderContactMs))
 }
 
 // afterLeaving is what becomes of a member taken out of its cluster, and the

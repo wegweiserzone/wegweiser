@@ -94,11 +94,7 @@ var rules = append([]rule{
 			return worstOf(v > 5000, v > 500), nil
 		},
 		say: func(v float64, _ trends.Point, _ *float64) string {
-			since := trends.Format(v, "ms") + " ms"
-			if v >= 1000 {
-				since = trends.Format(v/1000, "") + " s"
-			}
-			return "The leader has not been heard from for " + since
+			return "The leader has not been heard from for " + trends.Millis(v)
 		},
 	},
 },

@@ -82,3 +82,50 @@ func TestWarnAboutMajority(t *testing.T) {
 		}
 	}
 }
+
+// D61: the table says each member's version, marking one that differs from
+// the member asked but never the witness, and how long ago each member heard
+// from the leader.
+func TestClusterStatusShowsVersionsAndContact(t *testing.T) {
+	t.Parallel()
+	str := func(s string) *string { return &s }
+	ms := func(n int64) *int64 { return &n }
+	st := &gen.ClusterStatus{
+		Replicating: true, Applied: 9, Committed: 9, Version: str("0.13.0"),
+		Self: gen.ClusterMember{Id: "ns2", Address: "192.0.2.2:8054"},
+		Members: []gen.ClusterMemberState{
+			{Id: "ns1", Address: "192.0.2.1:8054", Role: gen.ClusterMemberStateRoleVoter, Leader: true,
+				Progress: &gen.ClusterProgress{Applied: 9, Committed: 9, Version: str("0.13.0")}},
+			{Id: "ns2", Address: "192.0.2.2:8054", Role: gen.ClusterMemberStateRoleVoter,
+				Progress: &gen.ClusterProgress{Applied: 9, Committed: 9, Version: str("0.13.0"), LeaderContactMs: ms(42)}},
+			{Id: "ns3", Address: "192.0.2.3:8054", Role: gen.ClusterMemberStateRoleNonvoter,
+				Progress: &gen.ClusterProgress{Applied: 7, Committed: 9, Version: str("0.12.0"), LeaderContactMs: ms(1250)}},
+			{Id: "w1", Address: "192.0.2.9:8054", Role: gen.ClusterMemberStateRoleWitness,
+				Progress: &gen.ClusterProgress{Applied: 9, Committed: 9, Version: str("0.3.0")}},
+			{Id: "ns4", Address: "192.0.2.4:8054", Role: gen.ClusterMemberStateRoleVoter, Trouble: str("not reached: connection refused")},
+		},
+	}
+	var out bytes.Buffer
+	p := output.New(&out, new(bytes.Buffer), output.FormatText)
+	if err := printClusterStatus(&out, p, st); err != nil {
+		t.Fatalf("print: %v", err)
+	}
+	rows := map[string][]string{}
+	for line := range strings.Lines(out.String()) {
+		if f := strings.Fields(line); len(f) > 0 {
+			rows[f[0]] = f
+		}
+	}
+	for id, want := range map[string]string{
+		"MEMBER": "MEMBER ADDRESS ROLE VERSION CONTACT LOG",
+		"ns1":    "ns1 (leader) 192.0.2.1:8054 voter 0.13.0 - current",
+		"ns2":    "ns2 (this one) 192.0.2.2:8054 voter 0.13.0 42 ms current",
+		"ns3":    "ns3 192.0.2.3:8054 nonvoter 0.12.0 (differs) 1.25 s 2 entries behind",
+		"w1":     "w1 192.0.2.9:8054 witness 0.3.0 - current",
+		"ns4":    "ns4 192.0.2.4:8054 voter - - not reached",
+	} {
+		if got := strings.Join(rows[id], " "); got != want {
+			t.Errorf("row %s = %q, want %q", id, got, want)
+		}
+	}
+}

@@ -27,3 +27,13 @@ func TestFormatKeepsSmallValues(t *testing.T) {
 		}
 	}
 }
+
+// A duration in milliseconds reads in seconds from one second on.
+func TestMillis(t *testing.T) {
+	t.Parallel()
+	for v, want := range map[float64]string{0: "0 ms", 42: "42 ms", 999: "999 ms", 1000: "1 s", 6200: "6.2 s"} {
+		if got := Millis(v); got != want {
+			t.Errorf("Millis(%v) = %q, want %q", v, got, want)
+		}
+	}
+}

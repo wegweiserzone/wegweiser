@@ -35,3 +35,12 @@ func bytesOf(n float64) string {
 	}
 	return strconv.FormatFloat(n, 'f', 1, 64) + " " + units[i]
 }
+
+// Millis is a duration given in milliseconds, the way a sentence reads it:
+// in seconds from one second on.
+func Millis(ms float64) string {
+	if ms >= 1000 {
+		return Format(ms/1000, "") + " s"
+	}
+	return Format(ms, "ms") + " ms"
+}
