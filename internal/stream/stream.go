@@ -21,6 +21,7 @@ package stream
 
 import (
 	"errors"
+	"math/rand/v2"
 	"net/netip"
 	"strings"
 	"sync"
@@ -338,10 +339,17 @@ func (s *Subscription) admit(ev dns.Event) bool {
 		if n < next {
 			return false
 		}
-		if s.next.CompareAndSwap(next, n+ratio) {
+		if s.next.CompareAndSwap(next, n+spacing(ratio)) {
 			return true
 		}
 	}
+}
+
+// spacing is how far on the next exchange to send is: ratio on average, and
+// drawn anew each time. Every nth exactly would fall in step with traffic that
+// repeats, and of two clients taking turns it could show only one.
+func spacing(ratio int64) int64 {
+	return 1 + rand.Int64N(2*ratio-1) //nolint:gosec // G404: which queries are shown is no secret
 }
 
 // ratioFor is what to sample at, given how many exchanges matched in the

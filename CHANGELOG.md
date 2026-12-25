@@ -23,6 +23,11 @@ public API is unstable and may change without a deprecation period.
   filter. It counted only the ones sent to the page, so a flood of thousands a second was
   drawn as a few hundred.
 
+#### Server and API
+
+- A sampled query stream picks the queries it shows at random. It took every nth, which could
+  fall in step with traffic that repeats and show one of two clients and never the other.
+
 ## [0.13.1] - 2026-12-25
 
 ### Changed

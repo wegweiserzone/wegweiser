@@ -290,7 +290,7 @@ func TestSamplingStartsAtTheCapAndSaysSo(t *testing.T) {
 	// ratio rises as the second fills, so a second holding a hundred times the
 	// cap sends about five times it rather than a hundred. Measured at a cap
 	// of 200: 1.5x for a 2x second, 2.9x for 10x, 5.2x for 100x, 7.5x for
-	// 1000x. The second after any of them is held at the cap exactly.
+	// 1000x. The second after any of them is held at about the cap.
 	second := at.Add(time.Second)
 	for range maxRate * 100 {
 		h.Observe(event(func(e *dns.Event) { e.At = second }))
@@ -315,13 +315,14 @@ func TestSamplingStartsAtTheCapAndSaysSo(t *testing.T) {
 			st.Ratio, maxRate*100, maxRate)
 	}
 
-	// At one in a hundred, a thousand more exchanges are ten more sent.
+	// At one in a hundred, a hundred to each one sent, on average: which one
+	// of them it is is drawn, so the count moves a little around the cap.
 	before := st.Sent
-	for range 1000 {
+	for range maxRate*100 - 1 {
 		h.Observe(event(func(e *dns.Event) { e.At = third }))
 	}
-	if got := s.Stats().Sent - before; got != 10 {
-		t.Errorf("%d of 1000 exchanges were sent at a ratio of 100, want 10", got)
+	if got := s.Stats().Sent - before; got < maxRate/5 || got > maxRate*2 {
+		t.Errorf("%d of %d exchanges were sent at a ratio of 100, want about %d", got, maxRate*100-1, maxRate)
 	}
 	if s.Stats().Sampled == 0 {
 		t.Error("nothing was counted as sampled, so the stream cannot say what it left out")
@@ -426,4 +427,39 @@ func TestConcurrentObserveAndClose(t *testing.T) {
 	}
 	close(stop)
 	wg.Wait()
+}
+
+// Two clients taking turns are both shown however the ratio falls: an even one
+// that took every nth exchange would send one of them and never the other.
+func TestSamplingDoesNotFallInStepWithTheTraffic(t *testing.T) {
+	t.Parallel()
+	h := stream.NewHub(stream.Options{MaxRate: 100, Buffer: 4096})
+	s, err := h.Subscribe(stream.Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	const asked = 20_000
+	for sec := range 5 {
+		for i := range asked {
+			h.Observe(event(func(ev *dns.Event) {
+				ev.At = at.Add(time.Duration(sec) * time.Second)
+				if i%2 == 0 {
+					ev.Client = netip.MustParseAddrPort("192.0.2.51:41234")
+				}
+			}))
+		}
+	}
+
+	var even int
+	sent := len(s.Events())
+	for range sent {
+		if next(t, s).Client.Addr() == netip.MustParseAddr("192.0.2.51") {
+			even++
+		}
+	}
+	if share := float64(even) / float64(sent); share < 0.35 || share > 0.65 {
+		t.Errorf("%d of %d sent came from one of two clients taking turns, want about half", even, sent)
+	}
 }
