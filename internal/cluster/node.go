@@ -547,7 +547,11 @@ type Status struct {
 // member that has stopped is the exception: Raft went on counting entries it
 // refused, and the store says where it really is.
 func (n *Node) Status(ctx context.Context) (Status, error) {
-	st := Status{Applied: n.raft.AppliedIndex(), Committed: n.raft.CommitIndex(), Removed: n.removed()}
+	// Raft learns the commit index from a leader, so a member back from a
+	// snapshot with none to hear from knows of nothing committed; what it
+	// carried out was committed all the same.
+	applied := n.raft.AppliedIndex()
+	st := Status{Applied: applied, Committed: max(n.raft.CommitIndex(), applied), Removed: n.removed()}
 	if s, ok := n.Stalled(); ok {
 		held, err := n.machine.store.AppliedIndex(ctx)
 		if err != nil {

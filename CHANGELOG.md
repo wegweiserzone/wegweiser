@@ -15,6 +15,13 @@ public API is unstable and may change without a deprecation period.
 - `weg findings --help` names every rule it looks for; the leader contact was missing from
   the list.
 
+#### Cluster
+
+- A member back from a restart with no leader to hear from said it had applied more of the
+  log than was committed, as in `applied 5 of 0`: in `weg cluster status`, on the *Cluster*
+  page and as `committed` in `GET /api/v1/cluster`. What it has carried out now counts as
+  committed.
+
 ## [0.13.0] - 2026-12-25
 
 ### Added

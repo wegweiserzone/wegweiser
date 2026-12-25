@@ -163,6 +163,28 @@ func TestAFollowerSaysHowLongAgoItHeardTheLeader(t *testing.T) {
 
 // D61: a member that comes back to a cluster nobody else is left in has heard
 // from no leader since it started, and that silence counts from the start.
+// A member back without a leader knows nothing committed past what it holds,
+// and what it holds was committed: it is never ahead of its own count.
+func TestAMemberBackWithoutALeaderIsNotAheadOfItsLog(t *testing.T) {
+	t.Parallel()
+	a, b, c := threeVoters(t)
+	propose(t, a, "example.com.")
+	holds(t, c, 1)
+	// A snapshot is what a restart starts from, so it is what c holds again.
+	snapshot(t, c)
+	a.stop(t)
+	b.stop(t)
+	c = c.restart(t, c.store)
+
+	st, err := c.node.Status(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Applied == 0 || st.Committed < st.Applied {
+		t.Errorf("c says applied %d of %d, want what it holds counted as committed", st.Applied, st.Committed)
+	}
+}
+
 func TestAMemberThatHearsNoLeaderAfterARestartSaysSo(t *testing.T) {
 	t.Parallel()
 	a, b, c := threeVoters(t)
