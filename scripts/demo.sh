@@ -104,8 +104,9 @@ ask() {
     AAAA) qtype='\x00\x1c' ;;
     ANY) qtype='\x00\xff' ;;
   esac
-  # An identifier, no flags, one question (RFC 1035 §4.1.1).
-  packet=$(printf '\\x%02x\\x%02x' $((RANDOM % 256)) $((RANDOM % 256)))
+  # An identifier, no flags, one question (RFC 1035 §4.1.1). Its bytes start at
+  # 128, because a newline among them makes bash send the packet in two pieces.
+  packet=$(printf '\\x%02x\\x%02x' $((128 + RANDOM % 128)) $((128 + RANDOM % 128)))
   packet+='\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00'
   for label in ${name//./ }; do
     packet+=$(printf '\\x%02x' "${#label}")$label
