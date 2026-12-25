@@ -205,3 +205,17 @@ test("on a narrow screen the sections open from a button", async ({ page, server
   // Nothing on the page runs off its side.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+// The overview's five numbers stand in full on a phone, rather than in a strip
+// that hides the last of them past its edge.
+test("on a narrow screen the overview shows all five numbers", async ({ page, server }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, server);
+
+  for (const label of ["Uptime", "Zones", "Records", "Answered", "Right now"]) {
+    const box = await page.locator("dt", { hasText: label }).locator("..").boundingBox();
+    expect(box, label).not.toBeNull();
+    expect(box!.x, label).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width, label).toBeLessThanOrEqual(390);
+  }
+});

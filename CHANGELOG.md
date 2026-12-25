@@ -22,6 +22,11 @@ public API is unstable and may change without a deprecation period.
   page and as `committed` in `GET /api/v1/cluster`. What it has carried out now counts as
   committed.
 
+#### Web
+
+- On a phone the overview's five numbers stand in two rows. They used to run off the side of
+  the screen, and the last two were reached only by scrolling the strip.
+
 ## [0.13.0] - 2026-12-25
 
 ### Added

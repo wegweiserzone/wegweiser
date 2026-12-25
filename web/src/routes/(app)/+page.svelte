@@ -269,7 +269,15 @@
   </ul>
 {/if}
 
-<dl class="flex shrink-0 items-stretch overflow-x-auto border-b border-line bg-surface">
+<!--
+  On a phone the five numbers stand in two rows rather than run off the side:
+  the three short ones above, and below them the two that grow.
+-->
+<dl
+  class="flex shrink-0 items-stretch overflow-x-auto border-b border-line bg-surface
+         max-sm:grid max-sm:grid-cols-6 max-sm:gap-px max-sm:bg-line-soft
+         max-sm:*:col-span-2 max-sm:*:nth-[n+4]:col-span-3"
+>
   <Metric label="Uptime">{uptime}</Metric>
   <Metric label="Zones">{health?.zones ?? "—"}</Metric>
   <Metric label="Records">{health?.records?.toLocaleString("en") ?? "—"}</Metric>
