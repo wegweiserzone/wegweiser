@@ -356,9 +356,14 @@ func TestNotifyReportsWhatBecameOfIt(t *testing.T) {
 	silent := newSecondary(t, 1000)
 
 	var seen steps
+	// Two attempts a quarter of a second apart: the silent one is given up on
+	// soon, and the one that answers has time to, however loaded the machine.
+	// At the ten milliseconds the others use, a reply late by twenty counted
+	// as never given.
 	n := startNotifier(t, NotifyConfig{
 		Targets:  []NotifyTarget{{Addr: answers.addr}, {Addr: silent.addr}},
 		Attempts: 2,
+		Interval: 250 * time.Millisecond,
 		OnError:  func(error) {},
 		Observe:  seen.observe,
 	})

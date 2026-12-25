@@ -281,9 +281,9 @@ func TestProbeReportsASecondaryThatDoesNotAnswer(t *testing.T) {
 	if ev.Outcome != ProbeSilent {
 		t.Errorf("the secondary is %s, want %s", ev.Outcome, ProbeSilent)
 	}
-	if sec.questions() == 0 {
-		t.Error("nothing was asked")
-	}
+	// The question can still be on its way to the secondary's reader when the
+	// prober has given up on it, so the count is waited for rather than read.
+	waitFor(t, "the secondary to have been asked", func() bool { return sec.questions() > 0 })
 }
 
 func TestProbeSaysNothingWhileANotificationIsOutstanding(t *testing.T) {
