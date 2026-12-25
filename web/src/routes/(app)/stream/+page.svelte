@@ -401,7 +401,7 @@
             {/if}
           </td>
           <td class="num px-3 py-1.5 text-right text-ink-mute">{row.size}</td>
-          <td class="num px-3 py-1.5 pr-5 text-right">
+          <td class="num px-3 py-1.5 pr-5 text-right whitespace-nowrap">
             <span class="flex items-center justify-end gap-2">
               <span
                 class="h-[3px] shrink-0 rounded-full {row.latencyUs > 250

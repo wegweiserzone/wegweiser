@@ -43,6 +43,8 @@ public API is unstable and may change without a deprecation period.
 - While the query stream samples, *Queries per second* counts every query that matched the
   filter. It counted only the ones sent to the page, so a flood of thousands a second was
   drawn as a few hundred.
+- A row of the query stream stays one line high where it names a client and the resolver that
+  asked for it. On a small laptop the latency broke in two, with its unit below the number.
 
 #### Server and API
 

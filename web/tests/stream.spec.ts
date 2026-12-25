@@ -209,10 +209,14 @@ test("a query a believed resolver asks for a client shows the client", async ({
     await page.goto(`${server.url}/stream`);
     await expect(page.getByText("Live", { exact: true })).toBeVisible();
 
-    await ask("www.example.com", "192.168.1.23");
+    // The width of a small laptop, and a name as long as the column shows.
+    await page.setViewportSize({ width: 1200, height: 660 });
+    await ask("a-name-as-long-as-the-column-shows.example.com", "192.168.1.23");
 
     const from = page.getByRole("cell", { name: /192\.168\.1\.23\s+via 127\.0\.0\.1/ });
     await expect(from).toBeVisible();
+    // Both addresses take room, and the row stays one line high all the same.
+    expect((await from.boundingBox())?.height).toBeLessThan(40);
   } finally {
     await seed(server, "PATCH", "/settings", { resolvers: [] });
   }
