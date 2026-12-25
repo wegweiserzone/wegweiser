@@ -57,6 +57,16 @@ export interface Chart {
   title: string;
   group: "DNS" | "API" | "Resources" | "Cluster";
   lines: { name: string; label: string; tone: "ink" | "mute" | "crit" }[];
+  /**
+   * quiet is the signal whose zero is a step with nothing to measure, such as
+   * a latency where nothing was asked. The line is carried across such steps,
+   * and broken only where nothing was recorded at all.
+   */
+  quiet?: string;
+  /** share says the lines are shares of quiet, drawn over a minute where a step is shorter. */
+  share?: boolean;
+  /** leads is a signal a leader records too, so a step it holds and the line does not is one led in. */
+  leads?: string;
 }
 
 /**
@@ -75,6 +85,8 @@ export const charts: Chart[] = [
   {
     title: "DNS answers that failed",
     group: "DNS",
+    quiet: "dns.queries",
+    share: true,
     lines: [
       { name: "dns.nxdomain", label: "NXDOMAIN", tone: "ink" },
       { name: "dns.refused", label: "REFUSED", tone: "mute" },
@@ -84,6 +96,7 @@ export const charts: Chart[] = [
   {
     title: "DNS latency",
     group: "DNS",
+    quiet: "dns.queries",
     lines: [
       { name: "dns.p99", label: "p99", tone: "ink" },
       { name: "dns.p50", label: "median", tone: "mute" },
@@ -101,6 +114,7 @@ export const charts: Chart[] = [
   {
     title: "API latency",
     group: "API",
+    quiet: "api.requests",
     lines: [
       { name: "api.p99", label: "p99", tone: "ink" },
       { name: "api.p50", label: "median", tone: "mute" },
@@ -126,6 +140,7 @@ export const charts: Chart[] = [
   {
     title: "Leader contact",
     group: "Cluster",
+    leads: "cluster.unapplied",
     lines: [{ name: "cluster.contact", label: "since last heard", tone: "ink" }],
   },
   {
@@ -141,9 +156,10 @@ export function holds(t: Trends | null, drawn: Chart[]): boolean {
   return (t?.series ?? []).some((s) => names.has(s.name) && latest(s) >= 0);
 }
 
-/** signalsOf is every signal a set of charts draws. */
+/** signalsOf is every signal a set of charts draws, and those they read beside them. */
 export function signalsOf(drawn: Chart[]): string[] {
-  return drawn.flatMap((c) => c.lines.map((l) => l.name));
+  const read = drawn.flatMap((c) => [...c.lines.map((l) => l.name), c.quiet, c.leads]);
+  return [...new Set(read.filter((n): n is string => n !== undefined))];
 }
 
 /**
@@ -158,6 +174,60 @@ export function reading(s: TrendSeries, i: number): number | null {
 export function latest(s: TrendSeries): number {
   for (let i = s.max.length - 1; i >= 0; i--) if (reading(s, i) !== null) return i;
   return -1;
+}
+
+/**
+ * bridges are the stretches a line is carried across, as the steps either
+ * side of each: every step between holds nothing because quiet was zero there,
+ * so there was nothing to measure. A step nothing was recorded in at all
+ * breaks the line, as before.
+ */
+export function bridges(s: TrendSeries, quiet: TrendSeries | undefined): [number, number][] {
+  const out: [number, number][] = [];
+  if (!quiet) return out;
+  let last = -1;
+  let calm = true;
+  for (let i = 0; i < s.max.length; i++) {
+    if (reading(s, i) !== null) {
+      if (last >= 0 && calm && i > last + 1) out.push([last, i]);
+      last = i;
+      calm = true;
+    } else if (reading(quiet, i) !== 0) {
+      calm = false;
+    }
+  }
+  return out;
+}
+
+/**
+ * overAMinute is a share drawn over the minute up to each step, weighed by
+ * what it is a share of: one NXDOMAIN among the few answers of ten seconds
+ * reads as the minute it was part of, not as a fifth of everything. A range
+ * whose steps are a minute or longer is drawn as it was recorded.
+ */
+export function overAMinute(s: TrendSeries, of: TrendSeries, step: number): TrendSeries {
+  const n = Math.round(60 / step);
+  if (n <= 1) return s;
+  const avg = s.max.map((_, i) => {
+    if (reading(of, i) === null) return null;
+    let part = 0;
+    let whole = 0;
+    for (let j = Math.max(0, i - n + 1); j <= i; j++) {
+      const w = reading(of, j);
+      const v = reading(s, j);
+      if (w && v !== null) {
+        part += v * w;
+        whole += w;
+      }
+    }
+    return whole > 0 ? part / whole : null;
+  });
+  return { ...s, avg, max: avg };
+}
+
+/** led says whether a member led at step i: it recorded leads there, and nothing of s. */
+export function led(s: TrendSeries, leads: TrendSeries | undefined, i: number): boolean {
+  return leads !== undefined && reading(s, i) === null && reading(leads, i) !== null;
 }
 
 /** Summary is one series over its range, as `weg trends` prints it. */

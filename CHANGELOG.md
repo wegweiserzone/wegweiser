@@ -21,6 +21,12 @@ public API is unstable and may change without a deprecation period.
 - The *Cluster* page shows this server's log as *Current* or as so many entries behind. The
   exact entries are in the tooltip, where a log of millions of writes no longer crowds the
   page.
+- At the *1h* range, the share of DNS answers that failed is drawn over the minute before
+  each point, weighted by how many answers there were. With a handful of answers every ten
+  seconds the line jumped between nothing and all of them.
+- DNS latency, API latency and the failed answers are joined by a dashed line across steps
+  in which nothing was asked, where they used to fall apart into dots. A step in which the
+  server recorded nothing still breaks the line.
 
 ### Fixed
 
@@ -38,6 +44,8 @@ public API is unstable and may change without a deprecation period.
 
 #### Web
 
+- On the leader, *Leader contact* in the trends says *Is the leader*. It used to show the
+  last contact the member had while it still followed.
 - On a phone the overview's five numbers stand in two rows. They used to run off the side of
   the screen, and the last two were reached only by scrolling the strip.
 

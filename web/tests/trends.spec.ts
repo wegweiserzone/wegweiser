@@ -1,6 +1,44 @@
-import { millis, value } from "#lib/trends.ts";
+import { bridges, led, millis, overAMinute, value } from "#lib/trends.ts";
+import type { TrendSeries } from "#lib/trends.ts";
 
 import { expect, signIn, test } from "./fixtures";
+
+/** series is a signal whose steps are the values given, each its own mean and highest. */
+const series = (name: string, values: (number | null)[]): TrendSeries => ({
+  name,
+  unit: "",
+  peak: false,
+  avg: values,
+  max: values,
+});
+
+test("a line is carried across steps with nothing to measure, and broken where nothing was recorded", () => {
+  // The share has a value where something was asked. Between the first two
+  // readings nothing was; before the third the server recorded nothing at all.
+  const share = series("dns.nxdomain", [10, null, null, 20, null, 30]);
+  const asked = series("dns.queries", [2, 0, 0, 2, null, 2]);
+  expect(bridges(share, asked)).toEqual([[0, 3]]);
+  expect(bridges(share, undefined)).toEqual([]);
+});
+
+test("a share is drawn over the minute before each step, weighed by what it is a share of", () => {
+  const share = series("dns.nxdomain", [0, 50, null, 0, null]);
+  const answered = series("dns.queries", [9, 1, 0, 10, null]);
+  const got = overAMinute(share, answered, 10);
+  // One failed of ten answered, then nothing asked, then ten more answered
+  // well; the step the server recorded nothing in stays empty.
+  expect(got.avg).toEqual([0, 5, 5, 2.5, null]);
+  expect(got.max).toEqual(got.avg);
+  // A minute's step is already a minute.
+  expect(overAMinute(share, answered, 60)).toBe(share);
+});
+
+test("a step a member recorded without a leader contact is one it led in", () => {
+  const contact = series("cluster.contact", [null, 30, null]);
+  const unapplied = series("cluster.unapplied", [0, 0, null]);
+  expect([0, 1, 2].map((i) => led(contact, unapplied, i))).toEqual([true, false, false]);
+  expect(led(contact, undefined, 0)).toBe(false);
+});
 
 test("a small value keeps its digits rather than reading as none", () => {
   // A rare drop or an idle CPU rounded to "0" reads as nothing having happened.
@@ -136,6 +174,30 @@ test("the overview draws DNS over the day, and leads to the rest", async ({ page
   await trends.getByRole("link", { name: "All trends" }).click();
   await expect(page).toHaveURL(/\/trends\?range=1d$/);
   await expect(page.getByRole("slider", { name: "API latency over the last 1d" })).toBeVisible();
+});
+
+// The leader has nobody to hear from, so its contact reads as leading rather
+// than as the last one it had while it followed.
+test("a member that leads now says so where its contact would be", async ({ page, server }) => {
+  await page.route("**/api/v1/trends?*", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    for (const s of json.series) {
+      const n = s.avg.length;
+      if (s.name === "cluster.contact") [s.avg[n - 4], s.max[n - 4]] = [40, 40];
+      if (s.name === "cluster.unapplied") for (const i of [n - 4, n - 2, n - 1]) [s.avg[i], s.max[i]] = [0, 0];
+    }
+    await route.fulfill({ response, json });
+  });
+  await signIn(page, server);
+  await page.getByLabel("Sections").getByRole("link", { name: "Trends" }).click();
+
+  const contact = page.getByRole("region", { name: "Leader contact" });
+  await expect(contact).toContainText("Is the leader");
+  await expect(page.getByRole("slider", { name: "Leader contact over the last 1h" })).toHaveAttribute(
+    "aria-valuetext",
+    /: Is the leader$/,
+  );
 });
 
 // D61: the cluster's signals are a group of their own, there only where the

@@ -394,7 +394,14 @@
 
     <div class="grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-3">
       {#each drawn as chart (chart.title)}
-        <TrendChart title={chart.title} lines={chart.lines} {trends} bind:cursor />
+        <TrendChart
+          title={chart.title}
+          lines={chart.lines}
+          quiet={chart.quiet}
+          share={chart.share}
+          {trends}
+          bind:cursor
+        />
       {/each}
     </div>
   </section>

@@ -5,13 +5,16 @@
    * The line is the mean of each step and the pale band above it reaches to
    * the highest value the step saw, so a spike a mean would hide stays in
    * sight. A quantile is drawn at its highest, because it has no mean. A step
-   * nothing was recorded in breaks the line rather than drawing zero.
+   * nothing was recorded in breaks the line rather than drawing zero; a step
+   * with nothing to measure, where quiet was zero, is crossed by a dashed one.
+   * A share is drawn over a minute where the steps are shorter, because one
+   * failed answer among a few would otherwise read as a fifth of everything.
    *
    * The cursor is shared: every chart on a page shows the moment the pointer
    * or the arrow keys are on in any of them.
    */
   import type { TrendRange, Trends } from "#lib/trends.ts";
-  import { at, ceiling, latest, moment, reading, summarise, tick, value } from "#lib/trends.ts";
+  import { at, bridges, ceiling, latest, led, moment, overAMinute, reading, summarise, tick, value } from "#lib/trends.ts";
 
   type Tone = "ink" | "mute" | "crit";
 
@@ -20,6 +23,9 @@
     trends,
     lines,
     note,
+    quiet,
+    share = false,
+    leads,
     cursor = $bindable(null),
   }: {
     title: string;
@@ -28,6 +34,12 @@
     lines: { name: string; label: string; tone: Tone }[];
     /** A number for the header that is not drawn, such as the disk left. */
     note?: string;
+    /** The signal whose zero is a step with nothing to measure (Chart.quiet). */
+    quiet?: string;
+    /** The lines are shares of quiet (Chart.share). */
+    share?: boolean;
+    /** A signal a leader records too (Chart.leads). */
+    leads?: string;
     /** The step under the cursor, shared between the charts of a page. */
     cursor?: number | null;
   } = $props();
@@ -43,10 +55,17 @@
 
   let width = $state(0);
 
+  const named = (name: string | undefined) => (name ? trends?.series.find((x) => x.name === name) : undefined);
+  const weight = $derived(named(quiet));
+  const leader = $derived(named(leads));
+  /** minute says the shares are drawn over a minute rather than as each step recorded them. */
+  const minute = $derived(Boolean(share && weight && trends && trends.step < 60));
+
   const drawn = $derived(
     lines.flatMap((l) => {
-      const s = trends?.series.find((x) => x.name === l.name);
-      return s ? [{ ...l, s }] : [];
+      const s = named(l.name);
+      if (!s) return [];
+      return [{ ...l, s: minute && weight && trends ? overAMinute(s, weight, trends.step) : s }];
     }),
   );
   const unit = $derived(drawn[0]?.s.unit ?? "");
@@ -60,6 +79,8 @@
     ),
   );
   const empty = $derived(drawn.every((d) => latest(d.s) < 0));
+  /** ledThroughout is a member that led the whole range, and so has no contact to draw. */
+  const ledThroughout = $derived(empty && leader !== undefined && latest(leader) >= 0);
 
   const x = (i: number) => (steps > 1 ? (i / (steps - 1)) * width : 0);
   const y = (v: number) => high - (v / top) * (high - 6);
@@ -102,7 +123,14 @@
 
   const shapes = $derived(
     width > 0
-      ? drawn.map((d) => ({ ...d, line: path((i) => reading(d.s, i)), band: d.s.peak ? "" : area(d.s) }))
+      ? drawn.map((d) => ({
+          ...d,
+          line: path((i) => reading(d.s, i)),
+          band: d.s.peak ? "" : area(d.s),
+          bridge: bridges(d.s, weight)
+            .map(([a, b]) => `M${x(a)},${y(reading(d.s, a) ?? 0)}L${x(b)},${y(reading(d.s, b) ?? 0)}`)
+            .join(""),
+        }))
       : [],
   );
 
@@ -110,11 +138,16 @@
     steps > 1 && trends ? [0, 1 / 3, 2 / 3, 1].map((f) => Math.round(f * (steps - 1))) : [],
   );
 
-  /** shown is the step the legend reads: the cursor's, or each series' latest. */
+  /**
+   * readout is the step the legend reads: the cursor's, or each series'
+   * latest. Beside a signal a leader records too, the latest is the newest
+   * step of either, so a member that leads now is not read at its last contact.
+   */
   const readout = $derived(
     drawn.map((d) => {
-      const i = cursor ?? latest(d.s);
-      return { ...d, v: i >= 0 && i < steps ? reading(d.s, i) : null };
+      const i = cursor ?? Math.max(latest(d.s), leader ? latest(leader) : -1);
+      const ok = i >= 0 && i < steps;
+      return { ...d, v: ok ? reading(d.s, i) : null, leading: ok && led(d.s, leader, i) };
     }),
   );
 
@@ -155,13 +188,18 @@
     {#if unit && unit !== "B"}<span class="num -ml-2.5 text-[11px] text-ink-faint">{unit}</span>{/if}
     {#each readout as r (r.name)}
       <span class="flex items-baseline gap-1.5 text-[12px]">
-        {#if drawn.length > 1}
-          <span class="inline-block h-0.5 w-3 self-center rounded-full {key[r.tone]}" aria-hidden="true"></span>
+        {#if r.leading}
+          <span class="text-ink-faint" title="The leader has nobody to hear from">Is the leader</span>
+        {:else}
+          {#if drawn.length > 1}
+            <span class="inline-block h-0.5 w-3 self-center rounded-full {key[r.tone]}" aria-hidden="true"></span>
+          {/if}
+          <span class="num text-ink">{value(r.v, unit)}</span>
+          <span class="text-ink-mute">{r.label}</span>
         {/if}
-        <span class="num text-ink">{value(r.v, unit)}</span>
-        <span class="text-ink-mute">{r.label}</span>
       </span>
     {/each}
+    {#if minute}<span class="text-[11px] text-ink-faint">each over the minute before</span>{/if}
     {#if note}<span class="num ml-auto text-[12px] text-ink-mute">{note}</span>{/if}
   </div>
 
@@ -178,7 +216,7 @@
       aria-valuenow={cursor ?? Math.max(0, steps - 1)}
       aria-valuetext={trends && steps > 0
         ? `${moment(at(trends, cursor ?? steps - 1), range, true)}: ` +
-          readout.map((r) => `${value(r.v, unit)} ${r.label}`).join(", ")
+          readout.map((r) => (r.leading ? "Is the leader" : `${value(r.v, unit)} ${r.label}`)).join(", ")
         : "nothing recorded yet"}
       onpointermove={point}
       onpointerleave={() => (cursor = null)}
@@ -194,6 +232,9 @@
 
       {#each shapes as s (s.name)}
         {#if s.band}<path d={s.band} class={band[s.tone]} />{/if}
+        {#if s.bridge}
+          <path d={s.bridge} class="fill-none {stroke[s.tone]}" stroke-width="1" stroke-dasharray="2 3" opacity="0.6" />
+        {/if}
         <path
           d={s.line}
           class="fill-none {stroke[s.tone]}"
@@ -226,7 +267,11 @@
       {/if}
     </svg>
 
-    {#if empty}
+    {#if ledThroughout}
+      <p class="pointer-events-none absolute inset-x-0 top-8 text-center text-[12px] text-ink-faint">
+        Led throughout this range, with nobody to hear from.
+      </p>
+    {:else if empty}
       <p class="pointer-events-none absolute inset-x-0 top-8 text-center text-[12px] text-ink-faint">
         Nothing recorded in this range yet.
       </p>

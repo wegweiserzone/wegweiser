@@ -138,6 +138,9 @@
           <TrendChart
             title={chart.title}
             lines={chart.lines}
+            quiet={chart.quiet}
+            share={chart.share}
+            leads={chart.leads}
             {trends}
             bind:cursor
             note={chart.title === "Storage" ? free : undefined}
