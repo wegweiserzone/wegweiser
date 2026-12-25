@@ -126,7 +126,10 @@ test("each member says its version and how closely it follows", async ({ page, s
   await expect(row("ns2")).toContainText("40 ms");
   await expect(row("ns2")).toContainText("answered in under 1 ms");
   await expect(row("ns1")).not.toContainText(" ms");
+  // The leader has nobody to hear from, and says so; one that did not answer does not.
+  await expect(row("ns1").getByText("Is the leader")).toHaveAttribute("title", "The leader has nobody to hear from");
   await expect(row("ns3")).not.toContainText("answered");
+  await expect(row("ns3")).not.toContainText("Is the leader");
 
   // Asked again, the page draws what it was told, and a late leader reads late.
   await expect(row("ns2").getByLabel(/Leader contact of ns2/)).toHaveCount(0);

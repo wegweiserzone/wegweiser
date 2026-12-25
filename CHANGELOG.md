@@ -86,7 +86,7 @@ public API is unstable and may change without a deprecation period.
 
 - *Cluster* shows the version each member runs, marked where it is not this server's, and
   how long ago each member last heard from its leader, marked late from half a second on.
-  Beside it stand how long the member took to answer and a line of the last five minutes,
+  The leader, which has nobody to hear from, says so. Beside it stand how long the member took to answer and a line of the last five minutes,
   drawn from what the page was told each time it asked. A member behind reads "3 entries
   behind" where it read "3 behind" (D61).
 - The overview fits on one screen: what is wrong, the numbers, DNS over the last day and the

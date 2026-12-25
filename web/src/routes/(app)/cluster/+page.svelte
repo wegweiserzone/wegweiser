@@ -425,6 +425,8 @@
         <td class="num px-3 py-1.5">
           {#if contact != null}
             <span class={late(contact)}>{millis(contact)}</span>
+          {:else if m.leader}
+            <span class="text-ink-faint" title="The leader has nobody to hear from">Is the leader</span>
           {:else}
             <span class="text-ink-faint">—</span>
           {/if}
