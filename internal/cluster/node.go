@@ -405,13 +405,17 @@ func (n *Node) Bootstrap() error {
 
 // AddVoter makes the member at addr a voter.
 func (n *Node) AddVoter(id, addr string) error {
-	return n.membership(n.raft.AddVoter(raft.ServerID(id), raft.ServerAddress(addr), 0, membershipTimeout))
+	return n.membership(func() raft.IndexFuture {
+		return n.raft.AddVoter(raft.ServerID(id), raft.ServerAddress(addr), 0, membershipTimeout)
+	})
 }
 
 // AddNonvoter makes the member at addr one that receives the log and does not
 // vote (docs/decisions/d25-cluster-shape.md).
 func (n *Node) AddNonvoter(id, addr string) error {
-	return n.membership(n.raft.AddNonvoter(raft.ServerID(id), raft.ServerAddress(addr), 0, membershipTimeout))
+	return n.membership(func() raft.IndexFuture {
+		return n.raft.AddNonvoter(raft.ServerID(id), raft.ServerAddress(addr), 0, membershipTimeout)
+	})
 }
 
 // Remove takes a member out of the cluster. Leaving is an act rather than an
@@ -440,14 +444,20 @@ func (n *Node) Remove(id string) error {
 	if err := n.keepsWitnessesFew(id, false); err != nil {
 		return err
 	}
-	return n.membership(n.raft.RemoveServer(raft.ServerID(id), 0, membershipTimeout))
+	return n.membership(func() raft.IndexFuture {
+		return n.raft.RemoveServer(raft.ServerID(id), 0, membershipTimeout)
+	})
 }
 
-func (n *Node) membership(f raft.IndexFuture) error {
+// membership makes a change to who is in the cluster, unless this member has
+// left. It is asked before the change is made: Raft takes a configuration up
+// as soon as it is in the log, so a leader removing itself would otherwise
+// read as having left before its own removal had been answered.
+func (n *Node) membership(change func() raft.IndexFuture) error {
 	if err := n.Left(); err != nil {
 		return err
 	}
-	if err := f.Error(); err != nil {
+	if err := change().Error(); err != nil {
 		if errors.Is(err, raft.ErrNotLeader) {
 			return ErrNotLeader
 		}

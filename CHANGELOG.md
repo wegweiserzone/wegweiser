@@ -86,13 +86,22 @@ public API is unstable and may change without a deprecation period.
 
 - *Cluster* shows the version each member runs, marked where it is not this server's, and
   how long ago each member last heard from its leader, marked late from half a second on.
-  The leader, which has nobody to hear from, says so. Beside it stand how long the member took to answer and a line of the last five minutes,
-  drawn from what the page was told each time it asked. A member behind reads "3 entries
-  behind" where it read "3 behind" (D61).
+  The leader, which has nobody to hear from, says so. Beside the contact stand how long the
+  member took to answer and a line of the last five minutes, drawn from what the page was
+  told each time it asked. A member behind reads "3 entries behind" where it read "3 behind"
+  (D61).
 - The overview fits on one screen: what is wrong, the numbers, DNS over the last day and the
   recent changes. What the process has answered since it started moved to *Trends*. The
   queries per second of the last two minutes are gone, and so is *This session* with the age
   of the snapshot: the rail names the session, and pointing at the name says when it ends.
+
+### Fixed
+
+#### Cluster
+
+- A leader that took itself out, with `weg cluster leave` or `weg cluster remove`, could be
+  told it had failed although it had left: the check whether it had already left came after
+  the change it was checking for. It now comes before.
 
 ## [0.12.0] - 2026-12-17
 

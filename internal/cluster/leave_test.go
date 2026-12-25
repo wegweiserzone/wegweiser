@@ -84,6 +84,28 @@ func TestALeaderCanLeave(t *testing.T) {
 	}
 }
 
+// Raft takes a configuration up as soon as it is in the log, so a leader that
+// has removed itself reads as having left the moment the change is made. That
+// is the change succeeding, and is not refused once it is done.
+func TestALeaderTakenOutByItsOwnChangeIsNotRefusedForIt(t *testing.T) {
+	t.Parallel()
+	a, _, _ := threeVoters(t)
+
+	err := a.node.membership(func() raft.IndexFuture {
+		f := a.node.raft.RemoveServer(raft.ServerID(a.id), 0, membershipTimeout)
+		if ferr := f.Error(); ferr != nil {
+			t.Fatalf("remove a: %v", ferr)
+		}
+		if !errors.Is(a.node.Left(), ErrRemoved) {
+			t.Fatal("a does not read as left once its removal is in the log")
+		}
+		return f
+	})
+	if err != nil {
+		t.Errorf("a removing itself: %v, want it done", err)
+	}
+}
+
 func TestARemovalNeedsAMemberToRemoveAndLeavesAVoter(t *testing.T) {
 	t.Parallel()
 	a := startAlone(t, "a")
