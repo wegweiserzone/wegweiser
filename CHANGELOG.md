@@ -18,6 +18,10 @@ public API is unstable and may change without a deprecation period.
   cluster with the sum over every member. The lists hold client addresses, so they are kept
   in memory alone: they are in no database and no backup, and a restart empties them.
 
+#### CLI
+
+- `weg query top` lists who asked for what most.
+
 ### Changed
 
 #### Web

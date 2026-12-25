@@ -22,17 +22,19 @@ func newQueryCommand(opts *options) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "query",
 		Aliases: []string{"q"},
-		Short:   "Watch the queries the server is answering",
-		Long: "Watch the queries the server is answering, as it answers them. The\n" +
-			"stream comes over the API, so it works from any machine that reaches it.",
+		Short:   "Watch the queries the server is answering, and who asks most",
+		Long: "Watch the queries the server is answering, as it answers them, or list who\n" +
+			"asked for what most. Both come over the API, so they work from any machine\n" +
+			"that reaches it.",
 		Args: usageArgs(cobra.NoArgs),
 		Example: "  weg query tail\n" +
-			"  weg query tail --name example.com.",
+			"  weg query tail --name example.com.\n" +
+			"  weg query top",
 		RunE: func(c *cobra.Command, _ []string) error { return c.Help() },
 	}
 	f.register(cmd)
 
-	cmd.AddCommand(newQueryTailCommand(opts, &f))
+	cmd.AddCommand(newQueryTailCommand(opts, &f), newQueryTopCommand(opts, &f))
 	return cmd
 }
 
