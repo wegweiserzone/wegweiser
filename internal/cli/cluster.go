@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -229,17 +230,20 @@ func printClusterStatus(w io.Writer, p *output.Printer, st *gen.ClusterStatus) e
 		return err
 	}
 
-	state := "current"
+	// The log grows with every write, so a member that is current says the one
+	// entry it is at, and only one that is behind says both.
+	state := "current at entry " + grouped(st.Applied)
 	if st.Applied < st.Committed {
-		state = p.Paint(output.ColorYellow, fmt.Sprintf("%d entries behind", st.Committed-st.Applied))
+		state = p.Paint(output.ColorYellow, grouped(st.Committed-st.Applied)+" entries behind") +
+			fmt.Sprintf(": applied %s of %s", grouped(st.Applied), grouped(st.Committed))
 	}
 	if v := verdict(p, st); v != "" {
 		if _, err := fmt.Fprintf(w, "%s  %s\n", p.Paint(output.ColorDim, "cluster"), v); err != nil {
 			return err
 		}
 	}
-	if _, err := fmt.Fprintf(w, "%s    %s at %s, applied %d of %d, %s\n\n", p.Paint(output.ColorDim, "asked"),
-		st.Self.Id, st.Self.Address, st.Applied, st.Committed, state); err != nil {
+	if _, err := fmt.Fprintf(w, "%s    %s at %s, %s\n\n", p.Paint(output.ColorDim, "asked"),
+		st.Self.Id, st.Self.Address, state); err != nil {
 		return err
 	}
 
@@ -293,9 +297,18 @@ func progress(p *output.Printer, g *gen.ClusterProgress, furthest int64) string 
 	case g.Removed:
 		return p.Paint(output.ColorRed, "left")
 	case g.Applied < furthest:
-		return p.Paint(output.ColorYellow, fmt.Sprintf("%d entries behind", furthest-g.Applied))
+		return p.Paint(output.ColorYellow, grouped(furthest-g.Applied)+" entries behind")
 	}
 	return "current"
+}
+
+// grouped is a log entry as a person reads a long number: 1,234,567.
+func grouped(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 // versionOf is the version a member said it runs, marked where it differs

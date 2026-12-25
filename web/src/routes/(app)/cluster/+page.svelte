@@ -117,6 +117,9 @@
     return Boolean(v && status?.version && v !== status.version && m.role !== "witness");
   }
 
+  /** grouped is a log entry as a person reads a long number. */
+  const grouped = (n: number) => n.toLocaleString("en");
+
   /** late is how a leader contact reads: late from 500 ms, lost from 5 s, as the finding has it. */
   const late = (ms: number) => (ms > 5000 ? "text-crit" : ms > 500 ? "text-warn" : "text-ink");
 
@@ -140,7 +143,7 @@
       };
     }
     if (p.removed) return { label: "Left", tone: "crit" };
-    if (p.applied < furthest) return { label: `${furthest - p.applied} entries behind`, tone: "warn" };
+    if (p.applied < furthest) return { label: `${grouped(furthest - p.applied)} entries behind`, tone: "warn" };
     return { label: "Current", tone: "neutral" };
   }
 
@@ -376,22 +379,25 @@
             <dd class="num text-ink">{status.version}</dd>
           </div>
         {/if}
+        <!-- The log grows with every write, so its entries are under the pointer. -->
         <div>
           <dt class="text-ink-faint">Log</dt>
-          <dd class="num text-ink">
-            {status.applied} of {status.committed} applied
+          <dd class="pt-0.5">
+            {#if out}
+              <Chip tone="crit">Left the cluster</Chip>
+            {:else if status.applied < status.committed}
+              <Chip
+                tone="warn"
+                title="Committed and not yet carried out here: applied {grouped(status.applied)} of {grouped(
+                  status.committed,
+                )}"
+              >
+                {grouped(status.committed - status.applied)} entries behind
+              </Chip>
+            {:else}
+              <Chip title="At entry {grouped(status.applied)}">Current</Chip>
+            {/if}
           </dd>
-        </div>
-        <div class="self-end">
-          {#if out}
-            <Chip tone="crit">Left the cluster</Chip>
-          {:else if status.applied < status.committed}
-            <Chip tone="warn" title="Entries committed and not yet carried out here">
-              {status.committed - status.applied} entries behind
-            </Chip>
-          {:else}
-            <Chip>Current</Chip>
-          {/if}
         </div>
       </dl>
     </section>

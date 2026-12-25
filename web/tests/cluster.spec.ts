@@ -28,11 +28,12 @@ test("a single server says what a cluster would take", async ({ page, server }) 
 /**
  * asMember answers for the cluster as ns1 would, leading ns2 and ns3, and a
  * witness beside them where asked to. ns2 runs an older version, and once
- * opts.late.now is set it hears from ns1 late and answers slower.
+ * opts.late.now is set it hears from ns1 late and answers slower. opts.log is
+ * how far ns1 has got, applied and committed, where that is not 12 of 12.
  */
 async function asMember(
   page: Page,
-  opts: { removed?: boolean; witness?: boolean; late?: { now: boolean } } = {},
+  opts: { removed?: boolean; witness?: boolean; late?: { now: boolean }; log?: [number, number] } = {},
 ) {
   const at = (applied: number, more: object = {}) => ({ applied, committed: 12, removed: false, ...more });
   const members = () =>
@@ -76,8 +77,8 @@ async function asMember(
         self: { id: "ns1", address: "192.0.2.1:8054" },
         replicating: true,
         removed: Boolean(opts.removed),
-        applied: 12,
-        committed: 12,
+        applied: opts.log?.[0] ?? 12,
+        committed: opts.log?.[1] ?? 12,
         version: "0.13.0",
         members: members().filter((m) => !removed.includes(m.id)),
         quorum: opts.removed
@@ -94,6 +95,19 @@ async function asMember(
   });
   return removed;
 }
+
+// A log grows with every write, so the plate says whether this server is
+// current or how far behind it is, and leaves the long numbers to the pointer.
+test("this server's log reads as current or behind, not as two long numbers", async ({ page, server }) => {
+  await asMember(page, { log: [1234560, 1234567] });
+  await signIn(page, server);
+  await page.getByRole("link", { name: "Cluster", exact: true }).click();
+
+  const plate = page.getByRole("region", { name: "This server" });
+  await expect(plate.getByText("7 entries behind")).toHaveAttribute("title", /applied 1,234,560 of 1,234,567/);
+  await expect(plate).not.toContainText("1234567");
+  await expect(plate).not.toContainText("1,234,567");
+});
 
 // D47: how far each member has got, as it said when the page asked.
 test("each member says how far it has got", async ({ page, server }) => {

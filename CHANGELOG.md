@@ -8,6 +8,20 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
+### Changed
+
+#### CLI
+
+- `weg cluster status` says where the member asked stands in the log in one phrase, with
+  long numbers grouped: `current at entry 1,234,567`, or `7 entries behind: applied
+  1,234,560 of 1,234,567`. It used to give both numbers every time.
+
+#### Web
+
+- The *Cluster* page shows this server's log as *Current* or as so many entries behind. The
+  exact entries are in the tooltip, where a log of millions of writes no longer crowds the
+  page.
+
 ### Fixed
 
 #### CLI

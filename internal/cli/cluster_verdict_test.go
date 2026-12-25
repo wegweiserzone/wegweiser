@@ -83,6 +83,39 @@ func TestWarnAboutMajority(t *testing.T) {
 	}
 }
 
+// A log grows with every write, so the line about the member asked gives one
+// number while it is current, grouped, and both only while it is behind.
+func TestClusterStatusReadsALongLog(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		applied, committed int64
+		want               string
+	}{
+		{1234567, 1234567, "asked    ns1 at 192.0.2.1:8054, current at entry 1,234,567"},
+		{1234560, 1234567, "asked    ns1 at 192.0.2.1:8054, 7 entries behind: applied 1,234,560 of 1,234,567"},
+		{59, 59, "asked    ns1 at 192.0.2.1:8054, current at entry 59"},
+	} {
+		st := &gen.ClusterStatus{
+			Replicating: true, Applied: c.applied, Committed: c.committed,
+			Self: gen.ClusterMember{Id: "ns1", Address: "192.0.2.1:8054"},
+		}
+		var out bytes.Buffer
+		p := output.New(&out, new(bytes.Buffer), output.FormatText)
+		if err := printClusterStatus(&out, p, st); err != nil {
+			t.Fatalf("print: %v", err)
+		}
+		var asked string
+		for line := range strings.Lines(out.String()) {
+			if strings.HasPrefix(line, "asked") {
+				asked = strings.TrimRight(line, "\n")
+			}
+		}
+		if asked != c.want {
+			t.Errorf("applied %d of %d reads %q, want %q", c.applied, c.committed, asked, c.want)
+		}
+	}
+}
+
 // D61: the table says each member's version, marking one that differs from
 // the member asked but never the witness, and how long ago each member heard
 // from the leader.
