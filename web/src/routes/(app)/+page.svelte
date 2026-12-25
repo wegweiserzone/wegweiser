@@ -21,6 +21,7 @@
   import { at, charts, loadTrends, moment, rangeFor, signalsOf } from "#lib/trends.ts";
   import type { Trends } from "#lib/trends.ts";
   import { loadFindings, open, said } from "#lib/findings.ts";
+  import { askedAround } from "#lib/traffic.ts";
   import type { ServerFinding, ServerFindings } from "#lib/findings.ts";
 
   /** How often the counters are read again. The rate is the difference. */
@@ -336,7 +337,7 @@
           <!-- The last column is as wide on every row, so the times line up. -->
           <li
             class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 py-1.5
-                   sm:grid-cols-[auto_minmax(0,1fr)_auto_7rem]"
+                   sm:grid-cols-[auto_minmax(0,1fr)_auto_11.5rem]"
           >
             <span class="size-2 rounded-full {f.ended ? 'bg-line' : dot[f.severity]}" aria-hidden="true"></span>
             <span
@@ -355,13 +356,15 @@
                 {ago(f.started)}, {f.ended ? `ended ${ago(f.ended)}` : "still open"}
               </span>
               {#if f.signal}
-                <a
-                  href={inTrends(f)}
-                  class="text-sm text-ink-mute underline-offset-2 hover:text-ink hover:underline
-                         sm:justify-self-end"
-                >
-                  Show in trends
-                </a>
+                {@const asked = f.signal.startsWith("dns.") && askedAround(new Date(f.started))}
+                <span class="flex gap-4 text-sm text-ink-mute sm:justify-self-end">
+                  {#if asked}
+                    <a href={asked} class="underline-offset-2 hover:text-ink hover:underline">Who asked</a>
+                  {/if}
+                  <a href={inTrends(f)} class="underline-offset-2 hover:text-ink hover:underline">
+                    Show in trends
+                  </a>
+                </span>
               {:else}
                 <span class="hidden sm:block"></span>
               {/if}

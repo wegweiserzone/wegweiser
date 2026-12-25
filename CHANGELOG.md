@@ -22,6 +22,13 @@ public API is unstable and may change without a deprecation period.
 
 - `weg query top` lists who asked for what most.
 
+#### Web
+
+- *Traffic* shows who asks, for which zones and names, and with what result, over every
+  server together. A row opens the same queries in the query stream, and a finding about DNS
+  on the overview leads to the lists with *Who asked*.
+- The query stream takes its filter from the address, so a filtered stream can be linked to.
+
 ### Changed
 
 #### Web

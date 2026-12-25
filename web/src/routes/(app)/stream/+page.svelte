@@ -38,11 +38,15 @@
   let paused = $state(false);
   let missed = $state(0);
 
-  // Filters, as the server takes them.
-  let name = $state("");
-  let client = $state("");
-  let type = $state("");
-  let rcode = $state("");
+  // Filters, as the server takes them. The address may name them, which is how
+  // a row of the traffic lists leads here; a type or a code the controls below
+  // cannot show is left out, because a filter nobody can see is a trap.
+  const wanted = (key: string) => page.url.searchParams.get(key) ?? "";
+  const among = (value: string, of: readonly string[]) => (of.includes(value) ? value : "");
+  let name = $state(wanted("name"));
+  let client = $state(wanted("client"));
+  let type = $state(among(wanted("type"), everyType));
+  let rcode = $state(among(wanted("rcode"), rcodes));
 
   const filtered = $derived(Boolean(name || client || type || rcode));
 

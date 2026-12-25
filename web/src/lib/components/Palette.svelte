@@ -38,6 +38,8 @@
     { key: "o", label: "Overview", href: "/" },
     // The r of trends, because the t is the tokens'.
     { key: "r", label: "Trends", href: "/trends" },
+    // The f, because the t, the r and the a before it are taken.
+    { key: "f", label: "Traffic", href: "/traffic" },
     { key: "z", label: "Zones", href: "/zones" },
     { key: "s", label: "Query stream", href: "/stream" },
     { key: "a", label: "Ask", href: "/ask" },

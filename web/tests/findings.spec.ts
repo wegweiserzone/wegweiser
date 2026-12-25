@@ -86,6 +86,9 @@ test("the overview leads with what is wrong, and shows where in the trends", asy
   const ended = list.getByRole("listitem").filter({ hasText: "NXDOMAIN" });
   await expect(ended).toContainText("ended 10 min ago");
   await expect(list.getByRole("listitem").filter({ hasText: "512.0 MiB" })).toContainText("still open");
+  // One about DNS leads to who asked as well; a full disk was asked by nobody.
+  await expect(ended.getByRole("link", { name: "Who asked" })).toHaveAttribute("href", "/traffic?range=1h");
+  await expect(list.getByRole("link", { name: "Who asked" })).toHaveCount(1);
   // Nothing in the trends stands behind a member that did not answer.
   await expect(
     list.getByRole("listitem").filter({ hasText: "Could not ask" }).getByRole("link", { name: "Show in trends" }),
