@@ -3,6 +3,7 @@ package cluster
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/raft"
 )
@@ -135,5 +136,25 @@ func TestAFollowerSaysHowLongAgoItHeardTheLeader(t *testing.T) {
 	c.stop(t)
 	if f, ok := c.node.Following(); ok {
 		t.Errorf("a stopped member follows %+v, want nothing", f)
+	}
+}
+
+// D61: a member that comes back to a cluster nobody else is left in has heard
+// from no leader since it started, and that silence counts from the start.
+func TestAMemberThatHearsNoLeaderAfterARestartSaysSo(t *testing.T) {
+	t.Parallel()
+	a, b, c := threeVoters(t)
+	a.stop(t)
+	b.stop(t)
+	started := time.Now()
+	c = c.restart(t, c.store)
+
+	waitFor(t, "c to have been without a leader for a while", func() bool {
+		f, _ := c.node.Following()
+		return f.Contact > 300*time.Millisecond
+	})
+	f, ok := c.node.Following()
+	if !ok || !f.Heard || f.Contact > time.Since(started) {
+		t.Errorf("c follows %+v, %v, want the time since it started, under %v", f, ok, time.Since(started))
 	}
 }

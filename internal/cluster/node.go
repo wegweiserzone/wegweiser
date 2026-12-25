@@ -106,6 +106,9 @@ type Node struct {
 	addr    raft.ServerAddress
 	report  func(error)
 	log     *slog.Logger
+	// started is when this member came up, the silence a member counts until it
+	// first hears from a leader.
+	started time.Time
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -214,7 +217,7 @@ func Start(cfg NodeConfig) (_ *Node, err error) {
 	n := &Node{
 		raft: r, logs: logs, trans: trans, machine: machine, joins: cfg.Mux.Listener(StreamJoin),
 		id: conf.LocalID, addr: raft.ServerAddress(cfg.Advertise), report: report, tr: cfg.Transport,
-		log: logger, ctx: ctx, cancel: cancel,
+		log: logger, ctx: ctx, cancel: cancel, started: time.Now(),
 	}
 	n.wg.Add(2)
 	go n.watch(leaving)
@@ -568,9 +571,9 @@ func (n *Node) Status(ctx context.Context) (Status, error) {
 // Following is how closely a member follows its leader
 // (docs/decisions/d61-every-member-says-how-closely-it-follows.md).
 type Following struct {
-	// Contact is how long ago this member last heard from the leader. Heard
-	// is false where there is nobody to hear from: on the leader, and on a
-	// member that has not heard from one since it started.
+	// Contact is how long ago this member last heard from the leader, or since
+	// it started where it has heard from none yet. Heard is false on the
+	// leader, which has nobody to hear from.
 	Contact time.Duration
 	Heard   bool
 	// Unapplied is how many entries are committed that this member has not
@@ -589,7 +592,11 @@ func (n *Node) Following() (Following, bool) {
 	if applied, committed := n.raft.AppliedIndex(), n.raft.CommitIndex(); committed > applied {
 		f.Unapplied = committed - applied
 	}
-	if last := n.raft.LastContact(); !n.IsLeader() && !last.IsZero() {
+	if !n.IsLeader() {
+		last := n.raft.LastContact()
+		if last.IsZero() {
+			last = n.started
+		}
 		f.Contact, f.Heard = time.Since(last), true
 	}
 	return f, true

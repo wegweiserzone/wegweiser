@@ -70,4 +70,5 @@ signals only where the server records them.
 
 A member that was taken out without hearing of it believes it is still one, as D46 has it.
 It hears from no leader any more, and the rule says so until it is joined again or run on its
-own.
+own. A member that comes back to a cluster with nobody else left in it has heard from no
+leader at all, and counts its silence from the moment it started.
