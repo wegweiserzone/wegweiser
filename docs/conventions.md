@@ -95,6 +95,7 @@ internal/zonefile/  RFC 1035 §5 presentation format: import and export
 internal/secondary/ Configuration for the other end of a transfer (D34)
 internal/metrics/   Prometheus collectors, fed from the query path's observer
 internal/stream/    Live query stream: per-watcher filters, ring buffer, sampling
+internal/traffic/   Who asked for what over the last day, as top lists in memory (D62)
 internal/store/     Store interface, sqlite/, and postgres/ when it exists
 internal/journal/   Commit and event types: data only, no persistence
 internal/id/        ULID primary keys, assignable before the write that stores them
@@ -145,7 +146,8 @@ accounts signed in through OpenID Connect and LDAP providers
 ([D51](decisions/d51-accounts-come-from-an-identity-provider.md)); CLI core commands; GUI with zone overview, record editor and live query stream; Prometheus
 metrics and `/healthz`; trends of what the server did, kept by every member for a year
 ([D59](decisions/d59-a-server-keeps-its-own-trends.md)), and findings of what in them is wrong
-([D60](decisions/d60-a-server-says-when-something-is-wrong.md)); a single node, or a cluster of them kept in step through Raft, in
+([D60](decisions/d60-a-server-says-when-something-is-wrong.md)); who asked for what, kept for a
+day and in memory alone ([D62](decisions/d62-who-asks-is-kept-for-a-day-in-memory.md)); a single node, or a cluster of them kept in step through Raft, in
 the shape [D25](decisions/d25-cluster-shape.md) gives it, with a write sent to any member
 reaching the leader ([D40](decisions/d40-a-write-reaches-the-leader.md)) and every member
 saying how closely it follows that leader ([D61](decisions/d61-every-member-says-how-closely-it-follows.md)), and a witness

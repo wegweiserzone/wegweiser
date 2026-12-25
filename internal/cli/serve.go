@@ -28,6 +28,7 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/publish"
 	"github.com/wegweiserzone/wegweiser/internal/store/sqlite"
 	"github.com/wegweiserzone/wegweiser/internal/stream"
+	"github.com/wegweiserzone/wegweiser/internal/traffic"
 	"github.com/wegweiserzone/wegweiser/internal/trends"
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
@@ -257,6 +258,14 @@ func runServe(
 	met := metrics.New()
 	tail := stream.NewHub(stream.Options{})
 
+	// Who asks for what, over the last day (D62). It asks the server which
+	// zone covers a name, and the server is built with its observer in it.
+	var srv *dns.Server
+	asked, err := traffic.New(func(n zone.Name) (zone.Name, bool) { return srv.Snapshot().Covering(n) }, time.Now)
+	if err != nil {
+		return err
+	}
+
 	// A node with a cluster section listens on its cluster port from here on,
 	// and its writes go through the member that serves there once it is one
 	// (docs/decisions/d44-starting-and-joining.md).
@@ -287,7 +296,7 @@ func runServe(
 		return err
 	}
 
-	srv := dns.NewServer(dns.Config{
+	srv = dns.NewServer(dns.Config{
 		Addr:          cfg.DNSListen.Value,
 		Limits:        dns.Limits{MaxUDPResponse: cfg.UDPResponseSize.Value},
 		MaxTCPClients: cfg.MaxTCPClients.Value,
@@ -298,12 +307,13 @@ func runServe(
 		// Keys and cookie secrets are copied from the store with everything
 		// else the query path holds, when the publisher first loads.
 		History: applier,
-		// Both consumers of the one hook. Composing them is the wiring's job:
+		// The consumers of the one hook. Composing them is the wiring's job:
 		// the query path answers queries and does not know what anybody wants
 		// to count or watch (architecture §2.9).
 		Observe: func(ev dns.Event) {
 			met.Observe(ev)
 			tail.Observe(ev)
+			asked.Observe(ev)
 		},
 	})
 
@@ -481,6 +491,7 @@ func runServe(
 	recorded.Go(func() {
 		recorder.Run(recording, trendEvery, met.Cumulative, trends.Files(cfg.Database.Value, raftDir), observe, report)
 	})
+	recorded.Go(func() { asked.Run(recording) })
 	defer func() {
 		stopRecording()
 		recorded.Wait()
@@ -496,6 +507,7 @@ func runServe(
 		Certs:       certManager,
 		Trends:      recorder,
 		Findings:    watcher,
+		Traffic:     asked,
 		Metrics:     met,
 		Stream:      tail,
 		UI:          cfg.APIUI.Value,

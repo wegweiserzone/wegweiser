@@ -8,6 +8,16 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
+### Added
+
+#### Server and API
+
+- Every server counts who asks it, and for what, over the last day: the clients, zones and
+  names asked for most, how the queries ended, and which client asked which zone for which
+  type. `GET /queries/top` answers with it for 15 minutes, an hour or 24 hours, and in a
+  cluster with the sum over every member. The lists hold client addresses, so they are kept
+  in memory alone: they are in no database and no backup, and a restart empties them.
+
 ### Changed
 
 #### Web

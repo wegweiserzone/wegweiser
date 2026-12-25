@@ -116,6 +116,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/queries/top": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read who asked for what, over the last day at most
+         * @description The clients, the zones and the names asked for most, how the queries
+         *     ended, and who asked for what, each as a list with the largest count
+         *     first. A client is the one a believed resolver asked for, where it
+         *     named one (docs/decisions/ D50).
+         *
+         *     Each member keeps its own lists, for a day and in memory alone, so a
+         *     restart empties them
+         *     (docs/decisions/d62-who-asks-is-kept-for-a-day-in-memory.md). In a
+         *     cluster the member asked asks every other one, witnesses aside, and
+         *     answers with the sum; `members` says what each contributed, and which
+         *     did not answer.
+         *
+         *     Past two thousand queries a second a member counts a share of them and
+         *     scales it up. `total` stays exact, and `estimated` says that the
+         *     lists are not.
+         */
+        get: operations["getTopQueries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/queries/stream": {
         parameters: {
             query?: never;
@@ -1562,6 +1596,84 @@ export interface components {
              */
             ratio: number;
         };
+        /** @description Who asked for what over a range. */
+        TopQueries: {
+            /** @enum {string} */
+            range: "15m" | "1h" | "24h";
+            /**
+             * Format: date-time
+             * @description Where the lists begin, which is later than the range asked for on a server started since.
+             */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** @description Every query in the range. */
+            total: number;
+            /** @description Whether the lists were scaled up from a share of the queries. */
+            estimated: boolean;
+            /** @description By response code, with `dropped` for the queries nothing was sent for. */
+            outcomes: components["schemas"]["QueryCount"][];
+            /** @description By address, or by network where a believed resolver named only that. */
+            clients: components["schemas"]["QueryCount"][];
+            /** @description By the zone that answered. */
+            zones: components["schemas"]["ZoneQueryCount"][];
+            /** @description By name, in lower case. */
+            names: components["schemas"]["QueryCount"][];
+            /** @description By client, zone, type and response code together. */
+            flows: components["schemas"]["QueryFlow"][];
+            /** @description What each member contributed. A single server is the only one, and has no name. */
+            members: components["schemas"]["TopQueriesMember"][];
+        };
+        /** @description How many queries had one thing in common. */
+        QueryCount: {
+            /** @example 192.0.2.7 */
+            value: string;
+            count: number;
+        };
+        /** @description How many queries asked for a name in a zone. */
+        ZoneQueryCount: {
+            /**
+             * @description The zone, null for names no zone here covers.
+             * @example example.com.
+             */
+            zone: string | null;
+            count: number;
+        };
+        /** @description One client asking one zone for one type, with one result. */
+        QueryFlow: {
+            /** @example 192.0.2.7 */
+            client: string;
+            /**
+             * @description The zone, null for names no zone here covers.
+             * @example example.com.
+             */
+            zone: string | null;
+            /** @example A */
+            type: string;
+            /**
+             * @description The response code, or `dropped` where nothing was sent.
+             * @example NXDOMAIN
+             */
+            outcome: string;
+            count: number;
+        };
+        /** @description One member's part in the lists. */
+        TopQueriesMember: {
+            /**
+             * @description The member, null on a single server.
+             * @example ns2
+             */
+            member: string | null;
+            /** @description The queries it was asked in the range. */
+            total: number;
+            /**
+             * Format: date-time
+             * @description Where its lists begin. Absent where it did not answer.
+             */
+            from?: string;
+            /** @description Why it is missing from the lists, where it is. */
+            trouble?: string;
+        };
         /** @description One range of this member's trends. */
         Trends: {
             /** @enum {string} */
@@ -2958,6 +3070,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerFindings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTopQueries: {
+        parameters: {
+            query?: {
+                /** @description How far back to reach, rounded out to five minutes. */
+                range?: "15m" | "1h" | "24h";
+                /** @description The most entries a list has. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lists. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopQueries"];
                 };
             };
             default: components["responses"]["Problem"];

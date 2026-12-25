@@ -29,6 +29,7 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/metrics"
 	"github.com/wegweiserzone/wegweiser/internal/store"
 	"github.com/wegweiserzone/wegweiser/internal/stream"
+	"github.com/wegweiserzone/wegweiser/internal/traffic"
 	"github.com/wegweiserzone/wegweiser/internal/trends"
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
@@ -176,6 +177,10 @@ type Config struct {
 	// where nothing watches for it, and then the route says so.
 	Findings *findings.Watcher
 
+	// Traffic is who asked this member for what (D62). Nil only where nothing
+	// counts it, and then the route says so.
+	Traffic *traffic.Tally
+
 	// UI decides whether the embedded web interface is served alongside the
 	// API. False serves only the API and answers everything else with a
 	// problem document saying so (docs/decisions/ D16).
@@ -205,6 +210,7 @@ type Server struct {
 	metrics     *metrics.Metrics
 	trends      *trends.Recorder
 	findings    *findings.Watcher
+	traffic     *traffic.Tally
 	unreached   unreached
 
 	// forwardTransport carries writes to the leader; nil without a cluster.
@@ -266,6 +272,7 @@ func New(cfg Config) (*Server, http.Handler, error) {
 		metrics:     cfg.Metrics,
 		trends:      cfg.Trends,
 		findings:    cfg.Findings,
+		traffic:     cfg.Traffic,
 		stream:      cfg.Stream,
 		onError:     cfg.OnError,
 		now:         cfg.Now,

@@ -208,6 +208,47 @@ paths:
               schema: { $ref: "#/components/schemas/ServerFindings" }
         default: { $ref: "#/components/responses/Problem" }
 
+  /queries/top:
+    get:
+      operationId: getTopQueries
+      tags: [queries]
+      summary: Read who asked for what, over the last day at most
+      description: |
+        The clients, the zones and the names asked for most, how the queries
+        ended, and who asked for what, each as a list with the largest count
+        first. A client is the one a believed resolver asked for, where it
+        named one (docs/decisions/ D50).
+
+        Each member keeps its own lists, for a day and in memory alone, so a
+        restart empties them
+        (docs/decisions/d62-who-asks-is-kept-for-a-day-in-memory.md). In a
+        cluster the member asked asks every other one, witnesses aside, and
+        answers with the sum; `members` says what each contributed, and which
+        did not answer.
+
+        Past two thousand queries a second a member counts a share of them and
+        scales it up. `total` stays exact, and `estimated` says that the
+        lists are not.
+      parameters:
+        - name: range
+          in: query
+          description: How far back to reach, rounded out to five minutes.
+          schema:
+            type: string
+            enum: ["15m", "1h", "24h"]
+            default: "1h"
+        - name: limit
+          in: query
+          description: The most entries a list has.
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      responses:
+        "200":
+          description: The lists.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TopQueries" }
+        default: { $ref: "#/components/responses/Problem" }
+
   /queries/stream:
     get:
       operationId: streamQueries
@@ -2163,6 +2204,100 @@ components:
           description: |
             What the stream is sampling at now. 1 is everything; 50 means one
             exchange in fifty is being sent.
+
+    TopQueries:
+      type: object
+      description: Who asked for what over a range.
+      required: [range, from, to, total, estimated, outcomes, clients, zones, names, flows, members]
+      properties:
+        range: { type: string, enum: ["15m", "1h", "24h"] }
+        from:
+          type: string
+          format: date-time
+          description: Where the lists begin, which is later than the range asked for on a server started since.
+        to: { type: string, format: date-time }
+        total: { type: integer, description: Every query in the range. }
+        estimated:
+          type: boolean
+          description: Whether the lists were scaled up from a share of the queries.
+        outcomes:
+          type: array
+          description: By response code, with `dropped` for the queries nothing was sent for.
+          items: { $ref: "#/components/schemas/QueryCount" }
+        clients:
+          type: array
+          description: By address, or by network where a believed resolver named only that.
+          items: { $ref: "#/components/schemas/QueryCount" }
+        zones:
+          type: array
+          description: By the zone that answered.
+          items: { $ref: "#/components/schemas/ZoneQueryCount" }
+        names:
+          type: array
+          description: By name, in lower case.
+          items: { $ref: "#/components/schemas/QueryCount" }
+        flows:
+          type: array
+          description: By client, zone, type and response code together.
+          items: { $ref: "#/components/schemas/QueryFlow" }
+        members:
+          type: array
+          description: What each member contributed. A single server is the only one, and has no name.
+          items: { $ref: "#/components/schemas/TopQueriesMember" }
+
+    QueryCount:
+      type: object
+      description: How many queries had one thing in common.
+      required: [value, count]
+      properties:
+        value: { type: string, example: 192.0.2.7 }
+        count: { type: integer }
+
+    ZoneQueryCount:
+      type: object
+      description: How many queries asked for a name in a zone.
+      required: [zone, count]
+      properties:
+        zone:
+          type: [string, "null"]
+          description: The zone, null for names no zone here covers.
+          example: example.com.
+        count: { type: integer }
+
+    QueryFlow:
+      type: object
+      description: One client asking one zone for one type, with one result.
+      required: [client, zone, type, outcome, count]
+      properties:
+        client: { type: string, example: 192.0.2.7 }
+        zone:
+          type: [string, "null"]
+          description: The zone, null for names no zone here covers.
+          example: example.com.
+        type: { type: string, example: A }
+        outcome:
+          type: string
+          description: The response code, or `dropped` where nothing was sent.
+          example: NXDOMAIN
+        count: { type: integer }
+
+    TopQueriesMember:
+      type: object
+      description: One member's part in the lists.
+      required: [member, total]
+      properties:
+        member:
+          type: [string, "null"]
+          description: The member, null on a single server.
+          example: ns2
+        total: { type: integer, description: The queries it was asked in the range. }
+        from:
+          type: string
+          format: date-time
+          description: Where its lists begin. Absent where it did not answer.
+        trouble:
+          type: string
+          description: Why it is missing from the lists, where it is.
 
     Trends:
       type: object

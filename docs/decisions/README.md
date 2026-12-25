@@ -89,6 +89,7 @@ before it gets a commit; see [CONTRIBUTING.md](../../CONTRIBUTING.md). Keep one 
 | **D59** | [A server keeps its own trends](d59-a-server-keeps-its-own-trends.md) |
 | **D60** | [A server says when something is wrong](d60-a-server-says-when-something-is-wrong.md) |
 | **D61** | [Every member says how closely it follows the leader](d61-every-member-says-how-closely-it-follows.md) |
+| **D62** | [Who asks is kept for a day, in memory](d62-who-asks-is-kept-for-a-day-in-memory.md) |
 
 D18 through D28 were written as architecture decision records in a directory of their own.
 They are the same kind of document and were folded into one series, keeping the dates they
