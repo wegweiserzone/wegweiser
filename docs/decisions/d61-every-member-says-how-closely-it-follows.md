@@ -72,3 +72,7 @@ A member that was taken out without hearing of it believes it is still one, as D
 It hears from no leader any more, and the rule says so until it is joined again or run on its
 own. A member that comes back to a cluster with nobody else left in it has heard from no
 leader at all, and counts its silence from the moment it started.
+
+A witness gives its version and its contact the same way, counted by the same rules, so its
+row reads like any other. It keeps no trends and raises no findings of its own, so a late
+witness shows only where a server asks it.

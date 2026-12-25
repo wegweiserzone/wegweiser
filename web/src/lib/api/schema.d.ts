@@ -2513,7 +2513,7 @@ export interface components {
             committed: number;
             behind?: components["schemas"]["ClusterStall"];
             /**
-             * @description The version this node runs. Absent on a witness and on a member from
+             * @description The version this node runs. Absent on a member or witness from
              *     before it was told (docs/decisions/d61-every-member-says-how-closely-it-follows.md).
              * @example 0.13.0
              */
@@ -2602,7 +2602,7 @@ export interface components {
             removed: boolean;
             behind?: components["schemas"]["ClusterStall"];
             /**
-             * @description The version the member runs. Absent on a witness and on a member from
+             * @description The version the member runs. Absent on a member or witness from
              *     before it was told (docs/decisions/d61-every-member-says-how-closely-it-follows.md).
              * @example 0.13.0
              */

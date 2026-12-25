@@ -32,8 +32,8 @@ public API is unstable and may change without a deprecation period.
   reaches back up to 30 days for findings that have ended (D60, D61).
 - `GET /api/v1/cluster` says which version each member runs, as `version`, and how many
   milliseconds ago it last heard from its leader, as `leaderContactMs`. `answerMs` is how
-  long a member took to answer the one asked. The witness, and a member from before these
-  fields, leaves them out (D61).
+  long a member took to answer the one asked. A witness gives the first two as a server
+  does; a member or witness from before these fields leaves them out (D61).
 
 #### CLI
 
