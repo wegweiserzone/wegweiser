@@ -21,8 +21,9 @@ func newFindingsCommand(opts *options) *cobra.Command {
 		Short: "List what the servers found wrong",
 		Long: "List what each member found unusual in its own trends, newest first: a\n" +
 			"certificate close to expiring, a disk running full, secondaries behind or\n" +
-			"not answering, DNS under load or dropping queries, failing API requests,\n" +
-			"and values far from the member's own last hour. A finding still open says\n" +
+			"not answering, DNS under load or dropping queries, failing API requests, a\n" +
+			"member that has not heard from its leader for half a second or more, and\n" +
+			"values far from the member's own last hour. A finding still open says\n" +
 			"\"still\" where it would say when it ended.\n\n" +
 			"In a cluster the member --server names asks every other one, and lists one\n" +
 			"that does not answer as a finding of its own. --since reaches back up to\n" +

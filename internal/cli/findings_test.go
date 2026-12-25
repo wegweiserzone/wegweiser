@@ -104,6 +104,14 @@ func TestFindingsCommandPrintsATable(t *testing.T) {
 	}
 }
 
+// The help names every rule it looks for, the cluster's among them (D61).
+func TestFindingsHelpNamesTheLeaderContact(t *testing.T) {
+	t.Parallel()
+	if long := newFindingsCommand(&options{}).Long; !strings.Contains(long, "heard from its leader") {
+		t.Errorf("weg findings --help leaves out the leader contact:\n%s", long)
+	}
+}
+
 func TestFindingsCommandSaysWhenNothingIsWrong(t *testing.T) {
 	t.Parallel()
 	srv := watchedServer(t, trends.Point{"cert.days": 90})

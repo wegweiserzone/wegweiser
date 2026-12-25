@@ -8,7 +8,12 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+#### CLI
+
+- `weg findings --help` names every rule it looks for; the leader contact was missing from
+  the list.
 
 ## [0.13.0] - 2026-12-25
 
