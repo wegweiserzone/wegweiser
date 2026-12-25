@@ -25,26 +25,49 @@ test("a single server says what a cluster would take", async ({ page, server }) 
   await expect(page.getByRole("button", { name: "Start a cluster" })).toHaveCount(0);
 });
 
-/** asMember answers for the cluster as ns1 would, leading ns2 and ns3. */
-async function asMember(page: Page, opts: { removed?: boolean } = {}) {
-  const at = (applied: number) => ({ applied, committed: 12, removed: false });
-  const members = [
-    {
-      id: "ns1",
-      address: "192.0.2.1:8054",
-      role: "voter",
-      leader: !opts.removed,
-      progress: at(12),
-    },
-    { id: "ns2", address: "192.0.2.2:8054", role: "voter", leader: false, progress: at(9) },
-    {
-      id: "ns3",
-      address: "192.0.2.3:8054",
-      role: "voter",
-      leader: false,
-      trouble: "not reached: connection refused",
-    },
-  ].filter((m) => !(opts.removed && m.id === "ns1"));
+/**
+ * asMember answers for the cluster as ns1 would, leading ns2 and ns3, and a
+ * witness beside them where asked to. ns2 runs an older version, and once
+ * opts.late.now is set it hears from ns1 late and answers slower.
+ */
+async function asMember(
+  page: Page,
+  opts: { removed?: boolean; witness?: boolean; late?: { now: boolean } } = {},
+) {
+  const at = (applied: number, more: object = {}) => ({ applied, committed: 12, removed: false, ...more });
+  const members = () =>
+    [
+      {
+        id: "ns1",
+        address: "192.0.2.1:8054",
+        role: "voter",
+        leader: !opts.removed,
+        progress: at(12, { version: "0.13.0" }),
+      },
+      {
+        id: "ns2",
+        address: "192.0.2.2:8054",
+        role: "voter",
+        leader: false,
+        answerMs: opts.late?.now ? 4 : 0,
+        progress: at(9, { version: "0.12.0", leaderContactMs: opts.late?.now ? 640 : 40 }),
+      },
+      {
+        id: "ns3",
+        address: "192.0.2.3:8054",
+        role: "voter",
+        leader: false,
+        trouble: "not reached: connection refused",
+      },
+      {
+        id: "w1",
+        address: "192.0.2.9:8054",
+        role: "witness",
+        leader: false,
+        answerMs: 2,
+        progress: at(12, { version: "0.3.0" }),
+      },
+    ].filter((m) => !(opts.removed && m.id === "ns1") && (opts.witness || m.id !== "w1"));
   const removed: string[] = [];
 
   await page.route("**/api/v1/cluster", (route) =>
@@ -55,8 +78,13 @@ async function asMember(page: Page, opts: { removed?: boolean } = {}) {
         removed: Boolean(opts.removed),
         applied: 12,
         committed: 12,
-        members: members.filter((m) => !removed.includes(m.id)),
-        quorum: opts.removed ? undefined : { voters: 3, needed: 2, answered: 2 },
+        version: "0.13.0",
+        members: members().filter((m) => !removed.includes(m.id)),
+        quorum: opts.removed
+          ? undefined
+          : opts.witness
+            ? { voters: 4, needed: 3, answered: 3 }
+            : { voters: 3, needed: 2, answered: 2 },
       },
     }),
   );
@@ -74,11 +102,40 @@ test("each member says how far it has got", async ({ page, server }) => {
   await page.getByRole("link", { name: "Cluster", exact: true }).click();
 
   await expect(page.getByRole("row", { name: /ns1/ })).toContainText("Current");
-  await expect(page.getByRole("row", { name: /ns2/ })).toContainText("3 behind");
+  await expect(page.getByRole("row", { name: /ns2/ })).toContainText("3 entries behind");
   await expect(page.getByRole("row", { name: /ns3/ })).toContainText("Not reached");
   // Why, under it rather than in a tooltip, and the answer above everything.
   await expect(page.getByRole("row", { name: /ns3/ })).toContainText("connection refused");
   await expect(page.getByText("One failure from stopping", { exact: true })).toBeVisible();
+});
+
+// D61: the version each member runs, and how closely it follows the leader.
+test("each member says its version and how closely it follows", async ({ page, server }) => {
+  const late = { now: false };
+  await asMember(page, { witness: true, late });
+  await signIn(page, server);
+  await page.getByRole("link", { name: "Cluster", exact: true }).click();
+
+  const row = (id: string) => page.getByRole("row", { name: new RegExp(id) });
+  await expect(page.getByLabel("This server")).toContainText("0.13.0");
+  await expect(row("ns1")).toContainText("0.13.0");
+  // An older version is marked; the witness counts its own, and is not.
+  await expect(row("ns2").getByText("0.12.0")).toHaveAttribute("title", "Not the version this server runs, 0.13.0");
+  await expect(row("w1").getByTitle(/Not the version/)).toHaveCount(0);
+
+  await expect(row("ns2")).toContainText("40 ms");
+  await expect(row("ns2")).toContainText("answered in under 1 ms");
+  await expect(row("ns1")).not.toContainText(" ms");
+  await expect(row("ns3")).not.toContainText("answered");
+
+  // Asked again, the page draws what it was told, and a late leader reads late.
+  await expect(row("ns2").getByLabel(/Leader contact of ns2/)).toHaveCount(0);
+  late.now = true;
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(row("ns2")).toContainText("640 ms");
+  await expect(row("ns2").getByText("640 ms")).toHaveClass(/text-warn/);
+  await expect(row("ns2")).toContainText("answered in 4 ms");
+  await expect(row("ns2").getByLabel("Leader contact of ns2 over the last five minutes")).toBeVisible();
 });
 
 test("a member is taken out of the cluster from its row", async ({ page, server }) => {

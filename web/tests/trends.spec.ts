@@ -1,4 +1,4 @@
-import { value } from "#lib/trends.ts";
+import { millis, value } from "#lib/trends.ts";
 
 import { expect, signIn, test } from "./fixtures";
 
@@ -14,6 +14,18 @@ test("a small value keeps its digits rather than reading as none", () => {
     [250.4, "250"],
   ] as const) {
     expect(value(v, "/s"), `value(${v})`).toBe(want);
+  }
+});
+
+test("a duration reads in seconds from one second on", () => {
+  for (const [v, want] of [
+    [0, "under 1 ms"],
+    [42, "42 ms"],
+    [999, "999 ms"],
+    [1000, "1 s"],
+    [6200, "6.2 s"],
+  ] as const) {
+    expect(millis(v), `millis(${v})`).toBe(want);
   }
 });
 
@@ -124,4 +136,31 @@ test("the overview draws DNS over the day, and leads to the rest", async ({ page
   await trends.getByRole("link", { name: "All trends" }).click();
   await expect(page).toHaveURL(/\/trends\?range=1d$/);
   await expect(page.getByRole("slider", { name: "API latency over the last 1d" })).toBeVisible();
+});
+
+// D61: the cluster's signals are a group of their own, there only where the
+// server records them, which the single server these tests run does not.
+test("the cluster is drawn only where there is one", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.getByLabel("Sections").getByRole("link", { name: "Trends" }).click();
+  await expect(page.getByRole("slider", { name: "DNS queries over the last 1h" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cluster", exact: true })).toHaveCount(0);
+
+  await page.route("**/api/v1/trends?*", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    for (const s of json.series) {
+      if (s.name === "cluster.contact") {
+        s.avg[s.avg.length - 1] = 40;
+        s.max[s.max.length - 1] = 60;
+      }
+    }
+    await route.fulfill({ response, json });
+  });
+  await page.getByRole("group", { name: "Range" }).getByRole("button", { name: "1d" }).click();
+  await expect(page.getByRole("heading", { name: "Cluster", exact: true })).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Leader contact over the last 1d" })).toBeVisible();
+  await expect(
+    page.getByRole("slider", { name: "Entries not yet applied over the last 1d" }),
+  ).toBeVisible();
 });

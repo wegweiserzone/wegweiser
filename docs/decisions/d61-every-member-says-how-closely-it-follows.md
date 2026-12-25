@@ -59,10 +59,14 @@ and a chart of the whole cluster. Every member's trends are its own, as D59 has 
 
 ## Where this stands
 
-Partly built. Every member in a cluster records `cluster.contact` and `cluster.unapplied`,
+Built. Every member in a cluster records `cluster.contact` and `cluster.unapplied`,
 Prometheus reads them, and the rule is in `internal/findings`. `GET /cluster` answers with
-each member's version, contact and answer time, and `weg cluster status` shows the version
-and the contact. The interface does not show them yet.
+each member's version, contact and answer time. `weg cluster status` shows the version and
+the contact, and marks a version that differs in words, because a colour in the middle of
+its table would push the columns after it out of line. *Cluster* in the interface shows all
+three. A narrow screen leaves the contact out, as it does the address, the role and the
+version, and the finding still says when the leader is late. *Trends* draws the cluster's two
+signals only where the server records them.
 
 A member that was taken out without hearing of it believes it is still one, as D46 has it.
 It hears from no leader any more, and the rule says so until it is joined again or run on its

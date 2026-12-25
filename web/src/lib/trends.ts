@@ -55,7 +55,7 @@ export function spacing(step: number): string {
 /** Chart is one chart of a server's trends: what it draws, and in which group. */
 export interface Chart {
   title: string;
-  group: "DNS" | "API" | "Resources";
+  group: "DNS" | "API" | "Resources" | "Cluster";
   lines: { name: string; label: string; tone: "ink" | "mute" | "crit" }[];
 }
 
@@ -123,7 +123,23 @@ export const charts: Chart[] = [
       { name: "storage.raft", label: "cluster log", tone: "mute" },
     ],
   },
+  {
+    title: "Leader contact",
+    group: "Cluster",
+    lines: [{ name: "cluster.contact", label: "since last heard", tone: "ink" }],
+  },
+  {
+    title: "Entries not yet applied",
+    group: "Cluster",
+    lines: [{ name: "cluster.unapplied", label: "entries", tone: "ink" }],
+  },
 ];
+
+/** holds says whether any line of the charts has a value to draw over the range. */
+export function holds(t: Trends | null, drawn: Chart[]): boolean {
+  const names = new Set(signalsOf(drawn));
+  return (t?.series ?? []).some((s) => names.has(s.name) && latest(s) >= 0);
+}
 
 /** signalsOf is every signal a set of charts draws. */
 export function signalsOf(drawn: Chart[]): string[] {
@@ -184,6 +200,15 @@ export function value(v: number | null, unit: string): string {
   if (Number.isInteger(v) || Math.abs(v) >= 100) return Math.round(v).toLocaleString("en");
   if (Math.abs(v) < 1) return String(Number(v.toPrecision(2)));
   return String(Math.round(v * 100) / 100);
+}
+
+/**
+ * millis writes a duration given in milliseconds, in seconds from one second
+ * on, the way the server words a finding about it.
+ */
+export function millis(ms: number): string {
+  if (ms >= 1000) return `${value(ms / 1000, "")} s`;
+  return ms < 1 ? "under 1 ms" : `${value(ms, "ms")} ms`;
 }
 
 /** tick is a value on an axis, short enough to sit in its margin. */

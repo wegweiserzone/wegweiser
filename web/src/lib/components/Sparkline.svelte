@@ -1,14 +1,18 @@
 <script lang="ts">
   /**
-   * Queries per second, over the last minute.
+   * A live reading over the last little while: queries per second on the
+   * stream, a member's leader contact on the cluster page.
    */
   let {
     series,
     label,
+    height = "h-14",
   }: {
     /** One reading a step, oldest first; null for a step from before anything was measured. */
     series: (number | null)[];
     label: string;
+    /** How tall it is drawn, as a height class; a table row wants it low. */
+    height?: string;
   } = $props();
 
   let canvas = $state<HTMLCanvasElement | null>(null);
@@ -97,4 +101,4 @@
   });
 </script>
 
-<canvas bind:this={canvas} class="block h-14 w-full" aria-label={label}></canvas>
+<canvas bind:this={canvas} class="block w-full {height}" aria-label={label}></canvas>

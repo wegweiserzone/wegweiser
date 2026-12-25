@@ -62,7 +62,8 @@ public API is unstable and may change without a deprecation period.
 
 - *Trends* draws what the member it talks to measured over the last hour, day, week, month
   or year: DNS queries and the answers that failed, DNS and API latency, API requests, CPU,
-  memory and storage, with what the process has answered since it started below. A line is
+  memory and storage, and in a cluster how closely the member follows its leader, with what
+  the process has answered since it started below. A line is
   the mean of each step with the highest value shaded above it, except for latency, which
   draws the worst of each step. Pointing at a chart, or moving along it with the arrow keys,
   reads all of them at the same moment, and each one opens as a table. The range is in the
@@ -83,6 +84,11 @@ public API is unstable and may change without a deprecation period.
 
 #### Web interface
 
+- *Cluster* shows the version each member runs, marked where it is not this server's, and
+  how long ago each member last heard from its leader, marked late from half a second on.
+  Beside it stand how long the member took to answer and a line of the last five minutes,
+  drawn from what the page was told each time it asked. A member behind reads "3 entries
+  behind" where it read "3 behind" (D61).
 - The overview fits on one screen: what is wrong, the numbers, DNS over the last day and the
   recent changes. What the process has answered since it started moved to *Trends*. The
   queries per second of the last two minutes are gone, and so is *This session* with the age

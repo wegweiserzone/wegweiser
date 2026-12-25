@@ -13,10 +13,14 @@
   import Notice from "#lib/components/Notice.svelte";
   import SinceStart from "#lib/components/SinceStart.svelte";
   import TrendChart from "#lib/components/TrendChart.svelte";
-  import { at, charts, latest, loadTrends, moment, ranges, reading, signalsOf, spacing, stepAt, value } from "#lib/trends.ts";
+  import { at, charts, holds, latest, loadTrends, moment, ranges, reading, signalsOf, spacing, stepAt, value } from "#lib/trends.ts";
   import type { TrendRange, Trends } from "#lib/trends.ts";
 
-  const groups = ["DNS", "API", "Resources"] as const;
+  const groups = ["DNS", "API", "Resources", "Cluster"] as const;
+  /** shown are the groups to draw: the cluster only where this server records it (D61). */
+  const shown = $derived(
+    groups.filter((g) => g !== "Cluster" || holds(trends, charts.filter((c) => c.group === g))),
+  );
   const signals = [...signalsOf(charts), "storage.free"];
 
   const askedRange = page.url.searchParams.get("range") as TrendRange | null;
@@ -123,7 +127,7 @@
     <Notice tone="warn" title="The trends could not be read">{trouble}</Notice>
   {/if}
 
-  {#each groups as group (group)}
+  {#each shown as group (group)}
     <section class="flex flex-col gap-4" aria-labelledby="group-{group}">
       <h2 id="group-{group}" class="sign text-[11px] text-ink-faint">{group}</h2>
       <div

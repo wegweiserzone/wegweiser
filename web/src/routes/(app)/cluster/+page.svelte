@@ -13,12 +13,14 @@
   import { ago, exact } from "#lib/format.ts";
   import { afterRemoving, answers, verdict, votes } from "#lib/quorum.ts";
   import { session } from "#lib/session.svelte.ts";
+  import { millis } from "#lib/trends.ts";
   import Bar from "#lib/components/Bar.svelte";
   import Button from "#lib/components/Button.svelte";
   import Chip from "#lib/components/Chip.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import Empty from "#lib/components/Empty.svelte";
   import Notice from "#lib/components/Notice.svelte";
+  import Sparkline from "#lib/components/Sparkline.svelte";
   import Table from "#lib/components/Table.svelte";
   import type { Column } from "#lib/components/Table.svelte";
 
@@ -85,11 +87,38 @@
 
   const columns: Column[] = [
     { label: "Member" },
-    { label: "Address", width: "14rem", narrow: false },
-    { label: "Role", width: "8rem", narrow: false },
-    { label: "Log", width: "13rem" },
+    { label: "Address", width: "13rem", narrow: false },
+    { label: "Role", width: "7rem", narrow: false },
+    { label: "Version", width: "7rem", narrow: false },
+    { label: "Leader contact", width: "10rem", narrow: false },
+    { label: "Log", width: "12rem" },
     { label: "", width: "9rem" },
   ];
+
+  /**
+   * contacts are the last five minutes of each member's leader contact, as
+   * this page was told it every time it asked. They are the page's own, and
+   * go with it (docs/decisions/d61-every-member-says-how-closely-it-follows.md).
+   */
+  let contacts = $state<Record<string, (number | null)[]>>({});
+  const kept = 60;
+
+  function remember(st: ClusterStatus) {
+    const next: Record<string, (number | null)[]> = {};
+    for (const m of st.members) {
+      next[m.id] = [...(contacts[m.id] ?? []), m.progress?.leaderContactMs ?? null].slice(-kept);
+    }
+    contacts = next;
+  }
+
+  /** differs says a member runs another version than this server; a witness counts its own. */
+  function differs(m: Member): boolean {
+    const v = m.progress?.version;
+    return Boolean(v && status?.version && v !== status.version && m.role !== "witness");
+  }
+
+  /** late is how a leader contact reads: late from 500 ms, lost from 5 s, as the finding has it. */
+  const late = (ms: number) => (ms > 5000 ? "text-crit" : ms > 500 ? "text-warn" : "text-ink");
 
   /** furthest is the last commit any member reported, the leader's when it answered. */
   const furthest = $derived(
@@ -111,7 +140,7 @@
       };
     }
     if (p.removed) return { label: "Left", tone: "crit" };
-    if (p.applied < furthest) return { label: `${furthest - p.applied} behind`, tone: "warn" };
+    if (p.applied < furthest) return { label: `${furthest - p.applied} entries behind`, tone: "warn" };
     return { label: "Current", tone: "neutral" };
   }
 
@@ -122,6 +151,7 @@
     try {
       status = await api.get("/cluster");
       single = false;
+      remember(status);
     } catch (err) {
       status = null;
       single = err instanceof ApiError && err.status === 404;
@@ -340,6 +370,12 @@
           <dt class="text-ink-faint">Reached at</dt>
           <dd class="num text-ink">{status.self.address}</dd>
         </div>
+        {#if status.version}
+          <div>
+            <dt class="text-ink-faint">Version</dt>
+            <dd class="num text-ink">{status.version}</dd>
+          </div>
+        {/if}
         <div>
           <dt class="text-ink-faint">Log</dt>
           <dd class="num text-ink">
@@ -351,7 +387,7 @@
             <Chip tone="crit">Left the cluster</Chip>
           {:else if status.applied < status.committed}
             <Chip tone="warn" title="Entries committed and not yet carried out here">
-              {status.committed - status.applied} behind
+              {status.committed - status.applied} entries behind
             </Chip>
           {:else}
             <Chip>Current</Chip>
@@ -363,6 +399,8 @@
     <Table {columns} items={status.members} key={(m) => m.id}>
       {#snippet row(m: Member)}
         {@const shown = log(m)}
+        {@const contact = m.progress?.leaderContactMs}
+        {@const seen = contacts[m.id] ?? []}
         <td class="py-1.5 pr-3 pl-5 whitespace-nowrap">
           {m.id}
           {#if m.id === status?.self.id}
@@ -372,6 +410,38 @@
         <td class="num px-3 py-1.5 text-ink-mute">{m.address}</td>
         <td class="px-3 py-1.5">
           <Chip tone="neutral" title={roles[m.role].what}>{roles[m.role].label}</Chip>
+        </td>
+        <td class="num px-3 py-1.5">
+          {#if differs(m)}
+            <Chip tone="warn" title="Not the version this server runs, {status?.version}">
+              {m.progress?.version}
+            </Chip>
+          {:else}
+            <span class="block truncate text-ink-mute" title={m.progress?.version}>
+              {m.progress?.version ?? "—"}
+            </span>
+          {/if}
+        </td>
+        <td class="num px-3 py-1.5">
+          {#if contact != null}
+            <span class={late(contact)}>{millis(contact)}</span>
+          {:else}
+            <span class="text-ink-faint">—</span>
+          {/if}
+          {#if m.answerMs != null}
+            <p class="mt-0.5 text-[11px] whitespace-nowrap text-ink-faint">
+              answered in {millis(m.answerMs)}
+            </p>
+          {/if}
+          {#if seen.filter((v) => v !== null).length >= 2}
+            <div class="mt-1">
+              <Sparkline
+                series={seen}
+                height="h-6"
+                label="Leader contact of {m.id} over the last five minutes"
+              />
+            </div>
+          {/if}
         </td>
         <td class="px-3 py-1.5">
           <Chip tone={shown.tone} title={shown.title}>{shown.label}</Chip>
