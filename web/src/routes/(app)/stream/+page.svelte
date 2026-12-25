@@ -59,6 +59,20 @@
   let currentSecond = Math.floor(Date.now() / 1000);
   let buckets = $state<number[]>(new Array(7).fill(0));
   let seen = $state(0);
+  /** leftOut is how many matched exchanges the server had not sent, when it last said. */
+  let leftOut = 0;
+
+  /**
+   * account takes in what the server says it left out, so that the rate counts
+   * every exchange that matched and not only the ones sent here (D9). It says
+   * so once a second while it samples, which is one bucket of the chart.
+   */
+  function account(next: StreamStatus) {
+    status = next;
+    const left = next.sampled + next.dropped;
+    thisSecond += left - leftOut;
+    leftOut = left;
+  }
 
   function bucketOf(us: number): number {
     for (let i = 0; i < edges.length; i++) {
@@ -108,6 +122,7 @@
     thisSecond = 0;
     currentSecond = Math.floor(Date.now() / 1000);
     seen = 0;
+    leftOut = 0;
 
     return watchQueries(
       {
@@ -119,7 +134,7 @@
       {
         onOpen: () => ((connected = true), (trouble = null)),
         onQuery: record,
-        onStatus: (s) => (status = s),
+        onStatus: account,
         onError: (err) => {
           connected = false;
           trouble =
@@ -320,8 +335,9 @@
         The filtered stream is faster than this watcher's cap, so one exchange in
         <b class="num">{status.ratio}</b> is being shown —
         <span class="num">{status.sent.toLocaleString("en")}</span> of
-        <span class="num">{status.matched.toLocaleString("en")}</span> matched. The counts and
-        the charts above are unaffected; narrow the filter to see every one.
+        <span class="num">{status.matched.toLocaleString("en")}</span> matched. The queries per
+        second count every one of them, the latency only those shown. Narrow the filter to see
+        every one.
       </Notice>
     </div>
   {/if}

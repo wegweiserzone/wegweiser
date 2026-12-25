@@ -15,6 +15,14 @@ public API is unstable and may change without a deprecation period.
 - The two links in the record editor, *Edit as one line* and *Back to the fields*, are in
   sentence case and a size larger, like the text around them.
 
+### Fixed
+
+#### Web
+
+- While the query stream samples, *Queries per second* counts every query that matched the
+  filter. It counted only the ones sent to the page, so a flood of thousands a second was
+  drawn as a few hundred.
+
 ## [0.13.1] - 2026-12-25
 
 ### Changed

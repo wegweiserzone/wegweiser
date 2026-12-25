@@ -25,29 +25,8 @@ test.beforeAll(async ({ server }) => {
  */
 async function ask(name: string, forClient?: string): Promise<void> {
   const { dns } = started();
-  const at = dns.lastIndexOf(":");
-  const [host, port] = [dns.slice(0, at), Number(dns.slice(at + 1))];
-
-  const labels = name
-    .split(".")
-    .filter(Boolean)
-    .map((label) => Buffer.concat([Buffer.from([label.length]), Buffer.from(label)]));
-  const additional = forClient
-    ? Buffer.from([
-        // The root, type OPT, a 1232-octet payload, no extended flags, and 12
-        // octets of options: code 8, length 8, family 1, source /32, scope 0.
-        0, 0, 41, 0x04, 0xd0, 0, 0, 0, 0, 0, 12, 0, 8, 0, 8, 0, 1, 32, 0,
-        ...forClient.split(".").map(Number),
-      ])
-    : Buffer.alloc(0);
-  const query = Buffer.concat([
-    // An identifier, recursion desired, one question, and the OPT if there is one.
-    Buffer.from([0x57, 0x47, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, forClient ? 1 : 0]),
-    ...labels,
-    // The root, then type A in class IN.
-    Buffer.from([0, 0, 1, 0, 1]),
-    additional,
-  ]);
+  const { host, port } = address(dns);
+  const query = question(name, forClient);
 
   const socket = createSocket("udp4");
   try {
@@ -62,6 +41,51 @@ async function ask(name: string, forClient?: string): Promise<void> {
   } finally {
     socket.close();
   }
+}
+
+/** flood sends count queries over about two seconds and waits for no answers. */
+async function flood(name: string, count: number): Promise<void> {
+  const { host, port } = address(started().dns);
+  const query = question(name);
+  const socket = createSocket("udp4");
+  try {
+    for (let i = 0; i < 20; i++) {
+      for (let j = 0; j < count / 20; j++) socket.send(query, port, host);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  } finally {
+    socket.close();
+  }
+}
+
+/** address splits host:port, where the host may be an IPv6 one. */
+function address(dns: string): { host: string; port: number } {
+  const at = dns.lastIndexOf(":");
+  return { host: dns.slice(0, at), port: Number(dns.slice(at + 1)) };
+}
+
+/** question is the message ask sends. */
+function question(name: string, forClient?: string): Buffer {
+  const labels = name
+    .split(".")
+    .filter(Boolean)
+    .map((label) => Buffer.concat([Buffer.from([label.length]), Buffer.from(label)]));
+  const additional = forClient
+    ? Buffer.from([
+        // The root, type OPT, a 1232-octet payload, no extended flags, and 12
+        // octets of options: code 8, length 8, family 1, source /32, scope 0.
+        0, 0, 41, 0x04, 0xd0, 0, 0, 0, 0, 0, 12, 0, 8, 0, 8, 0, 1, 32, 0,
+        ...forClient.split(".").map(Number),
+      ])
+    : Buffer.alloc(0);
+  return Buffer.concat([
+    // An identifier, recursion desired, one question, and the OPT if there is one.
+    Buffer.from([0x57, 0x47, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, forClient ? 1 : 0]),
+    ...labels,
+    // The root, then type A in class IN.
+    Buffer.from([0, 0, 1, 0, 1]),
+    additional,
+  ]);
 }
 
 test("the stream says it is live before anything is asked", async ({ page, server }) => {
@@ -151,6 +175,26 @@ test("a filter that matches nothing can be cleared from the empty table", async 
     "false",
   );
   await expect(page.getByRole("heading", { name: "Nothing is being asked" })).toBeVisible();
+});
+
+// D9: past the cap the stream samples, and the rate above it still has to be the
+// rate the server is asked at rather than the rate of what it sends here.
+test("the rate counts the queries sampling leaves out", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.goto(`${server.url}/stream`);
+  await expect(page.getByText("Live", { exact: true })).toBeVisible();
+
+  await flood("flood.example.com", 3000);
+
+  await expect(page.getByText("Sampling", { exact: true })).toBeVisible();
+  // The stream sends a few hundred of these a second at the very most, so a
+  // peak near the fifteen hundred asked is one that counted the rest.
+  await expect
+    .poll(async () => {
+      const text = await page.getByText(/peak [\d,]+/).textContent();
+      return Number(/peak ([\d,]+)/.exec(text ?? "")?.[1]?.replaceAll(",", "") ?? 0);
+    })
+    .toBeGreaterThan(1000);
 });
 
 // D50, end to end: a resolver named in the settings asks on a client's behalf,
