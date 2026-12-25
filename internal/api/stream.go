@@ -116,15 +116,26 @@ func clientPrefix(s string) (netip.Prefix, error) {
 	return netip.PrefixFrom(addr, addr.BitLen()), nil
 }
 
-// statusInterval is the fastest a stream repeats what it is leaving out while
-// it is leaving something out.
+// statusDue reports whether what the stream is leaving out is worth saying
+// again before the next exchange, which was read at the time given: once a
+// second while it is leaving something out.
 //
 // Under load the ratio moves with every few queries (it is worked out from
 // how full the current second already is) so a message per change would be a
 // flood of its own on the wire and on the screen. Measured against a real one:
 // three hundred status lines for a three-second flood. Starting and stopping
 // are still said at once, because those are the transitions a person acts on.
-const statusInterval = time.Second
+//
+// The second is the one the exchanges were read in, and not a second since the
+// last time. That would come a little late every time, until a whole second had
+// passed unsaid and a client counting by the second had one too low and the
+// next too high.
+func statusDue(last, now stream.Stats, said, at time.Time) bool {
+	if (now.Ratio > 1) != (last.Ratio > 1) {
+		return true
+	}
+	return now != last && at.Unix() != said.Unix()
+}
 
 // queryStream writes the events out until the client goes away.
 type queryStream struct {
@@ -172,14 +183,15 @@ func (q *queryStream) VisitStreamQueriesResponse(w http.ResponseWriter) error {
 			return nil
 
 		case ev := <-q.sub.Events():
-			if err := writeEvent(w, "query", queryEvent(ev)); err != nil {
-				return err
-			}
-			if now := q.sub.Stats(); statusDue(last, now, said) {
+			// The status first, so that it still belongs to the second it is about.
+			if now := q.sub.Stats(); statusDue(last, now, said, ev.At) {
 				if err := writeStatus(w, now); err != nil {
 					return err
 				}
-				last, said = now, time.Now()
+				last, said = now, ev.At
+			}
+			if err := writeEvent(w, "query", queryEvent(ev)); err != nil {
+				return err
 			}
 			flusher.Flush()
 
@@ -191,18 +203,6 @@ func (q *queryStream) VisitStreamQueriesResponse(w http.ResponseWriter) error {
 			flusher.Flush()
 		}
 	}
-}
-
-// statusDue reports whether what the stream is leaving out is worth saying
-// again.
-func statusDue(last, now stream.Stats, said time.Time) bool {
-	if (now.Ratio > 1) != (last.Ratio > 1) {
-		return true
-	}
-	if now == last {
-		return false
-	}
-	return time.Since(said) >= statusInterval
 }
 
 // queryEvent is one exchange in the shape the spec describes.

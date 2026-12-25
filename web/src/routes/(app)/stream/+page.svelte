@@ -69,7 +69,8 @@
   /**
    * account takes in what the server says it left out, so that the rate counts
    * every exchange that matched and not only the ones sent here (D9). It says
-   * so once a second while it samples, which is one bucket of the chart.
+   * so before the first exchange of the next second, so it is counted into the
+   * bucket it belongs to.
    */
   function account(next: StreamStatus) {
     status = next;

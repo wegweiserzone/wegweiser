@@ -2184,38 +2184,84 @@ func TestStreamStatusIsThrottled(t *testing.T) {
 
 	last := stream.Stats{Ratio: 1}
 
-	// How long ago the last status went out, rather than when. The table is
-	// built once and the subtests run later: an absolute "now" here means
-	// "just now" turns into "a second ago" on a machine under load, and the
-	// throttle then fires in a case that asked it not to.
-	const (
-		justNow = time.Duration(0)
-		aWhile  = time.Hour
-	)
+	said := time.Date(2026, 12, 25, 18, 0, 0, 0, time.UTC)
+	same, next := said.Add(999*time.Millisecond), said.Add(time.Second)
 
 	tests := []struct {
-		name  string
-		last  stream.Stats
-		got   stream.Stats
-		since time.Duration
-		want  bool
+		name string
+		last stream.Stats
+		got  stream.Stats
+		at   time.Time
+		want bool
 	}{
-		{"nothing changed", last, last, aWhile, false},
-		{"sampling started", last, stream.Stats{Ratio: 2}, justNow, true},
-		{"sampling stopped", stream.Stats{Ratio: 50}, last, justNow, true},
-		{"the ratio moved, and it was just said", stream.Stats{Ratio: 50}, stream.Stats{Ratio: 51}, justNow, false},
-		{"the ratio moved, and it has been a while", stream.Stats{Ratio: 50}, stream.Stats{Ratio: 51}, aWhile, true},
-		{"something was dropped, and it has been a while", last, stream.Stats{Ratio: 1, Dropped: 3}, aWhile, true},
+		{"nothing changed", last, last, next, false},
+		{"sampling started", last, stream.Stats{Ratio: 2}, same, true},
+		{"sampling stopped", stream.Stats{Ratio: 50}, last, same, true},
+		{"the ratio moved, in the second it was said", stream.Stats{Ratio: 50}, stream.Stats{Ratio: 51}, same, false},
+		{"the ratio moved, and the next second began", stream.Stats{Ratio: 50}, stream.Stats{Ratio: 51}, next, true},
+		{"something was dropped, and the next second began", last, stream.Stats{Ratio: 1, Dropped: 3}, next, true},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			said := time.Now().Add(-tc.since)
-			if got := statusDue(tc.last, tc.got, said); got != tc.want {
+			if got := statusDue(tc.last, tc.got, said, tc.at); got != tc.want {
 				t.Errorf("statusDue = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// A client counts a second as the exchanges it was sent and those the status
+// says were left out. The status therefore has to arrive before the next second
+// begins: said later, one second reads too low and the one after it too high.
+func TestStreamSaysWhatASecondLeftOutBeforeTheNext(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	w := h.watch("")
+
+	second := time.Now().Truncate(time.Second)
+	observe := func(n int, at time.Time) {
+		for range n {
+			h.stream.Observe(observed(func(e *dns.Event) { e.At = at }))
+		}
+	}
+	status := func(data []byte) gen.StreamStatus {
+		var st gen.StreamStatus
+		if err := json.Unmarshal(data, &st); err != nil {
+			t.Fatalf("decode the status: %v", err)
+		}
+		return st
+	}
+
+	// Past the two hundred a second a watcher is sent, sampling starts, and is
+	// said at once. The rest of the second follows that.
+	observe(300, second)
+	for {
+		if name, data := w.next(); name == "status" && status(data).Ratio > 1 {
+			break
+		}
+	}
+	observe(700, second)
+	observe(1, second.Add(time.Second))
+
+	var last gen.StreamStatus
+	for {
+		name, data := w.next()
+		if name == "status" {
+			last = status(data)
+			continue
+		}
+		var ev gen.QueryEvent
+		if err := json.Unmarshal(data, &ev); err != nil {
+			t.Fatalf("decode the event: %v", err)
+		}
+		if ev.At.After(second) {
+			break
+		}
+	}
+	if last.Matched < 1000 {
+		t.Errorf("the next second began with %d of 1000 exchanges accounted for", last.Matched)
 	}
 }
 
