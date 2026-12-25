@@ -271,8 +271,8 @@
       server, and start the cluster here.
       {#snippet actions()}
         <pre
-          class="num mt-1 rounded-sm border border-line bg-sunken px-4 py-3 text-left
-                 text-[12px] leading-relaxed text-ink">cluster:
+          class="num mt-1 rounded-md border border-line bg-sunken px-4 py-3 text-left
+                 text-sm leading-relaxed text-ink">cluster:
   advertise: "192.0.2.1:8054"   # where the other members reach this one
   secret: "…"                   # openssl rand -base64 32, the same on every member</pre>
       {/snippet}
@@ -307,7 +307,7 @@
         {#if administers}
           <Button weight="primary" onclick={() => (starting = true)}>Start a cluster</Button>
         {:else}
-          <span class="text-[12px] text-ink-faint">Starting one needs the admin scope.</span>
+          <span class="text-sm text-ink-faint">Starting one needs the admin scope.</span>
         {/if}
       {/snippet}
     </Empty>
@@ -346,7 +346,7 @@
         >
           {judged.headline}
         </p>
-        <p class="mt-1.5 max-w-2xl text-[13px] text-ink-mute">{judged.detail}</p>
+        <p class="mt-1.5 max-w-2xl text-base text-ink-mute">{judged.detail}</p>
       </div>
     </section>
   {/if}
@@ -363,12 +363,12 @@
       aria-label="This server"
     >
       <div class="min-w-0">
-        <p class="text-[12px] text-ink-faint">This server</p>
+        <p class="text-sm text-ink-faint">This server</p>
         <p class="font-cond text-[30px] leading-none font-bold tracking-[0.08em] uppercase">
           {status.self.id}
         </p>
       </div>
-      <dl class="flex flex-wrap gap-x-8 gap-y-1 pb-0.5 text-[12px]">
+      <dl class="flex flex-wrap gap-x-8 gap-y-1 pb-0.5 text-sm">
         <div>
           <dt class="text-ink-faint">Reached at</dt>
           <dd class="num text-ink">{status.self.address}</dd>
@@ -410,7 +410,7 @@
         <td class="py-1.5 pr-3 pl-5 whitespace-nowrap">
           {m.id}
           {#if m.id === status?.self.id}
-            <span class="ml-2 text-[11px] text-ink-faint">this server</span>
+            <span class="ml-2 text-xs text-ink-faint">this server</span>
           {/if}
         </td>
         <td class="num px-3 py-1.5 text-ink-mute">{m.address}</td>
@@ -437,7 +437,7 @@
             <span class="text-ink-faint">—</span>
           {/if}
           {#if m.answerMs != null}
-            <p class="mt-0.5 text-[11px] whitespace-nowrap text-ink-faint">
+            <p class="mt-0.5 text-xs whitespace-nowrap text-ink-faint">
               answered in {millis(m.answerMs)}
             </p>
           {/if}
@@ -455,7 +455,7 @@
           <Chip tone={shown.tone} title={shown.title}>{shown.label}</Chip>
           {#if m.trouble}
             <!-- Why, where it is read, rather than behind a pointer a phone does not have. -->
-            <p class="num mt-0.5 text-[11px] text-ink-faint">
+            <p class="num mt-0.5 text-xs text-ink-faint">
               {m.trouble.replace(/^not reached: /, "")}
             </p>
           {/if}
@@ -473,7 +473,7 @@
                 onclick={() => ((removing = m), (refused = null))}
                 aria-label={m.id === status?.self.id ? "Leave the cluster" : `Remove ${m.id}`}
                 title={m.id === status?.self.id ? "Leave the cluster" : "Take it out of the cluster"}
-                class="ml-auto grid size-6 cursor-pointer place-items-center rounded-xs text-ink-faint
+                class="ml-auto grid size-6 cursor-pointer place-items-center rounded-sm text-ink-faint
                        transition-colors hover:bg-crit-lo hover:text-crit"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-3.5">
@@ -494,7 +494,7 @@
       {/snippet}
     </Table>
 
-    <p class="max-w-3xl px-5 text-[12px] text-ink-faint">
+    <p class="max-w-3xl px-5 text-sm text-ink-faint">
       {#if status.removed}
         These are the members as this server last knew them. Open this page on one of them to
         see the cluster as it is now.
@@ -510,19 +510,19 @@
 
 <Dialog bind:open={starting} title="Start a cluster" onclose={closeStart}>
   {#if started}
-    <p class="text-[12px] text-ink-mute">
+    <p class="text-sm text-ink-mute">
       The cluster is started, and {started.id} is its first member and leads it. Every other
       server joins from its first start, with a cluster section of its own, the same secret,
       and an empty database:
     </p>
     <div class="flex items-center gap-3">
       <pre
-        class="num flex-1 overflow-auto rounded-sm border border-line bg-sunken px-4 py-2.5
-               text-[12px] text-ink">{joinLine}</pre>
+        class="num flex-1 overflow-auto rounded-md border border-line bg-sunken px-4 py-2.5
+               text-sm text-ink">{joinLine}</pre>
       <Button onclick={copyJoin}>{copied ? "Copied" : "Copy"}</Button>
     </div>
   {:else}
-    <p class="text-[12px] text-ink-mute">
+    <p class="text-sm text-ink-mute">
       {status?.self.id} becomes the first member of a new cluster, and everything it holds goes
       into it: zones, tokens, keys and settings. It is done once. Writes wait for the moment
       it takes, and go through the cluster's log from then on.
@@ -551,13 +551,13 @@
   title={leaving ? "Leave the cluster" : `Remove ${removing?.id ?? ""}`}
 >
   {#if leaving}
-    <p class="text-[13px] text-ink-mute">
+    <p class="text-base text-ink-mute">
       {removing?.id} stops being a member. It goes on answering queries with what it holds, and
       refuses writes from then on. Joining it again takes an emptied database; running it on its
       own takes discarding its Raft directory.
     </p>
   {:else}
-    <p class="text-[13px] text-ink-mute">
+    <p class="text-base text-ink-mute">
       {removing?.id} stops being a member. This is for a member that is off, or has stopped over
       a change it could not apply. If it is running, it goes on answering queries with what it
       held and refuses writes.
@@ -565,7 +565,7 @@
   {/if}
   {#if removal}
     {#if removal.tone === "ok"}
-      <p class="text-[13px] text-ink-mute">{removal.text}</p>
+      <p class="text-base text-ink-mute">{removal.text}</p>
     {:else}
       <Notice
         tone={removal.tone}
@@ -581,8 +581,8 @@
 
   {#if refused}
     <p
-      class="rounded-sm border border-line border-l-2 border-l-crit bg-raised px-3 py-2
-             text-[13px] text-ink-mute"
+      class="rounded-md border border-line border-l-2 border-l-crit bg-raised px-3 py-2
+             text-base text-ink-mute"
       role="alert"
     >
       {refused}
@@ -607,18 +607,18 @@
   shows what to write there rather than offering a button that could not do it.
 -->
 <Dialog bind:open={adding} title="Add a server">
-  <p class="text-[13px] text-ink-mute">
+  <p class="text-base text-ink-mute">
     A server joins from its first start, with an empty database, and takes this cluster's
     zones rather than bringing its own.
   </p>
   <ol class="flex flex-col gap-4">
     <li class="flex flex-col gap-2">
-      <p class="text-[13px] text-ink">
+      <p class="text-base text-ink">
         <span class="num mr-2 text-ink-faint">1</span>Give it a cluster section in its
         configuration file, with the secret every member shares.
       </p>
       <pre
-        class="num overflow-auto rounded-sm border border-line bg-sunken px-4 py-2.5 text-[12px]
+        class="num overflow-auto rounded-md border border-line bg-sunken px-4 py-2.5 text-sm
                leading-relaxed text-ink">cluster:
   id: "ns4"                    # not taken yet
   listen: ":8054"
@@ -626,19 +626,19 @@
   secret: "…"                  # this cluster's own</pre>
     </li>
     <li class="flex flex-col gap-2">
-      <p class="text-[13px] text-ink">
+      <p class="text-base text-ink">
         <span class="num mr-2 text-ink-faint">2</span>Start it pointed at this server, which
         lets it in.
       </p>
       <div class="flex items-center gap-3">
         <pre
-          class="num flex-1 overflow-auto rounded-sm border border-line bg-sunken px-4 py-2.5
-                 text-[12px] text-ink">{joinThis}</pre>
+          class="num flex-1 overflow-auto rounded-md border border-line bg-sunken px-4 py-2.5
+                 text-sm text-ink">{joinThis}</pre>
         <Button onclick={copyJoinThis}>{copiedJoin ? "Copied" : "Copy"}</Button>
       </div>
     </li>
   </ol>
-  <p class="text-[12px] text-ink-faint">
+  <p class="text-sm text-ink-faint">
     Two servers that want a third vote can add a witness instead of a third server:
     <code class="num text-ink-mute">wegwitness serve --join {status?.self.address}</code>, with
     the same cluster section. It votes and keeps the log, and answers no queries.

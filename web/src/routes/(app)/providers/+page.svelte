@@ -152,7 +152,7 @@
               Nobody yet
             </Chip>
           {:else}
-            <span class="num flex gap-3 text-[12px] text-ink-mute">
+            <span class="num flex gap-3 text-sm text-ink-mute">
               {#each lets(p) as s (s.scope)}
                 <span><span class="text-ink">{s.count}</span> {s.scope}</span>
               {/each}
@@ -171,14 +171,14 @@
             <a
               href="/providers/{p.id}"
               aria-label="Edit {p.name}"
-              class="sign inline-flex h-7 items-center rounded-sm px-2.5 text-[12px] text-ink-mute
+              class="font-medium inline-flex h-7 items-center rounded-md px-2.5 text-sm text-ink-mute
                      transition-colors hover:bg-raised hover:text-ink">Edit</a
             >
             <button
               type="button"
               onclick={() => ((removing = p), (refused = null))}
               aria-label="Remove {p.name}"
-              class="sign inline-flex h-7 cursor-pointer items-center rounded-sm px-2.5 text-[12px]
+              class="font-medium inline-flex h-7 cursor-pointer items-center rounded-md px-2.5 text-sm
                      text-ink-mute transition-colors hover:bg-crit-lo hover:text-crit"
             >
               Remove
@@ -189,7 +189,7 @@
 
       {#snippet empty()}
         {#if loading}
-          <p class="text-center text-[13px] text-ink-faint">Reading the providers…</p>
+          <p class="text-center text-base text-ink-faint">Reading the providers…</p>
         {:else}
           <Empty title="No providers yet">
             People sign in with the accounts they already have, in Authentik, Keycloak, Entra,
@@ -209,14 +209,14 @@
 </div>
 
 <Dialog open={removing !== null} onclose={() => (removing = null)} title="Remove {removing?.name ?? ''}">
-  <p class="text-[13px] text-ink-mute">
+  <p class="text-base text-ink-mute">
     Nobody signs in through it any more, and everybody who did is signed out at once, on every
     member. The commits they made keep their names. Switching it off instead keeps the settings.
   </p>
   {#if refused}
     <p
-      class="rounded-sm border border-line border-l-2 border-l-crit bg-raised px-3 py-2
-             text-[13px] text-ink-mute"
+      class="rounded-md border border-line border-l-2 border-l-crit bg-raised px-3 py-2
+             text-base text-ink-mute"
       role="alert"
     >
       {refused}

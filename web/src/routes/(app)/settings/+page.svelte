@@ -195,9 +195,9 @@
       {/snippet}
 
       {#if settings === null && failed === null}
-        <p class="text-[12px] text-ink-mute">Reading the settings…</p>
+        <p class="text-sm text-ink-mute">Reading the settings…</p>
       {:else if settings}
-        <div class="flex flex-col gap-px overflow-hidden rounded-sm border border-line bg-line">
+        <div class="flex flex-col gap-px overflow-hidden rounded-md border border-line bg-line">
           {#each policies as p (p.value)}
             <button
               type="button"
@@ -213,15 +213,15 @@
                   class="size-1.5 shrink-0 rounded-full bg-ink-faint
                          group-aria-pressed:bg-signal"
                 ></span>
-                <span class="sign text-[11px] text-ink group-aria-pressed:text-signal">
+                <span class="text-sm font-medium text-ink group-aria-pressed:text-signal">
                   {p.label}
                 </span>
-                <span class="num text-[10px] text-ink-faint">{p.value}</span>
+                <span class="num text-2xs text-ink-faint">{p.value}</span>
                 {#if saving === p.value}
-                  <span class="text-[10px] text-ink-mute">saving…</span>
+                  <span class="text-2xs text-ink-mute">saving…</span>
                 {/if}
               </span>
-              <span class="pl-3.5 text-[12px] text-ink-mute">{p.what}</span>
+              <span class="pl-3.5 text-sm text-ink-mute">{p.what}</span>
             </button>
           {/each}
         </div>
@@ -249,7 +249,7 @@
           saving={savingAllow}
           onsave={saveAllow}
         />
-        <p class="text-xs text-ink-faint">
+        <p class="text-sm text-ink-faint">
           Addresses or CIDR prefixes, separated by commas. A bare address means that host alone.
         </p>
       {/if}
@@ -273,7 +273,7 @@
           saving={savingNotify}
           onsave={saveNotify}
         />
-        <p class="text-xs text-ink-faint">
+        <p class="text-sm text-ink-faint">
           A port may follow a colon, and a key after the address signs the notification for a
           secondary that insists on one.
         </p>
@@ -301,7 +301,7 @@
           saving={savingResolvers}
           onsave={saveResolvers}
         />
-        <p class="text-xs text-ink-faint">
+        <p class="text-sm text-ink-faint">
           Addresses or CIDR prefixes, separated by commas. Unbound on this machine is 127.0.0.1.
         </p>
       {/if}

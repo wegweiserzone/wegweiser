@@ -94,7 +94,7 @@
 </script>
 
 <aside
-  class="sticky top-0 flex h-dvh w-[min(16rem,85vw)] flex-col border-r border-line bg-surface md:w-auto"
+  class="sticky top-0 flex h-dvh w-[min(16rem,85vw)] flex-col border-r border-line-soft bg-sunken md:w-auto"
 >
   <div class="px-4 pt-4.5 pb-4">
     <Brand />
@@ -105,9 +105,9 @@
       <a
         href={item.href}
         aria-current={inside(item.href) ? "page" : undefined}
-        class="group relative flex items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-ink-mute
-               transition-colors hover:bg-raised hover:text-ink
-               aria-[current=page]:bg-raised aria-[current=page]:text-ink"
+        class="group relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-base text-ink-mute
+               transition-colors hover:bg-surface hover:text-ink
+               aria-[current=page]:bg-surface aria-[current=page]:font-medium aria-[current=page]:text-ink"
       >
         <span
           class="absolute -left-2 h-[18px] w-[3px] rounded-r-sm bg-signal opacity-0
@@ -118,7 +118,7 @@
           fill="none"
           stroke="currentColor"
           stroke-width="1.8"
-          class="size-4 shrink-0 opacity-85"
+          class="size-4 shrink-0 opacity-75 group-aria-[current=page]:opacity-100"
           aria-hidden="true"
         >
           <path d={item.icon} />
@@ -131,8 +131,8 @@
   <div class="mt-auto flex flex-col gap-3 border-t border-line p-3">
     <div class="flex items-center gap-2">
       <span
-        class="grid size-6 shrink-0 place-items-center rounded-xs bg-signal-lo font-cond
-               text-[12px] font-bold tracking-[0.06em] text-signal uppercase"
+        class="grid size-6 shrink-0 place-items-center rounded-md bg-signal-lo font-cond
+               text-sm font-bold tracking-[0.06em] text-signal uppercase"
       >
         {(session.who?.name ?? "?").slice(0, 2)}
       </span>
@@ -141,8 +141,8 @@
         class="min-w-0"
         title={session.who?.expiresAt ? `Ends ${exact(session.who.expiresAt)}` : "Ends when the server restarts"}
       >
-        <p class="truncate text-xs leading-tight">{session.who?.name ?? "unknown"}</p>
-        <p class="sign text-[10px] text-ink-faint">
+        <p class="truncate text-sm leading-tight">{session.who?.name ?? "unknown"}</p>
+        <p class="sign text-2xs text-ink-faint">
           {session.who?.scopes?.at(-1) ?? "—"}
         </p>
       </div>
@@ -152,8 +152,8 @@
         onclick={() => theme.toggle()}
         title="Switch to the {theme.resolved === 'dark' ? 'light' : 'dark'} theme"
         aria-label="Switch theme"
-        class="ml-auto grid size-7 cursor-pointer place-items-center rounded-sm text-ink-faint
-               transition-colors hover:bg-raised hover:text-ink"
+        class="ml-auto grid size-7 cursor-pointer place-items-center rounded-md text-ink-faint
+               transition-colors hover:bg-surface hover:text-ink"
       >
         {#if theme.resolved === "dark"}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-4">
@@ -175,7 +175,7 @@
         onclick={() => session.close()}
         title="Sign out"
         aria-label="Sign out"
-        class="grid size-7 cursor-pointer place-items-center rounded-sm text-ink-faint
+        class="grid size-7 cursor-pointer place-items-center rounded-md text-ink-faint
                transition-colors hover:bg-crit-lo hover:text-crit"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-4">

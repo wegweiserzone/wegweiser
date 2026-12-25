@@ -30,7 +30,7 @@
     {heading}
   </h2>
   {#if blurb}
-    <p class="max-w-[72ch] pt-3 text-[13px] text-ink-mute">{@render blurb()}</p>
+    <p class="max-w-[72ch] pt-3 text-base text-ink-mute">{@render blurb()}</p>
   {/if}
   <div class="flex flex-col divide-y divide-line-soft">{@render children()}</div>
 </div>

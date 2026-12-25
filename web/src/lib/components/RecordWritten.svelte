@@ -28,9 +28,9 @@
 </script>
 
 {#if anything}
-  <div class="flex flex-col gap-2 rounded-sm border border-line bg-raised px-3 py-2.5">
+  <div class="flex flex-col gap-2 rounded-md border border-line bg-raised px-3 py-2.5">
     {#each generated as record (record.id)}
-      <p class="flex flex-wrap items-baseline gap-2 text-[12px]">
+      <p class="flex flex-wrap items-baseline gap-2 text-sm">
         <Chip tone="signal">Written</Chip>
         <span class="num">{record.name}</span>
         <span class="num text-ink-faint">{record.ttl} IN {record.type}</span>
@@ -39,7 +39,7 @@
     {/each}
 
     {#each conflicts as clash (clash.address)}
-      <p class="flex flex-wrap items-baseline gap-2 text-[12px]">
+      <p class="flex flex-wrap items-baseline gap-2 text-sm">
         <Chip tone="warn">Kept</Chip>
         <span class="text-ink-mute">
           <span class="num text-ink">{clash.address}</span> still points at
@@ -51,7 +51,7 @@
     {/each}
 
     {#each missingZones as gap (gap.zoneName)}
-      <p class="flex flex-wrap items-baseline gap-2 text-[12px]">
+      <p class="flex flex-wrap items-baseline gap-2 text-sm">
         <Chip>No zone</Chip>
         <span class="text-ink-mute">
           <span class="num text-ink">{gap.address}</span> has no reverse here: it would need

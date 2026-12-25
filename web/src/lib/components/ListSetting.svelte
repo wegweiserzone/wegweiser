@@ -47,7 +47,7 @@
   </Button>
 </div>
 
-<p class="flex flex-wrap items-center gap-2 text-[12px] text-ink-mute">
+<p class="flex flex-wrap items-center gap-2 text-sm text-ink-mute">
   <span>{reads}</span>
   {#if stored.length === 0}
     <Chip tone="warn">{empty}</Chip>

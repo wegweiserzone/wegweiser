@@ -99,7 +99,7 @@
 />
 
 <div class="flex flex-col gap-1.5">
-  <label for={id} class="sign text-[11px] text-ink-faint">{label}</label>
+  <label for={id} class="text-sm font-medium text-ink-mute">{label}</label>
 
   <div class="relative">
     <input
@@ -124,7 +124,7 @@
       }}
       onclick={reveal}
       onkeydown={onKey}
-      class="num h-9 w-full rounded-sm border border-line bg-surface pr-8 pl-3 text-[13px]
+      class="num h-9 w-full rounded-md border border-line bg-surface pr-8 pl-3 text-base
              text-ink uppercase transition-colors outline-none focus:border-signal"
     />
 
@@ -143,11 +143,11 @@
       <ul
         id="{id}-list"
         role="listbox"
-        class="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-sm border border-line
+        class="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-line
                bg-surface py-1 shadow-[var(--shadow-lift)]"
       >
         {#each groups as group (group.label)}
-          <li class="sign px-2.5 pt-2 pb-1 text-[10px] text-ink-faint" role="presentation">
+          <li class="sign px-2.5 pt-2 pb-1 text-2xs text-ink-faint" role="presentation">
             {group.label}
           </li>
           {#each group.types as type (type)}
@@ -159,7 +159,7 @@
                 aria-selected={type === value}
                 onmouseenter={() => (cursor = index)}
                 onclick={() => choose(type)}
-                class="num flex w-full cursor-pointer items-center px-2.5 py-1 text-left text-[12px]
+                class="num flex w-full cursor-pointer items-center px-2.5 py-1 text-left text-sm
                        {index === cursor ? 'bg-signal-lo text-signal' : 'text-ink'}"
               >
                 {type}
@@ -167,7 +167,7 @@
             </li>
           {/each}
         {:else}
-          <li class="px-2.5 py-2 text-[12px] text-ink-mute">
+          <li class="px-2.5 py-2 text-sm text-ink-mute">
             No suggestion matches. It is still accepted: any type is.
           </li>
         {/each}
@@ -176,7 +176,7 @@
   </div>
 
   {#if unlisted}
-    <p class="text-xs text-ink-mute">
+    <p class="text-sm text-ink-mute">
       Not one this list knows, which is fine: any type is accepted, including the
       <code class="num text-ink">TYPE65534</code> form of RFC 3597 for one with no mnemonic.
     </p>

@@ -27,7 +27,7 @@
             <li>
               <a
                 href="#{s.id}"
-                class="block rounded-sm px-2.5 py-1.5 text-[13px] text-ink-mute transition-colors
+                class="block rounded-md px-2.5 py-1.5 text-base text-ink-mute transition-colors
                        hover:bg-raised hover:text-ink"
               >
                 {s.label}

@@ -46,19 +46,19 @@
       <path d="M12 13H5l-2.5 3L5 19h7z" fill="currentColor" opacity=".45" />
     </svg>
     <span class="font-cond text-lg font-bold tracking-[0.13em] uppercase">Wegweiser</span>
-    <span class="num text-[11px] text-ink-faint">Signal: design system</span>
+    <span class="num text-xs text-ink-faint">Signal: design system</span>
 
     <button
       type="button"
       onclick={() => theme.toggle()}
-      class="sign ml-auto flex h-8 items-center gap-2 rounded-sm border border-line bg-surface px-3 text-[13px] text-ink transition-colors hover:border-ink-faint hover:bg-raised"
+      class="font-medium ml-auto flex h-8 items-center gap-2 rounded-md border border-line bg-surface px-3 text-base text-ink transition-colors hover:border-ink-faint hover:bg-raised"
     >
       {theme.resolved === "dark" ? "Light" : "Dark"}
     </button>
     <button
       type="button"
       onclick={() => theme.set("system")}
-      class="sign flex h-8 items-center rounded-sm border border-transparent px-3 text-[13px] text-ink-mute transition-colors hover:bg-raised hover:text-ink"
+      class="font-medium flex h-8 items-center rounded-md border border-transparent px-3 text-base text-ink-mute transition-colors hover:bg-raised hover:text-ink"
       aria-pressed={theme.choice === "system"}
     >
       System
@@ -77,40 +77,40 @@
 
       <div class="grid gap-6 sm:grid-cols-3">
         <div class="flex flex-col gap-2">
-          <h3 class="sign text-[11px] text-ink-faint">Grounds</h3>
+          <h3 class="sign text-xs text-ink-faint">Grounds</h3>
           {#each grounds as s (s.token)}
             <div class="flex items-center gap-3">
               <span
-                class="size-7 shrink-0 rounded-sm border border-line"
+                class="size-7 shrink-0 rounded-md border border-line"
                 style="background: var(--{s.token})"
               ></span>
-              <span class="num text-xs text-ink-mute">--{s.token}</span>
-              <span class="ml-auto text-xs text-ink-faint">{s.label}</span>
+              <span class="num text-sm text-ink-mute">--{s.token}</span>
+              <span class="ml-auto text-sm text-ink-faint">{s.label}</span>
             </div>
           {/each}
         </div>
 
         <div class="flex flex-col gap-2">
-          <h3 class="sign text-[11px] text-ink-faint">Ink</h3>
+          <h3 class="sign text-xs text-ink-faint">Ink</h3>
           {#each inks as s (s.token)}
             <div class="flex items-center gap-3">
               <span class="num text-sm" style="color: var(--{s.token})">Aa 0123</span>
-              <span class="num text-xs text-ink-mute">--{s.token}</span>
-              <span class="ml-auto text-xs text-ink-faint">{s.label}</span>
+              <span class="num text-sm text-ink-mute">--{s.token}</span>
+              <span class="ml-auto text-sm text-ink-faint">{s.label}</span>
             </div>
           {/each}
         </div>
 
         <div class="flex flex-col gap-2">
-          <h3 class="sign text-[11px] text-ink-faint">State</h3>
+          <h3 class="sign text-xs text-ink-faint">State</h3>
           {#each states as s (s.token)}
             <div class="flex items-center gap-3">
               <span
-                class="size-7 shrink-0 rounded-sm"
+                class="size-7 shrink-0 rounded-md"
                 style="background: var(--{s.token})"
               ></span>
-              <span class="num text-xs text-ink-mute">--{s.token}</span>
-              <span class="ml-auto text-xs text-ink-faint">{s.label}</span>
+              <span class="num text-sm text-ink-mute">--{s.token}</span>
+              <span class="ml-auto text-sm text-ink-faint">{s.label}</span>
             </div>
           {/each}
         </div>
@@ -126,7 +126,7 @@
 
       <div class="flex flex-col divide-y divide-line-soft border-y border-line">
         <div class="grid gap-2 py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
-          <span class="sign text-[11px] text-ink-faint">Signage</span>
+          <span class="sign text-xs text-ink-faint">Signage</span>
           <div class="flex flex-col gap-1">
             <span class="font-cond text-3xl font-bold tracking-[0.1em] uppercase"
               >Zones · Records · Stream</span
@@ -140,7 +140,7 @@
         </div>
 
         <div class="grid gap-2 py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
-          <span class="sign text-[11px] text-ink-faint">Interface</span>
+          <span class="sign text-xs text-ink-faint">Interface</span>
           <div class="flex flex-col gap-1">
             <span class="text-2xl">An A record produces the matching PTR.</span>
             <p class="max-w-[65ch] text-sm text-ink-mute">
@@ -152,7 +152,7 @@
         </div>
 
         <div class="grid gap-2 py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
-          <span class="sign text-[11px] text-ink-faint">Data</span>
+          <span class="sign text-xs text-ink-faint">Data</span>
           <div class="flex flex-col gap-1">
             <span class="num text-xl">192.168.0.10 · 2001:db8::10 · 3600 · 1447</span>
             <p class="max-w-[65ch] text-sm text-ink-mute">
@@ -173,41 +173,41 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <span class="sign rounded-xs bg-ok-lo px-1.5 py-px text-[11px] text-ok">Serving</span>
-        <span class="sign rounded-xs bg-warn-lo px-1.5 py-px text-[11px] text-warn">NXDomain</span>
-        <span class="sign rounded-xs bg-crit-lo px-1.5 py-px text-[11px] text-crit">SERVFAIL</span>
-        <span class="sign rounded-xs bg-info-lo px-1.5 py-px text-[11px] text-info">Detached</span>
-        <span class="sign rounded-xs bg-signal-lo px-1.5 py-px text-[11px] text-signal">↔ PTR</span>
-        <span class="sign rounded-xs bg-raised px-1.5 py-px text-[11px] text-ink-mute">Forward</span>
+        <span class="sign rounded-sm bg-ok-lo px-1.5 py-px text-xs text-ok">Serving</span>
+        <span class="sign rounded-sm bg-warn-lo px-1.5 py-px text-xs text-warn">NXDomain</span>
+        <span class="sign rounded-sm bg-crit-lo px-1.5 py-px text-xs text-crit">SERVFAIL</span>
+        <span class="sign rounded-sm bg-info-lo px-1.5 py-px text-xs text-info">Detached</span>
+        <span class="sign rounded-sm bg-signal-lo px-1.5 py-px text-xs text-signal">↔ PTR</span>
+        <span class="sign rounded-sm bg-raised px-1.5 py-px text-xs text-ink-mute">Forward</span>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          class="sign flex h-8 items-center rounded-sm border border-signal bg-signal px-3 text-[13px] text-signal-on transition-colors hover:border-signal-hi hover:bg-signal-hi"
+          class="font-medium flex h-8 items-center rounded-md border border-signal bg-signal px-3 text-base text-signal-on transition-colors hover:border-signal-hi hover:bg-signal-hi"
         >
           + New zone
         </button>
         <button
           type="button"
-          class="sign flex h-8 items-center rounded-sm border border-line bg-surface px-3 text-[13px] text-ink transition-colors hover:border-ink-faint hover:bg-raised"
+          class="font-medium flex h-8 items-center rounded-md border border-line bg-surface px-3 text-base text-ink transition-colors hover:border-ink-faint hover:bg-raised"
         >
           Import
         </button>
         <button
           type="button"
-          class="sign flex h-8 items-center rounded-sm border border-transparent px-3 text-[13px] text-ink-mute transition-colors hover:bg-raised hover:text-ink"
+          class="font-medium flex h-8 items-center rounded-md border border-transparent px-3 text-base text-ink-mute transition-colors hover:bg-raised hover:text-ink"
         >
           Cancel
         </button>
       </div>
 
-      <table class="w-full border-collapse text-[13px]">
+      <table class="w-full border-collapse text-base">
         <thead>
           <tr class="border-b border-line">
-            <th class="sign px-3 py-2 text-left text-[11px] text-ink-faint">Type</th>
-            <th class="sign px-3 py-2 text-right text-[11px] text-ink-faint">TTL</th>
-            <th class="sign px-3 py-2 text-left text-[11px] text-ink-faint">Data</th>
+            <th class="sign px-3 py-2 text-left text-xs text-ink-faint">Type</th>
+            <th class="sign px-3 py-2 text-right text-xs text-ink-faint">TTL</th>
+            <th class="sign px-3 py-2 text-left text-xs text-ink-faint">Data</th>
           </tr>
         </thead>
         <tbody>
@@ -222,7 +222,7 @@
       </table>
     </section>
 
-    <p class="num border-t border-line pt-6 text-xs text-ink-faint">
+    <p class="num border-t border-line pt-6 text-sm text-ink-faint">
       Rendering in {theme.resolved} · choice is {theme.choice}
     </p>
   </div>

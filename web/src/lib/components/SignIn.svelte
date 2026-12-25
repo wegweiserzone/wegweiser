@@ -136,7 +136,7 @@
       >
         {host}
       </h1>
-      <p class="max-w-md text-[14px] text-ink-mute">
+      <p class="max-w-md text-md text-ink-mute">
         {#if health}
           An authoritative name server, answering for
           <span class="num text-ink">{health.zones.toLocaleString("en")}</span>
@@ -152,7 +152,7 @@
       </p>
     </div>
 
-    <p class="num text-xs text-ink-faint">{health?.version ?? ""}</p>
+    <p class="num text-sm text-ink-faint">{health?.version ?? ""}</p>
   </section>
 
   <!-- The way in. -->
@@ -160,7 +160,7 @@
     <div class="flex w-full max-w-sm flex-col gap-6">
       <div class="flex flex-col gap-1">
         <h2 class="font-cond text-2xl font-bold tracking-[0.08em] uppercase">Sign in</h2>
-        <p class="text-[13px] text-ink-mute">
+        <p class="text-base text-ink-mute">
           {#if tokenOnly}
             With an API token. Accounts come from an identity provider once one is set up.
           {:else}
@@ -171,8 +171,8 @@
 
       {#if session.refused}
         <p
-          class="rounded-sm border border-line border-l-2 border-l-crit bg-surface px-3 py-2.5
-                 text-[13px] text-ink-mute"
+          class="rounded-md border border-line border-l-2 border-l-crit bg-surface px-3 py-2.5
+                 text-base text-ink-mute"
           role="alert"
         >
           {session.refused}
@@ -183,7 +183,7 @@
         {#each offered as p (p.id)}
           {@const expanded = open === p.id}
           <div
-            class="overflow-hidden rounded-sm border bg-surface transition-colors
+            class="overflow-hidden rounded-md border bg-surface transition-colors
                    {expanded ? 'border-signal' : 'border-line hover:border-ink-faint'}"
           >
             <button
@@ -194,7 +194,7 @@
               class="group flex w-full cursor-pointer items-center gap-3.5 px-4 py-3.5 text-left"
             >
               <span
-                class="grid size-9 shrink-0 place-items-center rounded-sm transition-colors
+                class="grid size-9 shrink-0 place-items-center rounded-md transition-colors
                        {expanded ? 'bg-signal-lo text-signal' : 'bg-raised text-ink-mute group-hover:text-ink'}"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-4.5" aria-hidden="true">
@@ -203,7 +203,7 @@
               </span>
               <span class="flex min-w-0 flex-1 flex-col">
                 <span class="truncate text-[15px] text-ink">{p.name}</span>
-                <span class="text-[12px] text-ink-faint">
+                <span class="text-sm text-ink-faint">
                   {p.kind === "oidc" ? "Single sign-on, in your browser" : "Directory: name and password"}
                 </span>
               </span>
@@ -244,13 +244,13 @@
         {/each}
 
         {#if !tokenOnly && asked}
-          <div class="flex items-center gap-3 pt-2 text-[11px] text-ink-faint">
+          <div class="flex items-center gap-3 pt-2 text-xs text-ink-faint">
             <span class="h-px flex-1 bg-line"></span>
             <button
               type="button"
               aria-expanded={showToken}
               onclick={() => toggle("token")}
-              class="sign cursor-pointer text-ink-mute transition-colors hover:text-ink"
+              class="font-medium cursor-pointer text-ink-mute transition-colors hover:text-ink"
             >
               {showToken ? "Hide the token" : "Use an API token"}
             </button>
@@ -277,7 +277,7 @@
             >
               {session.busy ? "Signing in…" : "Sign in"}
             </Button>
-            <p class="text-xs text-ink-faint">
+            <p class="text-sm text-ink-faint">
               No token yet? On the server, <code class="num text-ink-mute">weg token create</code>
               prints one. It is shown once, when it is created, and never again.
             </p>

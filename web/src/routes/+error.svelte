@@ -20,20 +20,20 @@
     <Mark class="size-9 text-ink-faint opacity-60" />
 
     <div class="flex items-baseline gap-2.5">
-      <span class="num text-[13px] text-ink-faint">{page.status}</span>
+      <span class="num text-base text-ink-faint">{page.status}</span>
       <h1 class="font-cond text-xl font-bold tracking-[0.09em] uppercase">
         {missing ? "No such page" : "Something went wrong"}
       </h1>
     </div>
 
     {#if missing}
-      <p class="text-[13px] text-ink-mute">
+      <p class="text-base text-ink-mute">
         The interface has no page at
         <code class="num text-ink">{page.url.pathname}</code>. A link that used to work may
         have moved, and a hand-typed address is easy to get wrong.
       </p>
     {:else}
-      <p class="text-[13px] text-ink-mute">
+      <p class="text-base text-ink-mute">
         {page.error?.message ?? "The interface could not show this page."}
       </p>
     {/if}

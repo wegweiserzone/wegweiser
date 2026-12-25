@@ -264,7 +264,7 @@
     onclick={(e) => e.target === e.currentTarget && hide()}
   >
     <div
-      class="w-[min(34rem,calc(100vw-2rem))] overflow-hidden rounded-md border border-line
+      class="w-[min(34rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line
              bg-surface shadow-[var(--shadow-lift)]"
       role="dialog"
       aria-modal="true"
@@ -291,37 +291,37 @@
           spellcheck="false"
           placeholder="Go somewhere, start something, or type a zone name…"
           aria-label="Command"
-          class="num min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-ink-faint"
+          class="num min-w-0 flex-1 bg-transparent text-md outline-none placeholder:text-ink-faint"
         />
       </div>
 
       <div class="max-h-[21rem] overflow-y-auto p-1.5">
         {#each grouped as section (section.group)}
-          <p class="sign px-2 pt-2 pb-1 text-[10px] text-ink-faint">{section.group}</p>
+          <p class="sign px-2 pt-2 pb-1 text-2xs text-ink-faint">{section.group}</p>
           {#each section.items as { command, index } (command.group + command.label)}
             <button
               type="button"
               onmouseenter={() => (cursor = index)}
               onclick={() => run(command)}
-              class="flex w-full cursor-pointer items-center gap-2.5 rounded-sm px-2 py-1.5
-                     text-left text-[13px] {index === cursor
+              class="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5
+                     text-left text-base {index === cursor
                 ? 'bg-signal-lo text-signal'
                 : 'text-ink'}"
             >
               <span class="num truncate">{command.label}</span>
               {#if command.hint}
-                <span class="num ml-auto text-[11px] text-ink-faint">{command.hint}</span>
+                <span class="num ml-auto text-xs text-ink-faint">{command.hint}</span>
               {/if}
             </button>
           {/each}
         {:else}
-          <p class="px-3 py-8 text-center text-[13px] text-ink-mute">
+          <p class="px-3 py-8 text-center text-base text-ink-mute">
             Nothing matches <span class="num text-ink">{typed}</span>.
           </p>
         {/each}
       </div>
 
-      <div class="flex gap-4 border-t border-line bg-raised px-4 py-2 text-[11px] text-ink-faint">
+      <div class="flex gap-4 border-t border-line bg-raised px-4 py-2 text-xs text-ink-faint">
         <span class="flex items-center gap-1.5"><kbd class="num">↑↓</kbd> move</span>
         <span class="flex items-center gap-1.5"><kbd class="num">↵</kbd> go</span>
         <span class="flex items-center gap-1.5"><kbd class="num">esc</kbd> close</span>

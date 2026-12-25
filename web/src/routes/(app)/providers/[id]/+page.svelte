@@ -483,7 +483,7 @@
 
   const kindName = (k: Kind) => (k === "oidc" ? "OpenID Connect" : "directory");
   const areaClass =
-    "num w-full rounded-sm border border-line bg-surface px-3 py-2 text-[12px] text-ink " +
+    "num w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink " +
     "transition-colors outline-none placeholder:text-ink-faint focus:border-signal";
   /** The grid the connection's fields share, as many to a row as the panel holds. */
   const fieldsClass = "grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4";
@@ -533,7 +533,7 @@
       </Notice>
     </div>
   {:else if loading}
-    <p class="px-5 py-6 text-[13px] text-ink-faint sm:px-8">Reading the provider…</p>
+    <p class="px-5 py-6 text-base text-ink-faint sm:px-8">Reading the provider…</p>
   {:else}
     <!-- The form on the left, and beside it the check, which stays in view
          while the form scrolls so that a change and what it does are seen
@@ -574,7 +574,7 @@
                     role="radio"
                     aria-checked={draft.kind === k}
                     onclick={() => (draft.kind = k)}
-                    class="sign h-8 cursor-pointer rounded-sm border px-3 text-[13px] transition-colors
+                    class="font-medium h-8 cursor-pointer rounded-md border px-3 text-base transition-colors
                            {draft.kind === k
                       ? 'border-signal bg-signal-lo text-signal'
                       : 'border-line bg-surface text-ink-mute hover:bg-raised'}"
@@ -599,7 +599,7 @@
                   autocomplete="off"
                 />
               </div>
-              <label class="flex h-9 items-center gap-2 text-[13px] text-ink-mute">
+              <label class="flex h-9 items-center gap-2 text-base text-ink-mute">
                 <input type="checkbox" bind:checked={draft.enabled} class="size-3.5 accent-signal" />
                 Offered on the sign-in page
               </label>
@@ -654,7 +654,7 @@
                 empty="None yet. A sign-in returns only to one of these."
               />
               {#if !callbackListed}
-                <p class="flex flex-wrap items-center gap-x-2 text-xs text-ink-mute">
+                <p class="flex flex-wrap items-center gap-x-2 text-sm text-ink-mute">
                   <span>
                     A sign-in started on this page returns to
                     <span class="num break-all text-ink">{callback}</span>, which is not listed.
@@ -697,7 +697,7 @@
                     autocomplete="off"
                   />
                 </div>
-                <label class="flex h-9 items-center gap-2 text-[13px] text-ink-mute">
+                <label class="flex h-9 items-center gap-2 text-base text-ink-mute">
                   <input type="checkbox" bind:checked={draft.ldap.startTls} class="size-3.5 accent-signal" />
                   StartTLS on ldap://
                 </label>
@@ -757,7 +757,7 @@
                 <legend class="sr-only">Groups are read from</legend>
                 {#each groupSources as choice (choice.value)}
                   <label
-                    class="flex cursor-pointer items-start gap-2.5 rounded-sm border px-3 py-2
+                    class="flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2
                            transition-colors {draft.ldap.groups === choice.value
                       ? 'border-signal bg-signal-lo'
                       : 'border-line bg-surface hover:bg-raised'}"
@@ -770,10 +770,10 @@
                       class="mt-1 accent-[var(--signal)]"
                     />
                     <span class="flex flex-col gap-0.5">
-                      <span class="text-[13px] {draft.ldap.groups === choice.value ? 'text-signal' : ''}">
+                      <span class="text-base {draft.ldap.groups === choice.value ? 'text-signal' : ''}">
                         {choice.label}
                       </span>
-                      <span class="text-[12px] text-ink-mute">{choice.what}</span>
+                      <span class="text-sm text-ink-mute">{choice.what}</span>
                     </span>
                   </label>
                 {/each}
@@ -883,7 +883,7 @@
                 </Button>
               </div>
               {#if ended}
-                <p class="text-xs {ended.ok ? 'text-signal' : 'text-crit'}" role="status">{ended.text}</p>
+                <p class="text-sm {ended.ok ? 'text-signal' : 'text-crit'}" role="status">{ended.text}</p>
               {/if}
             </Row>
           </Section>
@@ -896,7 +896,7 @@
           <h2 class="font-cond text-[15px] font-bold tracking-[0.08em] uppercase">Check it</h2>
           <Button onclick={check} disabled={checking}>{checking ? "Checking…" : "Check"}</Button>
         </div>
-        <p class="text-[12px] text-ink-mute">
+        <p class="text-sm text-ink-mute">
           Tries the fields as they stand, saved or not, from this member and short of somebody
           signing in. Nothing is saved by it.
         </p>
@@ -904,7 +904,7 @@
         {#if draft.kind === "oidc" && stored}
           <div class="flex flex-col gap-1.5">
             <Button onclick={trySignIn} disabled={dirty}>Try signing in</Button>
-            <p class="text-[12px] text-ink-mute">
+            <p class="text-sm text-ink-mute">
               {dirty
                 ? "Save first: a sign-in goes through the provider as it is saved."
                 : "Signs in at the provider, switched on or not, and shows who came back and with which groups. No session is opened."}
@@ -930,19 +930,19 @@
         {/if}
 
         {#if checked}
-          <p class="text-[13px] {works ? 'text-ok' : 'text-crit'}" role="status">
+          <p class="text-base {works ? 'text-ok' : 'text-crit'}" role="status">
             {works ? "It works as far as can be told from here." : "It does not work as it stands."}
           </p>
           {#if stale}
-            <p class="text-xs text-warn">The fields have changed since. Check again to try them.</p>
+            <p class="text-sm text-warn">The fields have changed since. Check again to try them.</p>
           {/if}
           <ol class="flex flex-col gap-2.5" aria-label="What was tried">
             {#each shownSteps as step, i (i)}
               <li class="flex items-start gap-3">
                 <span class="w-16 shrink-0 pt-px"><Chip tone={stepTone(step)}>{stepWord(step)}</Chip></span>
                 <span class="flex min-w-0 flex-col gap-0.5">
-                  <span class="text-[13px] text-ink">{step.step}</span>
-                  <span class="text-[12px] break-words text-ink-mute">{step.detail}</span>
+                  <span class="text-base text-ink">{step.step}</span>
+                  <span class="text-sm break-words text-ink-mute">{step.detail}</span>
                 </span>
               </li>
             {/each}
@@ -950,9 +950,9 @@
 
           {#if checked.person}
             {@const person = checked.person}
-            <div class="flex flex-col gap-3 rounded-sm border border-line bg-surface p-3">
+            <div class="flex flex-col gap-3 rounded-md border border-line bg-surface p-3">
               <div class="flex flex-col gap-0.5">
-                <p class="flex flex-wrap items-center gap-2 text-[13px]">
+                <p class="flex flex-wrap items-center gap-2 text-base">
                   <span class="text-ink">{person.name}</span>
                   {#if wouldHold}
                     <Chip tone="signal">{wouldHold}</Chip>
@@ -960,13 +960,13 @@
                     <Chip tone="crit">refused</Chip>
                   {/if}
                 </p>
-                <p class="num text-[11px] break-all text-ink-faint">{person.subject}</p>
+                <p class="num text-xs break-all text-ink-faint">{person.subject}</p>
               </div>
               {#if person.groups.length > 0}
                 <ul class="flex flex-col divide-y divide-line-soft" aria-label="Their groups">
                   {#each person.groups as group (group)}
                     <li class="flex items-center justify-between gap-2 py-1.5">
-                      <span class="num min-w-0 truncate text-[12px] text-ink" title={group}>
+                      <span class="num min-w-0 truncate text-sm text-ink" title={group}>
                         {shortName(group)}
                       </span>
                       <span class="flex shrink-0 gap-1" role="group" aria-label="Scope for {shortName(group)}">
@@ -975,7 +975,7 @@
                             type="button"
                             aria-pressed={mappedTo(group) === scope}
                             onclick={() => assign(group, scope)}
-                            class="sign h-6 cursor-pointer rounded-xs border px-1.5 text-[10px] transition-colors
+                            class="font-medium h-6 cursor-pointer rounded-sm border px-1.5 text-2xs transition-colors
                                    {mappedTo(group) === scope
                               ? 'border-signal bg-signal-lo text-signal'
                               : 'border-line text-ink-faint hover:border-ink-faint hover:text-ink'}"
@@ -987,16 +987,16 @@
                     </li>
                   {/each}
                 </ul>
-                <p class="text-[11px] text-ink-faint">
+                <p class="text-xs text-ink-faint">
                   A click gives the group that scope here, and another takes it away. Save to keep it.
                 </p>
               {:else}
-                <p class="text-[12px] text-ink-faint">In no group, so a sign-in is refused.</p>
+                <p class="text-sm text-ink-faint">In no group, so a sign-in is refused.</p>
               {/if}
             </div>
           {/if}
         {:else}
-          <p class="text-xs text-ink-faint">Nothing tried yet.</p>
+          <p class="text-sm text-ink-faint">Nothing tried yet.</p>
         {/if}
       </aside>
     </div>
@@ -1004,14 +1004,14 @@
 </div>
 
 <Dialog open={removing} onclose={() => (removing = false)} title="Remove {stored?.name ?? ''}">
-  <p class="text-[13px] text-ink-mute">
+  <p class="text-base text-ink-mute">
     Nobody signs in through it any more, and everybody who did is signed out at once, on every
     member. The commits they made keep their names. Switching it off instead keeps the settings.
   </p>
   {#if refused}
     <p
-      class="rounded-sm border border-line border-l-2 border-l-crit bg-raised px-3 py-2
-             text-[13px] text-ink-mute"
+      class="rounded-md border border-line border-l-2 border-l-crit bg-raised px-3 py-2
+             text-base text-ink-mute"
       role="alert"
     >
       {refused}

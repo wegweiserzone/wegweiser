@@ -1,0 +1,4 @@
+import{E as e,H as t,N as n,dt as r,j as i,l as a,n as o,t as s}from"./mv4qm6wi.js";var c=new Set([`$$slots`,`$$events`,`$$legacy`,`weight`,`children`,`class`]),l=n(`<button><!></button>`);function u(n,u){let d=s(u,`weight`,3,`default`),f=s(u,`class`,3,``),p=o(u,c),m={primary:`border-signal bg-signal text-signal-on hover:border-signal-hi hover:bg-signal-hi`,default:`border-line bg-surface text-ink hover:border-ink-faint hover:bg-raised`,quiet:`border-transparent bg-transparent text-ink-mute hover:bg-raised hover:text-ink`};var h=l();a(h,()=>({class:`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-3
+         text-base font-medium whitespace-nowrap transition-colors ${m[d()]??``} ${f()??``}
+         disabled:cursor-not-allowed disabled:border-line disabled:bg-raised
+         disabled:text-ink-faint disabled:hover:border-line disabled:hover:bg-raised`,...p}));var g=t(h);e(g,()=>u.children),r(h),i(n,h)}export{u as t};

@@ -105,7 +105,7 @@
         <a
           href={tab.href}
           aria-current={page.url.pathname === tab.href ? "page" : undefined}
-          class="sign flex h-8 items-center rounded-sm px-3 text-[13px] text-ink-mute
+          class="font-medium flex h-8 items-center rounded-md px-3 text-base text-ink-mute
                  transition-colors hover:bg-raised hover:text-ink
                  aria-[current=page]:bg-signal-lo aria-[current=page]:text-signal"
         >
@@ -140,8 +140,8 @@
   {/if}
   {#each facts as fact (fact.label)}
     <div class="flex items-baseline gap-2">
-      <dt class="sign text-[10px] text-ink-faint">{fact.label}</dt>
-      <dd class="num text-[13px]" title={fact.title}>
+      <dt class="text-xs font-medium text-ink-mute">{fact.label}</dt>
+      <dd class="num text-base" title={fact.title}>
         {#if fact.href}
           <a href={fact.href} class="hover:text-signal hover:underline">{fact.value}</a>
         {:else}
@@ -154,8 +154,8 @@
     <!-- Who touched it last and what they did, which is the first thing asked
          about a zone that behaves differently from yesterday. -->
     <div class="flex min-w-0 items-baseline gap-2">
-      <dt class="sign text-[10px] text-ink-faint">Last change</dt>
-      <dd class="min-w-0 truncate text-[13px]" title={exact(last.createdAt)}>
+      <dt class="text-xs font-medium text-ink-mute">Last change</dt>
+      <dd class="min-w-0 truncate text-base" title={exact(last.createdAt)}>
         <a
           href="/history?zone={encodeURIComponent(zone.name)}"
           class="hover:text-signal hover:underline"

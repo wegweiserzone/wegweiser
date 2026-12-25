@@ -45,8 +45,8 @@
   <ul class="flex flex-wrap gap-1.5" aria-label={label}>
     {#each items as item (item)}
       <li
-        class="num inline-flex max-w-full items-center gap-1 rounded-xs border border-line
-               bg-raised py-0.5 pr-0.5 pl-2 text-[12px] text-ink"
+        class="num inline-flex max-w-full items-center gap-1 rounded-sm border border-line
+               bg-raised py-0.5 pr-0.5 pl-2 text-sm text-ink"
       >
         <span class="break-all">{item}</span>
         {#if !disabled}
@@ -54,7 +54,7 @@
             type="button"
             aria-label="Remove {item}"
             onclick={() => (items = items.filter((i) => i !== item))}
-            class="grid size-5 shrink-0 cursor-pointer place-items-center rounded-xs text-ink-faint
+            class="grid size-5 shrink-0 cursor-pointer place-items-center rounded-sm text-ink-faint
                    transition-colors hover:bg-crit-lo hover:text-crit"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-3">
@@ -64,7 +64,7 @@
         {/if}
       </li>
     {:else}
-      <li class="text-[12px] text-ink-faint">{empty}</li>
+      <li class="text-sm text-ink-faint">{empty}</li>
     {/each}
   </ul>
 
@@ -77,7 +77,7 @@
         {placeholder}
         spellcheck={false}
         autocomplete="off"
-        class="num h-8 min-w-0 flex-1 rounded-sm border border-line bg-surface px-3 text-[13px]
+        class="num h-8 min-w-0 flex-1 rounded-md border border-line bg-surface px-3 text-base
                text-ink transition-colors outline-none placeholder:text-ink-faint
                focus:border-signal"
       />

@@ -67,6 +67,20 @@
   --font-cond: "Barlow Condensed", "Barlow", ui-sans-serif, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
+  /* One type scale, a pixel a step at the small end where most of the
+   * interface is set, so that a size is a choice from a list rather than a
+   * number typed into a class. The display sizes above it are Tailwind's. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-md: 0.9375rem;
+  --text-md--line-height: 1.5rem;
+
   /* State transitions only, 150–200 ms, one easing curve. */
   --ease-signal: cubic-bezier(0.2, 0.7, 0.3, 1);
   --default-transition-duration: 160ms;
@@ -83,20 +97,24 @@
  * Contrast is checked against WCAG AA in both. The accent moves between them:
  * #FF6B2C carries a dark ground and fails a white one, so light mode uses a
  * darker orange rather than the same value at a different opacity.
+ *
+ * The neutrals are written in OKLCH, one hue and a little chroma, so that
+ * each surface is a step in lightness alone and reads as the same grey a
+ * shade lighter. The faintest ink still clears 3.5:1 on every surface.
  */
 :root {
   color-scheme: dark;
 
-  --ground: #0b0e13;
-  --surface: #12171f;
-  --raised: #1a212b;
-  --sunken: #080b0f;
-  --line: #232c39;
-  --line-soft: #1a212b;
+  --ground: oklch(0.16 0.009 255);
+  --surface: oklch(0.195 0.011 255);
+  --raised: oklch(0.235 0.012 255);
+  --sunken: oklch(0.138 0.008 255);
+  --line: oklch(0.29 0.013 255);
+  --line-soft: oklch(0.235 0.012 255);
 
-  --ink: #e3e9f1;
-  --ink-mute: #8a96a8;
-  --ink-faint: #5a6577;
+  --ink: oklch(0.935 0.006 255);
+  --ink-mute: oklch(0.72 0.016 255);
+  --ink-faint: oklch(0.585 0.016 255);
 
   --signal: #ff6b2c;
   --signal-hi: #ff834f;
@@ -119,16 +137,16 @@
   :root:not([data-theme="dark"]) {
     color-scheme: light;
 
-    --ground: #f2f4f7;
-    --surface: #ffffff;
-    --raised: #f7f9fb;
-    --sunken: #e9ecf1;
-    --line: #dce1e9;
-    --line-soft: #e9ecf1;
+    --ground: oklch(0.972 0.003 255);
+    --surface: oklch(1 0 0);
+    --raised: oklch(0.985 0.003 255);
+    --sunken: oklch(0.945 0.004 255);
+    --line: oklch(0.91 0.007 255);
+    --line-soft: oklch(0.945 0.004 255);
 
-    --ink: #0f1620;
-    --ink-mute: #596475;
-    --ink-faint: #8a94a3;
+    --ink: oklch(0.21 0.012 255);
+    --ink-mute: oklch(0.5 0.016 255);
+    --ink-faint: oklch(0.61 0.014 255);
 
     --signal: #c7440f;
     --signal-hi: #a93809;
@@ -151,16 +169,16 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --ground: #f2f4f7;
-  --surface: #ffffff;
-  --raised: #f7f9fb;
-  --sunken: #e9ecf1;
-  --line: #dce1e9;
-  --line-soft: #e9ecf1;
+  --ground: oklch(0.972 0.003 255);
+  --surface: oklch(1 0 0);
+  --raised: oklch(0.985 0.003 255);
+  --sunken: oklch(0.945 0.004 255);
+  --line: oklch(0.91 0.007 255);
+  --line-soft: oklch(0.945 0.004 255);
 
-  --ink: #0f1620;
-  --ink-mute: #596475;
-  --ink-faint: #8a94a3;
+  --ink: oklch(0.21 0.012 255);
+  --ink-mute: oklch(0.5 0.016 255);
+  --ink-faint: oklch(0.61 0.014 255);
 
   --signal: #c7440f;
   --signal-hi: #a93809;
@@ -192,7 +210,7 @@
     background-color: var(--ground);
     color: var(--ink);
     font-family: var(--font-sans);
-    font-size: 14px;
+    font-size: 15px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }

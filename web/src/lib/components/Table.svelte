@@ -43,7 +43,7 @@
   );
 </script>
 
-<table class="w-full border-collapse text-[13px]" data-hide={hidden || undefined}>
+<table class="w-full border-collapse text-base" data-hide={hidden || undefined}>
     <thead>
       <tr>
         {#each columns as column (column.label)}
@@ -51,7 +51,7 @@
             scope="col"
             style={column.width ? `width:${column.width}` : undefined}
             class="sign sticky top-0 z-10 border-b border-line bg-ground px-3 py-2
-                   text-[11px] whitespace-nowrap text-ink-faint select-none
+                   text-xs whitespace-nowrap text-ink-faint select-none
                    {column.align === 'right' ? 'text-right' : 'text-left'}
                    first:pl-5 last:pr-5"
           >

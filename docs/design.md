@@ -74,9 +74,17 @@ button a verb.
 
 The tokens are defined once, in `web/src/app.css`, and a component that writes a colour
 value is a bug. One accent, spent on five things that file names; every other colour is a
-state. Barlow for prose, Barlow Condensed in capitals (`sign`) for labels and headings,
-JetBrains Mono with tabular figures (`num`) for anything technical. State changes take 160
-ms on one easing curve, and a viewer who asks for reduced motion gets none.
+state. The neutrals are steps of one grey in lightness, so a surface is told from the one
+under it by being lighter rather than by a line. The rail sits a step below the page, so
+that what is on the page comes first.
+
+Barlow for prose, labels and buttons, in sentence case. Barlow Condensed in capitals
+(`sign`) is kept for what is read as a sign: a page's title, a section's heading, a table's
+column headers and a chip. JetBrains Mono with tabular figures (`num`) for anything
+technical. A size comes from the scale in `app.css` (`text-2xs` to `text-md`, Tailwind's
+own above that) rather than a pixel value written into a class. Controls are rounded a
+little (`rounded-md`), panels and dialogs a little more (`rounded-lg`), chips least. State
+changes take 160 ms on one easing curve, and a viewer who asks for reduced motion gets none.
 
 ### Tests
 
@@ -85,7 +93,8 @@ roles and labels. An accessible name is therefore part of a page's contract: ren
 button is a change a test notices.
 
 ## The CLI
- ### Shape
+
+### Shape
 
 `weg NOUN VERB`, with the verbs the same across nouns (`list`, `show`, `add` or `create`,
 `set`, `remove` or `revoke`), short aliases beside them (`ls`, `rm`), and the help grouping

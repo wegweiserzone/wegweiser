@@ -99,7 +99,7 @@
 <!-- The range stays in sight while the charts scroll under it. -->
 <Bar title="Trends">
   {#snippet actions()}
-    <p class="num text-[12px] text-ink-mute">
+    <p class="num text-sm text-ink-mute">
       {#if trends && cursor !== null}
         {moment(at(trends, cursor), trends.range, true)}
       {:else if trends}
@@ -112,7 +112,7 @@
           type="button"
           aria-pressed={range === r}
           onclick={() => choose(r)}
-          class="num px-2.5 py-1 text-[12px] first:rounded-l-md last:rounded-r-md
+          class="num px-2.5 py-1 text-sm first:rounded-l-md last:rounded-r-md
                  {range === r ? 'bg-raised text-ink' : 'text-ink-mute hover:text-ink'}"
         >
           {r}
@@ -129,7 +129,7 @@
 
   {#each shown as group (group)}
     <section class="flex flex-col gap-4" aria-labelledby="group-{group}">
-      <h2 id="group-{group}" class="sign text-[11px] text-ink-faint">{group}</h2>
+      <h2 id="group-{group}" class="sign text-xs text-ink-mute">{group}</h2>
       <div
         class="grid gap-x-8 gap-y-6 transition-opacity md:grid-cols-2 xl:grid-cols-3
                {trends && trends.range !== range ? 'opacity-60' : ''}"

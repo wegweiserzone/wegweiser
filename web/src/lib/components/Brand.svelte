@@ -30,21 +30,21 @@
       no writes, or taking none, says so in the same place for the same reason.
     -->
     {#if health?.current === false}
-      <a href="/cluster" class="num mt-0.5 block truncate text-[10px] text-crit">
+      <a href="/cluster" class="num mt-0.5 block truncate text-2xs text-crit">
         left its cluster
       </a>
     {:else if trouble}
       <a
         href="/cluster"
         title={trouble.detail}
-        class="num mt-0.5 block truncate text-[10px] {trouble.tone === 'crit'
+        class="num mt-0.5 block truncate text-2xs {trouble.tone === 'crit'
           ? 'text-crit'
           : 'text-warn'}"
       >
         {short[trouble.headline] ?? trouble.headline.toLowerCase()}
       </a>
     {:else}
-      <p class="num mt-0.5 truncate text-[10px] text-ink-faint">
+      <p class="num mt-0.5 truncate text-2xs text-ink-faint">
         {health?.version ?? "not serving"}
       </p>
     {/if}

@@ -23,8 +23,8 @@
 </script>
 
 <button
-  class="sign inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-sm border px-3
-         text-[13px] whitespace-nowrap transition-colors {weights[weight]} {extra}
+  class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-3
+         text-base font-medium whitespace-nowrap transition-colors {weights[weight]} {extra}
          disabled:cursor-not-allowed disabled:border-line disabled:bg-raised
          disabled:text-ink-faint disabled:hover:border-line disabled:hover:bg-raised"
   {...rest}

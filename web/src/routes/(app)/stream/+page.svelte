@@ -188,7 +188,7 @@
 <Bar title="Query stream">
   {#snippet actions()}
     <span
-      class="sign flex items-center gap-2 text-[12px] {connected && !paused
+      class="sign flex items-center gap-2 text-sm {connected && !paused
         ? 'text-signal'
         : 'text-ink-faint'}"
     >
@@ -214,8 +214,8 @@
 <div class="grid shrink-0 border-b border-line bg-surface lg:grid-cols-[minmax(0,1fr)_22rem]">
   <div class="flex flex-col gap-2 px-5 py-3">
     <div class="flex items-baseline justify-between gap-3">
-      <span class="sign text-[10px] text-ink-faint">Queries per second</span>
-      <span class="num text-[12px] text-ink-mute">
+      <span class="text-xs font-medium text-ink-mute">Queries per second</span>
+      <span class="num text-sm text-ink-mute">
         {rate.toLocaleString("en")} /s · peak {peak.toLocaleString("en")}
       </span>
     </div>
@@ -224,8 +224,8 @@
 
   <div class="flex flex-col gap-2 border-line-soft px-5 py-3 lg:border-l">
     <div class="flex items-baseline justify-between gap-3">
-      <span class="sign text-[10px] text-ink-faint">Latency</span>
-      <span class="num text-[12px] text-ink-mute">
+      <span class="text-xs font-medium text-ink-mute">Latency</span>
+      <span class="num text-sm text-ink-mute">
         {seen === 0
           ? "nothing yet"
           : `${seen.toLocaleString("en")} seen · ${withinTarget.toFixed(1)}% under 1 ms`}
@@ -237,32 +237,32 @@
 
 <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-5 py-2.5">
   <label
-    class="flex h-8 min-w-[15rem] items-center gap-2 rounded-sm border border-line bg-surface
+    class="flex h-8 min-w-[15rem] items-center gap-2 rounded-md border border-line bg-surface
            px-2.5 transition-colors focus-within:border-signal"
   >
-    <span class="sign text-[10px] text-ink-faint">name</span>
+    <span class="text-xs font-medium text-ink-mute">Name</span>
     <input
       bind:value={name}
       placeholder="example.com"
       aria-label="Watch a name and everything below it"
       autocomplete="off"
       spellcheck="false"
-      class="num min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-ink-faint"
+      class="num min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-faint"
     />
   </label>
 
   <label
-    class="flex h-8 min-w-[12rem] items-center gap-2 rounded-sm border border-line bg-surface
+    class="flex h-8 min-w-[12rem] items-center gap-2 rounded-md border border-line bg-surface
            px-2.5 transition-colors focus-within:border-signal"
   >
-    <span class="sign text-[10px] text-ink-faint">from</span>
+    <span class="text-xs font-medium text-ink-mute">From</span>
     <input
       bind:value={client}
       placeholder="192.168.0.0/24"
       aria-label="Watch one address or network"
       autocomplete="off"
       spellcheck="false"
-      class="num min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-ink-faint"
+      class="num min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-faint"
     />
   </label>
 
@@ -270,7 +270,7 @@
     <span class="sr-only">Filter by question type</span>
     <select
       bind:value={type}
-      class="num h-8 cursor-pointer rounded-sm border border-line bg-surface px-2 text-[12px]
+      class="num h-8 cursor-pointer rounded-md border border-line bg-surface px-2 text-sm
              text-ink outline-none focus:border-signal"
     >
       <option value="">any type</option>
@@ -286,7 +286,7 @@
         type="button"
         onclick={() => (rcode = rcode === option ? "" : option)}
         aria-pressed={rcode === option}
-        class="sign h-8 cursor-pointer rounded-sm border border-line bg-surface px-2.5 text-[11px]
+        class="font-medium h-8 cursor-pointer rounded-md border border-line bg-surface px-2.5 text-xs
                text-ink-mute transition-colors hover:text-ink
                aria-pressed:border-signal aria-pressed:bg-signal-lo aria-pressed:text-signal"
       >
@@ -296,7 +296,7 @@
   </div>
 
   {#if paused && missed > 0}
-    <span class="num ml-auto text-[11px] text-ink-faint">
+    <span class="num ml-auto text-xs text-ink-faint">
       {missed.toLocaleString("en")} arrived while paused
     </span>
   {/if}
@@ -327,13 +327,13 @@
   {/if}
 
   <!-- A phone keeps the name, the answer and how long it took (app.css). -->
-  <table class="w-full border-collapse text-[13px]" data-hide="1 2 3 7">
+  <table class="w-full border-collapse text-base" data-hide="1 2 3 7">
     <thead>
       <tr>
         {#each ["Time", "From", "Proto", "Name", "Type", "Rcode", "Size", "Latency"] as head, i (head)}
           <th
             scope="col"
-            class="sign sticky top-0 z-10 border-b border-line bg-ground px-3 py-2 text-[11px]
+            class="sign sticky top-0 z-10 border-b border-line bg-ground px-3 py-2 text-xs
                    whitespace-nowrap text-ink-faint select-none first:pl-5 last:pr-5
                    {i >= 6 ? 'text-right' : 'text-left'}"
           >
@@ -346,7 +346,7 @@
     <tbody>
       {#each rows as row (row.at + row.client + row.name + row.type + row.latencyUs)}
         <tr class="border-b border-line-soft">
-          <td class="num py-1.5 pr-3 pl-5 text-[12px] text-ink-faint">{clock(row.at)}</td>
+          <td class="num py-1.5 pr-3 pl-5 text-sm text-ink-faint">{clock(row.at)}</td>
           {#if row.for}
             <!-- Behind a believed resolver, whom it asked for (D50). -->
             <td
@@ -354,7 +354,7 @@
               title="Asked for {row.for} by the resolver at {row.client}, which this server believes"
             >
               {row.for}
-              <span class="text-[11px] text-ink-faint">via {row.client}</span>
+              <span class="text-xs text-ink-faint">via {row.client}</span>
             </td>
           {:else}
             <td class="num px-3 py-1.5 text-ink-mute">{row.client}</td>
@@ -369,7 +369,7 @@
               {row.name}
             </a>
           </td>
-          <td class="num px-3 py-1.5 text-[12px]">{row.type}</td>
+          <td class="num px-3 py-1.5 text-sm">{row.type}</td>
           <td class="flex items-center gap-1.5 px-3 py-1.5">
             {#if row.dropped}
               <Chip tone="crit">dropped</Chip>
@@ -381,7 +381,7 @@
             {/if}
           </td>
           <td class="num px-3 py-1.5 text-right text-ink-mute">{row.size}</td>
-          <td class="num px-3 py-1.5 text-right">
+          <td class="num px-3 py-1.5 pr-5 text-right">
             <span class="flex items-center justify-end gap-2">
               <span
                 class="h-[3px] shrink-0 rounded-full {row.latencyUs > 250

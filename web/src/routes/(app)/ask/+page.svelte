@@ -117,14 +117,14 @@
   }}
 >
   <label class="flex min-w-[16rem] flex-1 flex-col gap-1.5">
-    <span class="sign text-[11px] text-ink-faint">Name</span>
+    <span class="text-sm font-medium text-ink-mute">Name</span>
     <input
       bind:value={name}
       placeholder="www.example.com"
       aria-label="Name to ask about"
       autocomplete="off"
       spellcheck="false"
-      class="num h-9 rounded-sm border border-line bg-ground px-3 text-[14px] text-ink
+      class="num h-9 rounded-md border border-line bg-ground px-3 text-md text-ink
              outline-none placeholder:text-ink-faint focus:border-signal"
     />
   </label>
@@ -159,7 +159,7 @@
         >
           {headline[asked.outcome]}
         </p>
-        <p class="mt-2 text-[13px] text-ink-mute">
+        <p class="mt-2 text-base text-ink-mute">
           <span class="num text-ink">{asked.rcode}</span>{asked.authoritative
             ? ", authoritative"
             : ""}{#if asked.zone}, from
@@ -170,9 +170,9 @@
             >{/if}
         </p>
         {#if told}
-          <p class="mt-1 text-[13px] text-ink-mute">{told}</p>
+          <p class="mt-1 text-base text-ink-mute">{told}</p>
         {/if}
-        <p class="mt-2 text-[12px]">
+        <p class="mt-2 text-sm">
           <a
             href="/history?name={encodeURIComponent(asked.name)}"
             class="text-ink-mute underline-offset-2 hover:text-signal hover:underline"
@@ -185,14 +185,14 @@
       {#if sections.length > 0}
         <!-- One table for the three sections, so the columns line up across
              them the way dig's do; a section is a row of its own. -->
-        <table class="w-full border-collapse text-[13px]" data-hide="2">
+        <table class="w-full border-collapse text-base" data-hide="2">
           {#each sections as section (section.title)}
             <tbody aria-label={section.title}>
               <tr>
                 <th
                   colspan="4"
                   scope="colgroup"
-                  class="sign px-5 pt-3 pb-1.5 text-left text-[11px] font-normal text-ink-faint"
+                  class="sign px-5 pt-3 pb-1.5 text-left text-xs font-normal text-ink-faint"
                 >
                   {section.title}
                 </th>
@@ -212,7 +212,7 @@
                     </button>
                   </td>
                   <td class="num w-20 px-3 py-1.5 text-right align-top text-ink-faint">{r.ttl}</td>
-                  <td class="num w-20 px-3 py-1.5 align-top text-[12px] font-medium">{r.type}</td>
+                  <td class="num w-20 px-3 py-1.5 align-top text-sm font-medium">{r.type}</td>
                   <td class="num px-3 py-1.5 pr-5 align-top [overflow-wrap:anywhere]">
                     {#if next}
                       <button
@@ -236,31 +236,31 @@
       {/if}
 
       <details class="px-5">
-        <summary class="sign cursor-pointer text-[11px] text-ink-faint hover:text-ink">
+        <summary class="sign cursor-pointer text-xs text-ink-faint hover:text-ink">
           As a zonefile writes it
         </summary>
         <pre
-          class="num mt-2 overflow-x-auto rounded-sm border border-line bg-surface p-3
-                 text-[12px] text-ink-mute">{asText(asked)}</pre>
+          class="num mt-2 overflow-x-auto rounded-md border border-line bg-surface p-3
+                 text-sm text-ink-mute">{asText(asked)}</pre>
       </details>
     {/if}
   </div>
 
   <aside class="border-line px-5 py-5 lg:border-l" aria-label="Asked before">
-    <h2 class="sign pb-2 text-[11px] text-ink-faint">Asked before</h2>
+    <h2 class="sign pb-2 text-xs text-ink-faint">Asked before</h2>
     {#each recent as r (r.name + r.type)}
       <button
         type="button"
         onclick={() => ask(r.name, r.type)}
-        class="flex w-full cursor-pointer items-baseline gap-2 rounded-sm px-2 py-1 text-left
-               text-[12px] hover:bg-raised"
+        class="flex w-full cursor-pointer items-baseline gap-2 rounded-md px-2 py-1 text-left
+               text-sm hover:bg-raised"
       >
         <span class="num min-w-0 flex-1 truncate">{r.name}</span>
         <span class="num text-ink-faint">{r.type}</span>
-        <span class="num text-[11px] {ink[tone(r)]}">{r.rcode}</span>
+        <span class="num text-xs {ink[tone(r)]}">{r.rcode}</span>
       </button>
     {:else}
-      <p class="text-[12px] text-ink-faint">Nothing yet in this tab.</p>
+      <p class="text-sm text-ink-faint">Nothing yet in this tab.</p>
     {/each}
   </aside>
 </div>

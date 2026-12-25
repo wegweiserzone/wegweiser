@@ -214,7 +214,7 @@
           the transfer list under Settings; creating one here grants nothing on its own.
         </span>
         <code
-          class="num mt-2 block rounded-sm border border-line bg-sunken px-3 py-2 text-[13px]
+          class="num mt-2 block rounded-md border border-line bg-sunken px-3 py-2 text-base
                  break-all text-ink select-all"
         >
           {shown.secret}
@@ -235,7 +235,7 @@
         <td class="py-1.5 pr-3 pl-5 {key.revokedAt ? 'text-ink-faint' : ''}">{key.name}</td>
         <td class="num px-3 py-1.5 text-ink-mute">{short(key.algorithm)}</td>
         <td
-          class="num px-3 py-1.5 text-right text-[12px] text-ink-faint"
+          class="num px-3 py-1.5 text-right text-sm text-ink-faint"
           title={exact(key.createdAt)}
         >
           {ago(key.createdAt)}
@@ -255,7 +255,7 @@
                 type="button"
                 onclick={() => ((revoking = key), (refused = null))}
                 aria-label="Withdraw {key.name}"
-                class="grid size-6 cursor-pointer place-items-center rounded-xs text-ink-faint
+                class="grid size-6 cursor-pointer place-items-center rounded-sm text-ink-faint
                        transition-colors hover:bg-crit-lo hover:text-crit"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-3.5">
@@ -270,7 +270,7 @@
 
       {#snippet empty()}
         {#if loading}
-          <p class="text-center text-[13px] text-ink-faint">Reading the keys…</p>
+          <p class="text-center text-base text-ink-faint">Reading the keys…</p>
         {:else}
           <Empty title="No keys yet">
             A key lets a secondary pull a zone from any address, which an address list cannot do:
@@ -297,10 +297,10 @@
     />
 
     <fieldset class="flex flex-col gap-2">
-      <legend class="sign mb-1 text-[11px] text-ink-faint">Algorithm</legend>
+      <legend class="mb-1 text-sm font-medium text-ink-mute">Algorithm</legend>
       {#each algorithms as algorithm (algorithm.value)}
         <label
-          class="flex cursor-pointer items-start gap-2.5 rounded-sm border px-3 py-2
+          class="flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2
                  transition-colors {newAlgorithm === algorithm.value
             ? 'border-signal bg-signal-lo'
             : 'border-line bg-surface hover:bg-raised'}"
@@ -313,10 +313,10 @@
             class="mt-1 accent-[var(--signal)]"
           />
           <span class="flex flex-col gap-0.5">
-            <span class="num text-[12px] {newAlgorithm === algorithm.value ? 'text-signal' : ''}">
+            <span class="num text-sm {newAlgorithm === algorithm.value ? 'text-signal' : ''}">
               {algorithm.label}
             </span>
-            <span class="text-[12px] text-ink-mute">{algorithm.what}</span>
+            <span class="text-sm text-ink-mute">{algorithm.what}</span>
           </span>
         </label>
       {/each}
@@ -332,8 +332,8 @@
 
     {#if refused}
       <p
-        class="rounded-sm border border-line border-l-2 border-l-crit bg-raised px-3 py-2
-               text-[13px] text-ink-mute"
+        class="rounded-md border border-line border-l-2 border-l-crit bg-raised px-3 py-2
+               text-base text-ink-mute"
         role="alert"
       >
         {refused}
@@ -354,20 +354,20 @@
   onclose={() => (revoking = null)}
   title="Withdraw {revoking?.name ?? ''}"
 >
-  <p class="text-[13px] text-ink-mute">
+  <p class="text-base text-ink-mute">
     It stops signing at once, and a secondary still configured with it starts being refused.
     Its secret is cleared: a token leaves only a hash behind when it is revoked, and a key
     would leave material nothing will read again.
   </p>
-  <p class="text-[13px] text-ink-mute">
+  <p class="text-base text-ink-mute">
     The name and the dates stay in this list, and the name is free for a replacement, so
     rotating a key does not mean renaming it on the other end.
   </p>
 
   {#if refused}
     <p
-      class="rounded-sm border border-line border-l-2 border-l-crit bg-raised px-3 py-2
-             text-[13px] text-ink-mute"
+      class="rounded-md border border-line border-l-2 border-l-crit bg-raised px-3 py-2
+             text-base text-ink-mute"
       role="alert"
     >
       {refused}

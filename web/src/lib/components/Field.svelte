@@ -21,21 +21,21 @@
 </script>
 
 <div class="flex flex-col gap-1.5">
-  <label for={fieldId} class="sign text-[11px] text-ink-faint">{label}</label>
+  <label for={fieldId} class="text-sm font-medium text-ink-mute">{label}</label>
   <input
     id={fieldId}
     bind:value
     aria-invalid={problem ? true : undefined}
     aria-describedby={problem || hint ? `${fieldId}-said` : undefined}
-    class="num h-9 w-full rounded-sm border bg-surface px-3 text-[13px] text-ink
+    class="num h-9 w-full rounded-md border bg-surface px-3 text-base text-ink
            transition-colors outline-none placeholder:text-ink-faint focus:border-signal
            disabled:cursor-not-allowed disabled:bg-raised disabled:text-ink-mute
            {problem ? 'border-crit' : 'border-line'}"
     {...rest}
   />
   {#if problem}
-    <p id="{fieldId}-said" class="text-xs text-crit">{problem}</p>
+    <p id="{fieldId}-said" class="text-sm text-crit">{problem}</p>
   {:else if hint}
-    <p id="{fieldId}-said" class="text-xs text-ink-mute">{hint}</p>
+    <p id="{fieldId}-said" class="text-sm text-ink-mute">{hint}</p>
   {/if}
 </div>

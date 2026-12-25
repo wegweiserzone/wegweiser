@@ -281,7 +281,7 @@
 <Bar title="Zones">
   {#snippet actions()}
     <label
-      class="flex h-8 min-w-[18rem] items-center gap-2 rounded-sm border border-line
+      class="flex h-8 min-w-[18rem] items-center gap-2 rounded-md border border-line
              bg-surface px-2.5 transition-colors focus-within:border-signal"
     >
       <svg
@@ -302,7 +302,7 @@
         aria-label="Search zones"
         autocomplete="off"
         spellcheck="false"
-        class="num min-w-0 flex-1 bg-transparent text-[12px] outline-none
+        class="num min-w-0 flex-1 bg-transparent text-sm outline-none
                placeholder:text-ink-faint"
       />
       {#if search}
@@ -310,7 +310,7 @@
           type="button"
           onclick={() => onSearch("")}
           aria-label="Clear the search"
-          class="grid size-4 cursor-pointer place-items-center rounded-xs text-ink-faint
+          class="grid size-4 cursor-pointer place-items-center rounded-sm text-ink-faint
                  hover:text-ink"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-3">
@@ -329,7 +329,7 @@
           restart();
           load();
         }}
-        class="num h-8 cursor-pointer rounded-sm border border-line bg-surface px-2 text-[12px]
+        class="num h-8 cursor-pointer rounded-md border border-line bg-surface px-2 text-sm
                text-ink outline-none focus:border-signal"
       >
         <option value="">any kind</option>
@@ -370,7 +370,7 @@
       <button
         type="button"
         onclick={() => open(zone)}
-        class="num cursor-pointer text-left text-[13px] hover:text-signal
+        class="num cursor-pointer text-left text-base hover:text-signal
                {zone.disabled ? 'text-ink-faint' : ''}"
       >
         {zone.name}
@@ -385,7 +385,7 @@
       {#if zone.kind === "reverse"}
         <span class="flex items-center gap-2">
           <Chip>Reverse</Chip>
-          <span class="num hidden text-[11px] text-ink-faint sm:inline">{zone.prefix ?? ""}</span>
+          <span class="num hidden text-xs text-ink-faint sm:inline">{zone.prefix ?? ""}</span>
         </span>
       {:else}
         <Chip>Forward</Chip>
@@ -403,7 +403,7 @@
       {relative(zone.soa.primaryNs, zone.name)}
     </td>
 
-    <td class="px-3 py-1.5 text-[12px]">
+    <td class="px-3 py-1.5 text-sm">
       {#if copies.get(zone.name)}
         {@const c = copies.get(zone.name)!}
         <a
@@ -418,7 +418,7 @@
       {/if}
     </td>
 
-    <td class="num px-3 py-1.5 text-right text-[12px] text-ink-faint" title={exact(zone.updatedAt)}>
+    <td class="num px-3 py-1.5 text-right text-sm text-ink-faint" title={exact(zone.updatedAt)}>
       {ago(zone.updatedAt)}
     </td>
 
@@ -429,7 +429,7 @@
           onclick={() => ((removing = zone), (typed = ""), (refused = null))}
           aria-label="Delete {zone.name}"
           title="Delete {zone.name}"
-          class="grid size-6 cursor-pointer place-items-center rounded-xs text-ink-faint
+          class="grid size-6 cursor-pointer place-items-center rounded-sm text-ink-faint
                  transition-colors hover:bg-crit-lo hover:text-crit"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-3.5">
@@ -442,7 +442,7 @@
 
   {#snippet empty()}
     {#if loading}
-      <p class="text-center text-[13px] text-ink-faint">Reading the zones…</p>
+      <p class="text-center text-base text-ink-faint">Reading the zones…</p>
     {:else if search.trim() || kind}
       <Empty title="Nothing matches">
         No zone on this server matches what is being asked for.
@@ -517,8 +517,8 @@
     />
     {#if refused}
       <p
-        class="rounded-sm border border-line border-l-2 border-l-crit bg-raised px-3 py-2
-               text-[13px] text-ink-mute"
+        class="rounded-md border border-line border-l-2 border-l-crit bg-raised px-3 py-2
+               text-base text-ink-mute"
         role="alert"
       >
         {refused}
@@ -547,12 +547,12 @@
 
       {#if imported.skipped?.length}
         <div class="flex flex-col gap-1.5">
-          <h3 class="sign text-[11px] text-ink-faint">Left out</h3>
-          <p class="text-[12px] text-ink-mute">
+          <h3 class="text-sm font-medium text-ink-mute">Left out</h3>
+          <p class="text-sm text-ink-mute">
             A delegation in the file hands these names to another server, so this zone would
             never answer with them. The rest of the file was taken.
           </p>
-          <ul class="num flex flex-col gap-0.5 text-[12px] text-ink-mute">
+          <ul class="num flex flex-col gap-0.5 text-sm text-ink-mute">
             {#each imported.skipped as row, i (i)}
               <li>{row.record} — {row.reason}</li>
             {/each}
@@ -562,12 +562,12 @@
 
       {#if wantedZones.length}
         <div class="flex flex-col gap-1.5">
-          <h3 class="sign text-[11px] text-ink-faint">Reverse zones this would need</h3>
-          <p class="text-[12px] text-ink-mute">
+          <h3 class="text-sm font-medium text-ink-mute">Reverse zones this would need</h3>
+          <p class="text-sm text-ink-mute">
             Nothing was created for these: a reverse zone asserts authority over a namespace,
             which is not something to do as a side effect (D6).
           </p>
-          <ul class="num flex flex-col gap-0.5 text-[12px] text-ink-mute">
+          <ul class="num flex flex-col gap-0.5 text-sm text-ink-mute">
             {#each wantedZones as w (w.zoneName)}
               <li>
                 {w.zoneName} — for {w.addresses.join(", ")}
@@ -580,16 +580,16 @@
   {:else}
     <form id="import-zone" class="flex flex-col gap-4" onsubmit={runImport}>
       <label class="flex flex-col gap-1.5">
-        <span class="sign text-[11px] text-ink-faint">Zonefile</span>
+        <span class="text-sm font-medium text-ink-mute">Zonefile</span>
         <input
           type="file"
           accept=".zone,.db,text/plain,text/dns"
           onchange={pick}
-          class="text-[13px] text-ink-mute file:sign file:mr-3 file:cursor-pointer
-                 file:rounded-sm file:border file:border-line file:bg-surface file:px-3
-                 file:py-1.5 file:text-[13px] file:text-ink hover:file:bg-raised"
+          class="text-base text-ink-mute file:font-medium file:mr-3 file:cursor-pointer
+                 file:rounded-md file:border file:border-line file:bg-surface file:px-3
+                 file:py-1.5 file:text-base file:text-ink hover:file:bg-raised"
         />
-        <span class="text-xs text-ink-mute">
+        <span class="text-sm text-ink-mute">
           RFC 1035 presentation format, what BIND and every other server writes.
           {#if filename}
             <span class="num text-ink">{filename}</span>, {zonefile.length.toLocaleString("en")}
@@ -609,8 +609,8 @@
 
       {#if importRefused}
         <p
-          class="rounded-sm border border-line border-l-2 border-l-crit bg-raised px-3 py-2
-                 text-[13px] text-ink-mute"
+          class="rounded-md border border-line border-l-2 border-l-crit bg-raised px-3 py-2
+                 text-base text-ink-mute"
           role="alert"
         >
           {importRefused}
@@ -648,7 +648,7 @@
   onclose={() => (removing = null)}
   title="Delete {removing?.name ?? ''}"
 >
-  <p class="text-[13px] text-ink-mute">
+  <p class="text-base text-ink-mute">
     Every record in this zone goes with it and the server stops answering for the name. The
     history is kept, a commit outlives the zone it describes, but the zone itself is not
     coming back.
@@ -662,8 +662,8 @@
   />
   {#if refused}
     <p
-      class="rounded-sm border border-line border-l-2 border-l-crit bg-raised px-3 py-2
-             text-[13px] text-ink-mute"
+      class="rounded-md border border-line border-l-2 border-l-crit bg-raised px-3 py-2
+             text-base text-ink-mute"
       role="alert"
     >
       {refused}

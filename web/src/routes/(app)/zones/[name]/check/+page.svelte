@@ -143,13 +143,13 @@
       {running ? "Checking…" : checked ? "Check again" : "Check this zone"}
     </Button>
 
-    <label class="flex items-center gap-2 text-[13px] text-ink-mute">
+    <label class="flex items-center gap-2 text-base text-ink-mute">
       <input type="checkbox" bind:checked={reverse} class="size-3.5 accent-signal" />
       Include the reverse entries this zone is missing
     </label>
 
     {#if checked}
-      <span class="text-[13px] text-ink-faint">
+      <span class="text-base text-ink-faint">
         {count(records, "record")} read
       </span>
     {/if}
@@ -173,7 +173,7 @@
   {/if}
 
   {#if findings.length > 0}
-    <p class="text-[13px] text-ink-mute">
+    <p class="text-base text-ink-mute">
       {summary} in {count(records, "record")}.
     </p>
 
@@ -200,7 +200,7 @@
             tone={finding.severity === "error" ? "crit" : "warn"}
             title={finding.name}
           >
-            <span class="mb-1 block font-cond text-[11px] tracking-[0.09em] uppercase opacity-70">
+            <span class="mb-1 block font-cond text-xs tracking-[0.09em] uppercase opacity-70">
               {finding.severity} · {finding.scope}
             </span>
             {finding.detail}
@@ -222,7 +222,7 @@
     </ul>
 
     {#if truncated}
-      <p class="text-[13px] text-ink-mute">
+      <p class="text-base text-ink-mute">
         The list stops here. A zone with this many findings has one fault rather than
         {findings.length}, and the rest would say the same thing again.
       </p>

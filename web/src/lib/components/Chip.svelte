@@ -26,7 +26,7 @@
 
 <span
   {title}
-  class="sign inline-flex items-center gap-1.5 rounded-xs px-1.5 py-px text-[11px]
+  class="sign inline-flex items-center gap-1.5 rounded-sm px-1.5 py-px text-xs
          whitespace-nowrap {tones[tone]}"
 >
   {#if dot}

@@ -49,8 +49,8 @@
 <!-- What it answers -->
 <section class="flex flex-col gap-3">
   <div class="flex items-baseline gap-3">
-    <h2 class="sign text-[11px] text-ink-faint">Answers</h2>
-    <p class="text-[12px] text-ink-mute">Since this process started.</p>
+    <h2 class="sign text-xs text-ink-mute">Answers</h2>
+    <p class="text-sm text-ink-mute">Since this process started.</p>
   </div>
   <Bars
     readings={readings?.byRcode ?? []}
@@ -60,7 +60,7 @@
   />
 
   {#if readings && (readings.dropped > 0 || readings.truncated > 0)}
-    <p class="num flex flex-wrap gap-4 border-t border-line-soft pt-2.5 text-[11px] text-ink-faint">
+    <p class="num flex flex-wrap gap-4 border-t border-line-soft pt-2.5 text-xs text-ink-faint">
       {#if readings.truncated > 0}
         <span>
           {readings.truncated.toLocaleString("en")} truncated
@@ -80,8 +80,8 @@
 <!-- What it is asked -->
 <section class="flex flex-col gap-3">
   <div class="flex items-baseline gap-3">
-    <h2 class="sign text-[11px] text-ink-faint">Questions</h2>
-    <p class="text-[12px] text-ink-mute">
+    <h2 class="sign text-xs text-ink-mute">Questions</h2>
+    <p class="text-sm text-ink-mute">
       By type. Anything without a mnemonic is folded together.
     </p>
   </div>
@@ -95,8 +95,8 @@
 <!-- How fast -->
 <section class="flex flex-col gap-3">
   <div class="flex items-baseline gap-3">
-    <h2 class="sign text-[11px] text-ink-faint">Latency</h2>
-    <span class="num ml-auto text-[12px] text-ink-mute">
+    <h2 class="sign text-xs text-ink-mute">Latency</h2>
+    <span class="num ml-auto text-sm text-ink-mute">
       {readings?.withinTarget != null
         ? `${(readings.withinTarget * 100).toFixed(2)}% under 1 ms`
         : "—"}
@@ -107,7 +107,7 @@
     total={readings?.answered ?? 0}
     empty="Nothing has been answered yet."
   />
-  <p class="text-[12px] text-ink-mute">
+  <p class="text-sm text-ink-mute">
     Time from reading a query to having written its response. The target is a 99th
     percentile inside a millisecond.
   </p>

@@ -173,7 +173,7 @@
   }
 
   const area =
-    "num w-full rounded-sm border border-line bg-surface px-3 py-2 text-[12px] text-ink " +
+    "num w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink " +
     "outline-none placeholder:text-ink-faint focus:border-signal disabled:cursor-not-allowed";
 </script>
 
@@ -217,28 +217,28 @@
           The SHA-256 of its public key, which is what <span class="num">weg</span> pins. A
           renewal that keeps the key keeps it.
         {/snippet}
-        <p class="num text-[13px] break-all text-ink">{current.fingerprint}</p>
+        <p class="num text-base break-all text-ink">{current.fingerprint}</p>
       </Row>
       <Row title="Where it came from">
-        <p class="text-[13px] text-ink">{sources[current.source]}</p>
+        <p class="text-base text-ink">{sources[current.source]}</p>
         {#if current.pending}
-          <p class="text-xs text-ink-mute">
+          <p class="text-sm text-ink-mute">
             A request for {current.pending.names.join(", ")} has waited since
             {exact(current.pending.since)} for its signed chain.
           </p>
         {/if}
       </Row>
       <Row title="Names">
-        <p class="num text-[13px] text-ink">{current.names.join(", ")}</p>
+        <p class="num text-base text-ink">{current.names.join(", ")}</p>
       </Row>
       <Row title="Issuer and validity">
-        <p class="num text-[13px] text-ink">{current.issuer}</p>
-        <p class="text-xs text-ink-mute">
+        <p class="num text-base text-ink">{current.issuer}</p>
+        <p class="text-sm text-ink-mute">
           From {exact(current.notBefore)} until {exact(current.notAfter)}.
         </p>
       </Row>
     {:else if failed === null && allowed}
-      <p class="py-5 text-[12px] text-ink-mute">Reading the certificate…</p>
+      <p class="py-5 text-sm text-ink-mute">Reading the certificate…</p>
     {/if}
   </Section>
 
@@ -251,11 +251,11 @@
           back.
         {/snippet}
         <label class="flex flex-col gap-1.5">
-          <span class="sign text-[11px] text-ink-faint">Certificate chain</span>
+          <span class="text-sm font-medium text-ink-mute">Certificate chain</span>
           <textarea class={area} rows="6" spellcheck="false" bind:value={chain}></textarea>
         </label>
         <label class="flex flex-col gap-1.5">
-          <span class="sign text-[11px] text-ink-faint">Private key</span>
+          <span class="text-sm font-medium text-ink-mute">Private key</span>
           <textarea class={area} rows="4" spellcheck="false" bind:value={key}></textarea>
         </label>
         <div>
@@ -291,7 +291,7 @@
 
         {#if current?.pending}
           <label class="flex flex-col gap-1.5">
-            <span class="sign text-[11px] text-ink-faint">Signed chain</span>
+            <span class="text-sm font-medium text-ink-mute">Signed chain</span>
             <textarea class={area} rows="6" spellcheck="false" bind:value={signed}></textarea>
           </label>
           <div class="flex gap-2">
@@ -328,10 +328,10 @@
           tried again an hour later.
         {/snippet}
         <label class="flex flex-col gap-1.5">
-          <span class="sign text-[11px] text-ink-faint">Directory</span>
+          <span class="text-sm font-medium text-ink-mute">Directory</span>
           <select
             bind:value={preset}
-            class="h-9 rounded-sm border border-line bg-surface px-3 text-[13px] text-ink
+            class="h-9 rounded-md border border-line bg-surface px-3 text-base text-ink
                    outline-none focus:border-signal"
           >
             <option value="letsencrypt">Let's Encrypt</option>
@@ -377,7 +377,7 @@
         </div>
 
         {#if current?.acme}
-          <p class="text-xs text-ink-mute">
+          <p class="text-sm text-ink-mute">
             {#if current.acme.lastAttempt}Last attempt {exact(current.acme.lastAttempt)}.{/if}
             {#if current.acme.nextRenewal}Next order {exact(current.acme.nextRenewal)}.{/if}
           </p>
@@ -405,7 +405,7 @@
 </SettingsLayout>
 
 <Dialog open={resetting} onclose={() => (resetting = false)} title="Go back to its own">
-  <p class="text-[13px] text-ink-mute">
+  <p class="text-base text-ink-mute">
     Clients are served the self-signed certificate from the next connection on, and anything
     that trusts the current one stops doing so. The uploaded or ordered certificate is not kept.
   </p>

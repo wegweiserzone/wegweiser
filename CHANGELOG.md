@@ -18,6 +18,11 @@ public API is unstable and may change without a deprecation period.
 
 #### Web
 
+- The interface is easier to read. Text is a size larger, and the faintest grey text is now
+  readable against every background. The greys are neutral instead of tinted blue, and the
+  rail sits a shade behind the page. Buttons, field labels and chart titles are in sentence
+  case, while capitals are kept for headings, column headers and chips. The numbers on the
+  overview take the full width, and trend charts are taller.
 - The *Cluster* page shows this server's log as *Current* or as so many entries behind. The
   exact entries are in the tooltip, where a log of millions of writes no longer crowds the
   page.

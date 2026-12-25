@@ -49,7 +49,7 @@
     open = false;
     onclose?.();
   }}
-  class="m-auto max-h-[85vh] rounded-md border border-line bg-surface p-0 text-ink
+  class="m-auto max-h-[85vh] rounded-lg border border-line bg-surface p-0 text-ink
          shadow-[var(--shadow-lift)] backdrop:bg-sunken/70 backdrop:backdrop-blur-[3px]
          {widths[size]}"
 >

@@ -50,7 +50,7 @@
   const key: Record<Tone, string> = { ink: "bg-ink", mute: "bg-ink-mute", crit: "bg-crit" };
 
   /** Plot height and the band under it for the time axis, in pixels. */
-  const high = 96;
+  const high = 120;
   const axis = 18;
 
   let width = $state(0);
@@ -184,10 +184,10 @@
 <!-- A subgrid, so that a legend which wraps lowers the plots beside it too. -->
 <section class="row-span-3 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-2" aria-label={title}>
   <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-    <h3 class="sign text-[11px] text-ink-faint">{title}</h3>
-    {#if unit && unit !== "B"}<span class="num -ml-2.5 text-[11px] text-ink-faint">{unit}</span>{/if}
+    <h3 class="text-sm font-medium text-ink">{title}</h3>
+    {#if unit && unit !== "B"}<span class="num -ml-2.5 text-xs text-ink-faint">{unit}</span>{/if}
     {#each readout as r (r.name)}
-      <span class="flex items-baseline gap-1.5 text-[12px]">
+      <span class="flex items-baseline gap-1.5 text-sm">
         {#if r.leading}
           <span class="text-ink-faint" title="The leader has nobody to hear from">Is the leader</span>
         {:else}
@@ -199,8 +199,8 @@
         {/if}
       </span>
     {/each}
-    {#if minute}<span class="text-[11px] text-ink-faint">each over the minute before</span>{/if}
-    {#if note}<span class="num ml-auto text-[12px] text-ink-mute">{note}</span>{/if}
+    {#if minute}<span class="text-xs text-ink-faint">each over the minute before</span>{/if}
+    {#if note}<span class="num ml-auto text-sm text-ink-mute">{note}</span>{/if}
   </div>
 
   <div class="relative" bind:clientWidth={width}>
@@ -226,7 +226,7 @@
       {#each [0, 0.5, 1] as f (f)}
         <line x1="0" x2={width} y1={y(f * top)} y2={y(f * top)} class="stroke-line-soft" stroke-width="1" />
       {/each}
-      <text x={width} y={y(top) - 3} text-anchor="end" class="num fill-ink-faint text-[10px]">
+      <text x={width} y={y(top) - 3} text-anchor="end" class="num fill-ink-faint text-2xs">
         {tick(top, unit)}
       </text>
 
@@ -250,7 +250,7 @@
             x={x(i)}
             y={high + 13}
             text-anchor={n === 0 ? "start" : n === ticks.length - 1 ? "end" : "middle"}
-            class="num fill-ink-faint text-[10px]"
+            class="num fill-ink-faint text-2xs"
           >
             {moment(at(trends, i), range)}
           </text>
@@ -268,17 +268,17 @@
     </svg>
 
     {#if ledThroughout}
-      <p class="pointer-events-none absolute inset-x-0 top-8 text-center text-[12px] text-ink-faint">
+      <p class="pointer-events-none absolute inset-x-0 top-8 text-center text-sm text-ink-faint">
         Led throughout this range, with nobody to hear from.
       </p>
     {:else if empty}
-      <p class="pointer-events-none absolute inset-x-0 top-8 text-center text-[12px] text-ink-faint">
+      <p class="pointer-events-none absolute inset-x-0 top-8 text-center text-sm text-ink-faint">
         Nothing recorded in this range yet.
       </p>
     {/if}
   </div>
 
-  <details class="text-[12px]">
+  <details class="text-sm">
     <summary class="cursor-pointer text-ink-faint hover:text-ink">As a table</summary>
     <table class="num mt-1.5 w-full text-left">
       <thead class="text-ink-faint">

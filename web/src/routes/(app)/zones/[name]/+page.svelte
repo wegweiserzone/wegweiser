@@ -369,7 +369,7 @@
 
 <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 sm:px-5">
   <label
-    class="flex h-8 min-w-0 flex-1 items-center gap-2 sm:min-w-[20rem] sm:flex-none rounded-sm border border-line bg-surface
+    class="flex h-8 min-w-0 flex-1 items-center gap-2 sm:min-w-[20rem] sm:flex-none rounded-md border border-line bg-surface
            px-2.5 transition-colors focus-within:border-signal"
   >
     <svg
@@ -390,14 +390,14 @@
       aria-label="Search records"
       autocomplete="off"
       spellcheck="false"
-      class="num min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-ink-faint"
+      class="num min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-faint"
     />
     {#if search}
       <button
         type="button"
         onclick={() => onSearch("")}
         aria-label="Clear the search"
-        class="grid size-4 cursor-pointer place-items-center rounded-xs text-ink-faint
+        class="grid size-4 cursor-pointer place-items-center rounded-sm text-ink-faint
                hover:text-ink"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-3">
@@ -416,7 +416,7 @@
         restart();
         load();
       }}
-      class="num h-8 cursor-pointer rounded-sm border border-line bg-surface px-2 text-[12px]
+      class="num h-8 cursor-pointer rounded-md border border-line bg-surface px-2 text-sm
              text-ink outline-none focus:border-signal"
     >
       <option value="">any type</option>
@@ -491,7 +491,7 @@
   <Table {columns} items={records} key={(r) => r.id}>
     {#snippet row(record: Record_)}
       {@const index = records.indexOf(record)}
-      <td class="num py-1.5 pr-3 pl-5 text-[13px]">
+      <td class="num py-1.5 pr-3 pl-5 text-base">
         {#if repeats(index)}
           <span class="text-ink-faint" title={record.name}>⌐</span>
         {:else}
@@ -501,7 +501,7 @@
         {/if}
       </td>
 
-      <td class="num px-3 py-1.5 text-[12px] font-medium {typeInk[record.type] ?? ''}">
+      <td class="num px-3 py-1.5 text-sm font-medium {typeInk[record.type] ?? ''}">
         {record.type}
       </td>
 
@@ -536,7 +536,7 @@
             href="/ask?name={encodeURIComponent(record.name)}&type={encodeURIComponent(record.type)}"
             aria-label="Ask what the server answers for {record.name} {record.type}"
             title="Ask what the server answers"
-            class="grid size-6 place-items-center rounded-xs text-ink-faint transition-colors
+            class="grid size-6 place-items-center rounded-sm text-ink-faint transition-colors
                    hover:bg-raised hover:text-ink"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-3.5">
@@ -547,7 +547,7 @@
             href="/history?name={encodeURIComponent(record.name)}"
             aria-label="History of {record.name}"
             title="What happened to this name"
-            class="grid size-6 place-items-center rounded-xs text-ink-faint transition-colors
+            class="grid size-6 place-items-center rounded-sm text-ink-faint transition-colors
                    hover:bg-raised hover:text-ink"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-3.5">
@@ -559,7 +559,7 @@
               type="button"
               onclick={() => startEdit(record)}
               aria-label="Edit {record.name} {record.type}"
-              class="grid size-6 cursor-pointer place-items-center rounded-xs text-ink-faint
+              class="grid size-6 cursor-pointer place-items-center rounded-sm text-ink-faint
                      transition-colors hover:bg-raised hover:text-ink"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-3.5">
@@ -570,7 +570,7 @@
               type="button"
               onclick={() => ((removing = record), (refused = null))}
               aria-label="Delete {record.name} {record.type}"
-              class="grid size-6 cursor-pointer place-items-center rounded-xs text-ink-faint
+              class="grid size-6 cursor-pointer place-items-center rounded-sm text-ink-faint
                      transition-colors hover:bg-crit-lo hover:text-crit"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-3.5">
@@ -584,7 +584,7 @@
 
     {#snippet empty()}
       {#if loading}
-        <p class="text-center text-[13px] text-ink-faint">Reading the records…</p>
+        <p class="text-center text-base text-ink-faint">Reading the records…</p>
       {:else if search.trim() || typeFilter}
         <Empty title="Nothing matches">
           Nothing in this zone
@@ -638,8 +638,8 @@
 {#snippet refusal()}
   {#if refused}
     <div
-      class="flex items-start justify-between gap-3 rounded-sm border border-line border-l-2
-             border-l-crit bg-raised px-3 py-2 text-[13px] text-ink-mute"
+      class="flex items-start justify-between gap-3 rounded-md border border-line border-l-2
+             border-l-crit bg-raised px-3 py-2 text-base text-ink-mute"
       role="alert"
     >
       <p>{refused}</p>
@@ -747,12 +747,12 @@
   onclose={() => (removing = null)}
   title="Delete this record"
 >
-  <p class="num rounded-sm border border-line bg-raised px-3 py-2 text-[12px]">
+  <p class="num rounded-md border border-line bg-raised px-3 py-2 text-sm">
     {removing?.name}
     {removing?.ttl} IN {removing?.type}
     {removing?.data}
   </p>
-  <p class="text-[13px] text-ink-mute">
+  <p class="text-base text-ink-mute">
     {#if removing && managed(removing)}
       This record was generated. Deleting it here removes it now, and it comes back the next
       time the record it follows is written.

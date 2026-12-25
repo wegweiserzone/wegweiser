@@ -229,7 +229,7 @@
         {/if}
       </td>
       <td
-        class="num py-1.5 pr-5 pl-3 text-right text-[12px] text-ink-faint"
+        class="num py-1.5 pr-5 pl-3 text-right text-sm text-ink-faint"
         title={s.askedAt ? exact(s.askedAt) : "Never asked"}
       >
         {s.askedAt ? ago(s.askedAt) : "never"}
@@ -253,7 +253,7 @@
 </div>
 
 <Dialog bind:open={setting} title="Set a secondary up" size="wide">
-  <p class="text-[12px] text-ink-mute">
+  <p class="text-sm text-ink-mute">
     This server's half of the arrangement is the two lists under Settings. This is the other
     half, written out for the software running on the second nameserver: every zone here, the
     reverse ones among them, with the transfer key, its secret and its algorithm spelled the
@@ -285,7 +285,7 @@
         />
       </div>
     </div>
-    <p class="text-[12px] text-ink-mute">
+    <p class="text-sm text-ink-mute">
       The first is where a secondary reaches this server, and it has to be given: a server
       does not know which of its addresses the world uses, and a hidden primary is named by no
       record to ask. The second is optional and goes nowhere in the file. Naming it is what
@@ -293,13 +293,13 @@
     </p>
 
     <div class="flex flex-wrap items-center gap-3">
-      <div class="flex gap-px overflow-hidden rounded-sm border border-line">
+      <div class="flex gap-px overflow-hidden rounded-md border border-line">
         {#each formats as f (f.value)}
           <button
             type="button"
             onclick={() => (format = f.value)}
             aria-pressed={format === f.value}
-            class="sign cursor-pointer bg-surface px-3 py-1.5 text-[11px] text-ink-mute
+            class="font-medium cursor-pointer bg-surface px-3 py-1.5 text-xs text-ink-mute
                    transition-colors hover:bg-raised aria-pressed:bg-signal-lo
                    aria-pressed:text-signal"
           >
@@ -329,12 +329,12 @@
 
       <div class="flex flex-col gap-2">
         <div class="flex items-center justify-between gap-3">
-          <span class="sign text-[11px] text-ink-faint">For {formatLabel(written.format)}</span>
+          <span class="text-sm font-medium text-ink-mute">For {formatLabel(written.format)}</span>
           <Button onclick={copyConfig}>{copied ? "Copied" : "Copy"}</Button>
         </div>
         <pre
-          class="num max-h-72 overflow-auto rounded-sm border border-line bg-sunken p-4
-                 text-[12px] leading-relaxed text-ink">{written.content}</pre>
+          class="num max-h-72 overflow-auto rounded-md border border-line bg-sunken p-4
+                 text-sm leading-relaxed text-ink">{written.content}</pre>
       </div>
     {/if}
   {/if}

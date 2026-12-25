@@ -29,12 +29,12 @@
 </script>
 
 {#if readings.length === 0}
-  <p class="text-[13px] text-ink-faint">{empty}</p>
+  <p class="text-base text-ink-faint">{empty}</p>
 {:else}
   <dl class="flex flex-col gap-1.5">
     {#each readings as reading (reading.label)}
       <div class="grid grid-cols-[6rem_minmax(0,1fr)_5.5rem] items-center gap-3">
-        <dt class="num truncate text-[12px]" title={reading.label}>{reading.label}</dt>
+        <dt class="num truncate text-sm" title={reading.label}>{reading.label}</dt>
         <dd class="h-1.5 overflow-hidden rounded-full bg-raised">
           <div
             class="h-full rounded-full transition-[width] duration-200 ease-signal
@@ -42,7 +42,7 @@
             style="width: {Math.max(share(reading.count), reading.count > 0 ? 1.5 : 0)}%"
           ></div>
         </dd>
-        <dd class="num text-right text-[12px] text-ink-mute">
+        <dd class="num text-right text-sm text-ink-mute">
           {reading.count.toLocaleString("en")}
           <span class="text-ink-faint">{share(reading.count).toFixed(0)}%</span>
         </dd>

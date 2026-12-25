@@ -189,7 +189,7 @@
           not this interface, and not somebody holding a copy of the database.
         </span>
         <code
-          class="num mt-2 block rounded-sm border border-line bg-sunken px-3 py-2 text-[13px]
+          class="num mt-2 block rounded-md border border-line bg-sunken px-3 py-2 text-base
                  break-all text-ink select-all"
         >
           {minted.secret}
@@ -211,7 +211,7 @@
         <td class="py-1.5 pr-3 pl-5 {token.revokedAt ? 'text-ink-faint' : ''}">
           {token.name}
           {#if session.who?.name === token.name}
-            <span class="sign ml-1.5 text-[10px] text-signal">this session</span>
+            <span class="sign ml-1.5 text-2xs text-signal">this session</span>
           {/if}
         </td>
         <td class="num px-3 py-1.5 text-ink-mute">{token.prefix}…</td>
@@ -221,13 +221,13 @@
           </Chip>
         </td>
         <td
-          class="num px-3 py-1.5 text-right text-[12px] text-ink-faint"
+          class="num px-3 py-1.5 text-right text-sm text-ink-faint"
           title={exact(token.createdAt)}
         >
           {ago(token.createdAt)}
         </td>
         <td
-          class="num px-3 py-1.5 text-right text-[12px] text-ink-faint"
+          class="num px-3 py-1.5 text-right text-sm text-ink-faint"
           title={exact(token.lastUsedAt)}
         >
           {token.lastUsedAt ? ago(token.lastUsedAt) : "never"}
@@ -241,7 +241,7 @@
               type="button"
               onclick={() => ((revoking = token), (refused = null))}
               aria-label="Revoke {token.name}"
-              class="grid size-6 cursor-pointer place-items-center rounded-xs text-ink-faint
+              class="grid size-6 cursor-pointer place-items-center rounded-sm text-ink-faint
                      transition-colors hover:bg-crit-lo hover:text-crit"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-3.5">
@@ -255,7 +255,7 @@
 
       {#snippet empty()}
         {#if loading}
-          <p class="text-center text-[13px] text-ink-faint">Reading the tokens…</p>
+          <p class="text-center text-base text-ink-faint">Reading the tokens…</p>
         {:else}
           <Empty title="No tokens yet">
             A token is how the command line and anything else authenticates. The secret is shown
@@ -281,10 +281,10 @@
     />
 
     <fieldset class="flex flex-col gap-2">
-      <legend class="sign mb-1 text-[11px] text-ink-faint">Allowed</legend>
+      <legend class="mb-1 text-sm font-medium text-ink-mute">Allowed</legend>
       {#each scopes as scope (scope.value)}
         <label
-          class="flex cursor-pointer items-start gap-2.5 rounded-sm border px-3 py-2
+          class="flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2
                  transition-colors {newScope === scope.value
             ? 'border-signal bg-signal-lo'
             : 'border-line bg-surface hover:bg-raised'}"
@@ -297,10 +297,10 @@
             class="mt-1 accent-[var(--signal)]"
           />
           <span class="flex flex-col gap-0.5">
-            <span class="sign text-[12px] {newScope === scope.value ? 'text-signal' : ''}">
+            <span class="text-sm font-medium {newScope === scope.value ? 'text-signal' : ''}">
               {scope.value}
             </span>
-            <span class="text-[12px] text-ink-mute">{scope.what}</span>
+            <span class="text-sm text-ink-mute">{scope.what}</span>
           </span>
         </label>
       {/each}
@@ -308,8 +308,8 @@
 
     {#if refused}
       <p
-        class="rounded-sm border border-line border-l-2 border-l-crit bg-raised px-3 py-2
-               text-[13px] text-ink-mute"
+        class="rounded-md border border-line border-l-2 border-l-crit bg-raised px-3 py-2
+               text-base text-ink-mute"
         role="alert"
       >
         {refused}
@@ -335,7 +335,7 @@
   onclose={() => (revoking = null)}
   title="Revoke {revoking?.name ?? ''}"
 >
-  <p class="text-[13px] text-ink-mute">
+  <p class="text-base text-ink-mute">
     It stops working at once, and anything using it starts being refused. It stays in this
     list: the history points at a token to say who did something, and a name that has been
     erased answers nothing.
@@ -348,8 +348,8 @@
 
   {#if refused}
     <p
-      class="rounded-sm border border-line border-l-2 border-l-crit bg-raised px-3 py-2
-             text-[13px] text-ink-mute"
+      class="rounded-md border border-line border-l-2 border-l-crit bg-raised px-3 py-2
+             text-base text-ink-mute"
       role="alert"
     >
       {refused}

@@ -45,7 +45,7 @@
       <h1 class="font-cond text-xl font-bold tracking-[0.09em] uppercase">
         The server did not answer
       </h1>
-      <p class="text-[13px] text-ink-mute">
+      <p class="text-base text-ink-mute">
         This page is served by the same process as the API, so if it loaded and the API did
         not, the server is shutting down or something between here and it is refusing the
         request.
@@ -80,7 +80,7 @@
         onclick={() => (menu = true)}
         aria-label="Open the sections"
         aria-expanded={menu}
-        class="ml-auto grid size-9 cursor-pointer place-items-center rounded-sm text-ink-mute
+        class="ml-auto grid size-9 cursor-pointer place-items-center rounded-md text-ink-mute
                hover:bg-raised hover:text-ink"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-5">
@@ -106,15 +106,15 @@
         <div
           role="status"
           class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line border-l-[3px]
-                 border-l-crit bg-crit-lo px-5 py-2.5 text-[13px]"
+                 border-l-crit bg-crit-lo px-5 py-2.5 text-base"
         >
-          <span class="font-cond text-[13px] font-bold tracking-[0.08em] text-crit uppercase">
+          <span class="font-cond text-base font-bold tracking-[0.08em] text-crit uppercase">
             No writes
           </span>
           <span class="text-ink-mute">
             {standing.writes.reason}
           </span>
-          <a href="/cluster" class="ml-auto text-[12px] text-ink underline-offset-2 hover:underline">
+          <a href="/cluster" class="ml-auto text-sm text-ink underline-offset-2 hover:underline">
             Cluster
           </a>
         </div>

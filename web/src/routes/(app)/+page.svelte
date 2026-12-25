@@ -244,7 +244,7 @@
 {#if facts.length > 0}
   <ul
     class="flex shrink-0 flex-wrap items-center gap-x-8 gap-y-2 border-b border-line px-5 py-3
-           text-[13px]"
+           text-base"
     aria-label="How this server stands"
   >
     {#each facts as fact (fact.text)}
@@ -326,8 +326,8 @@
   {#if findings && findings.findings.length > 0}
     <section id="findings" class="flex scroll-mt-5 flex-col gap-2.5" aria-labelledby="findings-heading">
       <div class="flex items-baseline gap-3">
-        <h2 id="findings-heading" class="sign text-[11px] text-ink-faint">Findings</h2>
-        <p class="hidden text-[11px] text-ink-faint sm:block">
+        <h2 id="findings-heading" class="sign text-xs text-ink-mute">Findings</h2>
+        <p class="hidden text-xs text-ink-faint sm:block">
           what each server found unusual in its own trends, over the last day
         </p>
       </div>
@@ -340,7 +340,7 @@
           >
             <span class="size-2 rounded-full {f.ended ? 'bg-line' : dot[f.severity]}" aria-hidden="true"></span>
             <span
-              class="min-w-0 text-[13px] {f.ended
+              class="min-w-0 text-base {f.ended
                 ? 'text-ink-mute'
                 : f.severity === 'crit'
                   ? 'text-crit'
@@ -351,13 +351,13 @@
             </span>
             <!-- Below the summary on a narrow screen, columns of their own on a wide one. -->
             <span class="col-start-2 flex flex-wrap items-baseline gap-x-3 sm:contents">
-              <span class="num text-[11px] whitespace-nowrap text-ink-faint" title={exact(f.started)}>
+              <span class="num text-xs whitespace-nowrap text-ink-faint" title={exact(f.started)}>
                 {ago(f.started)}, {f.ended ? `ended ${ago(f.ended)}` : "still open"}
               </span>
               {#if f.signal}
                 <a
                   href={inTrends(f)}
-                  class="sign text-[10px] text-ink-faint underline-offset-2 hover:text-ink hover:underline
+                  class="text-sm text-ink-mute underline-offset-2 hover:text-ink hover:underline
                          sm:justify-self-end"
                 >
                   Show in trends
@@ -375,14 +375,14 @@
   <!-- How DNS went over the day; the rest of the trends, and other ranges, have a page (D59) -->
   <section class="flex flex-col gap-4" aria-labelledby="trends-heading">
     <div class="flex flex-wrap items-baseline gap-x-3 gap-y-2">
-      <h2 id="trends-heading" class="sign text-[11px] text-ink-faint">Trends</h2>
-      <p class="hidden text-[11px] text-ink-faint sm:block">DNS over the last day</p>
-      <span class="num ml-auto text-[12px] text-ink-mute">
+      <h2 id="trends-heading" class="sign text-xs text-ink-mute">Trends</h2>
+      <p class="hidden text-xs text-ink-faint sm:block">DNS over the last day</p>
+      <span class="num ml-auto text-sm text-ink-mute">
         {#if trends && cursor !== null}{moment(at(trends, cursor), trends.range, true)}{/if}
       </span>
       <a
         href="/trends?range=1d"
-        class="sign text-[10px] text-ink-faint underline-offset-2 hover:text-ink hover:underline"
+        class="text-sm text-ink-mute underline-offset-2 hover:text-ink hover:underline"
       >
         All trends
       </a>
@@ -409,32 +409,32 @@
   <!-- What changed -->
   <section class="flex flex-col gap-3">
     <div class="flex items-baseline gap-3">
-      <h2 class="sign text-[11px] text-ink-faint">Recent changes</h2>
+      <h2 class="sign text-xs text-ink-mute">Recent changes</h2>
       <a
         href="/history"
-        class="sign ml-auto text-[10px] text-ink-faint underline-offset-2 hover:text-ink hover:underline"
+        class="ml-auto text-sm text-ink-mute underline-offset-2 hover:text-ink hover:underline"
       >
-        all of it
+        All of it
       </a>
     </div>
 
     {#if commits.length === 0}
-      <p class="text-[13px] text-ink-faint">Nothing has been written yet.</p>
+      <p class="text-base text-ink-faint">Nothing has been written yet.</p>
     {:else}
       <ul class="flex flex-col divide-y divide-line-soft border-y border-line-soft">
         {#each commits as commit (commit.id)}
           <li class="grid grid-cols-[5rem_minmax(0,1fr)_auto] items-center gap-3 py-1.5">
-            <span class="num text-[11px] text-ink-faint">
+            <span class="num text-xs text-ink-faint">
               {commit.serialFrom}<span class="px-0.5">→</span><span class="text-ink"
                 >{commit.serialTo}</span
               >
             </span>
             <span class="flex min-w-0 items-center gap-2">
               <Chip>{kindLabel[commit.kind] ?? commit.kind}</Chip>
-              <span class="num truncate text-[12px]">{commit.zoneName}</span>
+              <span class="num truncate text-sm">{commit.zoneName}</span>
             </span>
             <span
-              class="num text-[11px] whitespace-nowrap text-ink-faint"
+              class="num text-xs whitespace-nowrap text-ink-faint"
               title={exact(commit.createdAt)}
             >
               {ago(commit.createdAt)}

@@ -17,7 +17,7 @@
   }
 </script>
 
-<div class="num text-[12.5px] leading-relaxed">
+<div class="num text-sm leading-relaxed">
   {#each events as event (event.seq)}
     <div
       class="grid grid-cols-[1.25rem_minmax(0,1fr)] whitespace-pre {event.op === 'add'

@@ -256,7 +256,7 @@
         state, not the same as off.
       {/snippet}
       <div
-        class="flex h-9 max-w-sm items-center rounded-sm border border-line bg-surface p-0.5"
+        class="flex h-9 max-w-sm items-center rounded-md border border-line bg-surface p-0.5"
         role="group"
         aria-label="Automatic reverse"
       >
@@ -266,7 +266,7 @@
             disabled={!writable}
             onclick={() => (draft.autoReverse = choice.value)}
             aria-pressed={draft.autoReverse === choice.value}
-            class="sign h-full flex-1 cursor-pointer rounded-xs text-[11px] transition-colors
+            class="font-medium h-full flex-1 cursor-pointer rounded-sm text-xs transition-colors
                    disabled:cursor-not-allowed aria-pressed:bg-signal-lo
                    aria-pressed:text-signal not-aria-pressed:text-ink-mute
                    not-aria-pressed:hover:text-ink"
@@ -282,7 +282,7 @@
         A disabled zone is answered as though this server held nothing for it.
       {/snippet}
       <div
-        class="flex h-9 max-w-sm items-center rounded-sm border border-line bg-surface p-0.5"
+        class="flex h-9 max-w-sm items-center rounded-md border border-line bg-surface p-0.5"
         role="group"
         aria-label="On the wire"
       >
@@ -291,7 +291,7 @@
           disabled={!writable}
           onclick={() => (draft.disabled = false)}
           aria-pressed={!draft.disabled}
-          class="sign h-full flex-1 cursor-pointer rounded-xs text-[11px] transition-colors
+          class="font-medium h-full flex-1 cursor-pointer rounded-sm text-xs transition-colors
                  disabled:cursor-not-allowed aria-pressed:bg-ok-lo aria-pressed:text-ok
                  not-aria-pressed:text-ink-mute not-aria-pressed:hover:text-ink"
         >
@@ -302,7 +302,7 @@
           disabled={!writable}
           onclick={() => (draft.disabled = true)}
           aria-pressed={draft.disabled}
-          class="sign h-full flex-1 cursor-pointer rounded-xs text-[11px] transition-colors
+          class="font-medium h-full flex-1 cursor-pointer rounded-sm text-xs transition-colors
                  disabled:cursor-not-allowed aria-pressed:bg-warn-lo aria-pressed:text-warn
                  not-aria-pressed:text-ink-mute not-aria-pressed:hover:text-ink"
         >
@@ -321,7 +321,7 @@
         Revert
       </Button>
       {#if saved && !dirty}
-        <span class="sign text-[11px] text-ok">Saved</span>
+        <span class="sign text-xs text-ok">Saved</span>
       {/if}
     </div>
   {:else if !standing.stopped}
@@ -330,7 +330,7 @@
     </Notice>
   {/if}
 
-  <p class="num text-xs text-ink-faint">
+  <p class="num text-sm text-ink-faint">
     created {exact(zone.createdAt)} · id {zone.id}
   </p>
 </SettingsLayout>

@@ -26,7 +26,7 @@
 </script>
 
 <div
-  class="flex items-start gap-3 rounded-sm border border-line border-l-2 bg-surface
+  class="flex items-start gap-3 rounded-lg border border-line border-l-2 bg-surface
          px-4 py-3 {rails[tone]}"
   role="alert"
 >
@@ -43,8 +43,8 @@
   </svg>
 
   <div class="flex min-w-0 flex-1 flex-col gap-1">
-    <p class="font-cond text-[14px] font-bold tracking-[0.06em] uppercase">{title}</p>
-    <div class="max-w-[70ch] text-[13px] text-ink-mute">{@render children()}</div>
+    <p class="font-cond text-md font-bold tracking-[0.06em] uppercase">{title}</p>
+    <div class="max-w-[70ch] text-base text-ink-mute">{@render children()}</div>
   </div>
 
   {#if actions}

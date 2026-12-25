@@ -233,8 +233,8 @@
   {#snippet actions()}
     {#if nameFilter}
       <span
-        class="flex h-8 items-center gap-1.5 rounded-sm border border-signal bg-signal-lo pr-1 pl-2.5
-               text-[12px] text-signal"
+        class="flex h-8 items-center gap-1.5 rounded-md border border-signal bg-signal-lo pr-1 pl-2.5
+               text-sm text-signal"
       >
         <span class="num">{nameFilter}</span>
         <button
@@ -244,7 +244,7 @@
             applyFilters();
           }}
           aria-label="Show every name again"
-          class="grid size-6 cursor-pointer place-items-center rounded-xs hover:bg-surface"
+          class="grid size-6 cursor-pointer place-items-center rounded-sm hover:bg-surface"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-3">
             <path d="M6 6l12 12M18 6 6 18" stroke-linecap="round" />
@@ -260,8 +260,8 @@
           zoneFilter = e.currentTarget.value;
           applyFilters();
         }}
-        class="num h-8 w-[min(14rem,60vw)] cursor-pointer truncate rounded-sm border border-line
-               bg-surface px-2 text-[12px] text-ink outline-none focus:border-signal"
+        class="num h-8 w-[min(14rem,60vw)] cursor-pointer truncate rounded-md border border-line
+               bg-surface px-2 text-sm text-ink outline-none focus:border-signal"
       >
         <option value="">every zone</option>
         {#each zones as zone (zone.id)}
@@ -270,7 +270,7 @@
       </select>
     </label>
 
-    <div class="flex gap-px overflow-hidden rounded-sm border border-line">
+    <div class="flex gap-px overflow-hidden rounded-md border border-line">
       {#each [{ on: false, label: "What people did" }, { on: true, label: "Everything" }] as choice (choice.label)}
         <button
           type="button"
@@ -279,7 +279,7 @@
             applyFilters();
           }}
           aria-pressed={showFollowed === choice.on}
-          class="sign cursor-pointer bg-surface px-3 py-1.5 text-[11px] text-ink-mute
+          class="font-medium cursor-pointer bg-surface px-3 py-1.5 text-xs text-ink-mute
                  transition-colors hover:bg-raised aria-pressed:bg-signal-lo
                  aria-pressed:text-signal"
         >
@@ -296,7 +296,7 @@
           kindFilter = e.currentTarget.value as CommitKind | "";
           applyFilters();
         }}
-        class="num h-8 cursor-pointer rounded-sm border border-line bg-surface px-2 text-[12px]
+        class="num h-8 cursor-pointer rounded-md border border-line bg-surface px-2 text-sm
                text-ink outline-none focus:border-signal"
       >
         <option value="">any change</option>
@@ -325,7 +325,7 @@
           </Notice>
         </div>
       {:else if loading && commits.length === 0}
-        <p class="px-5 py-16 text-center text-[13px] text-ink-faint">Reading the history…</p>
+        <p class="px-5 py-16 text-center text-base text-ink-faint">Reading the history…</p>
       {:else if commits.length === 0}
         <div class="px-5 py-16">
           <Empty title="Nothing has been written">
@@ -363,9 +363,9 @@
                     {kindLabel[commit.kind] ?? commit.kind}
                   </Chip>
                 {/if}
-                <span class="num truncate text-[12px]">{commit.zoneName}</span>
+                <span class="num truncate text-sm">{commit.zoneName}</span>
               </span>
-              <span class="num truncate text-[11px] text-ink-faint">
+              <span class="num truncate text-xs text-ink-faint">
                 {commit.source === "system"
                   ? (commit.comment ?? "the server's own doing")
                   : [commit.actor, commit.comment].filter(Boolean).join(" · ")}
@@ -373,12 +373,12 @@
             </span>
 
             <span class="flex flex-col items-end gap-0.5 whitespace-nowrap">
-              <span class="num text-[12px] text-ink-faint">
+              <span class="num text-sm text-ink-faint">
                 {commit.serialFrom}<span class="px-1">→</span><span class="text-ink"
                   >{commit.serialTo}</span
                 >
               </span>
-              <span class="num text-[11px] text-ink-faint" title={exact(commit.createdAt)}>
+              <span class="num text-xs text-ink-faint" title={exact(commit.createdAt)}>
                 {ago(commit.createdAt)}
               </span>
             </span>
@@ -413,10 +413,10 @@
       </div>
     {:else}
       <div class="flex shrink-0 items-center gap-3 border-b border-line bg-surface px-5 py-2.5">
-        <span class="num text-[13px]">
+        <span class="num text-base">
           {selected.serialFrom}<span class="px-1 text-ink-faint">→</span>{selected.serialTo}
         </span>
-        <span class="num truncate text-[12px] text-ink-mute">{selected.zoneName}</span>
+        <span class="num truncate text-sm text-ink-mute">{selected.zoneName}</span>
         {#if selected.revertsTo !== undefined}
           <Chip tone="warn">restored {selected.revertsTo}</Chip>
         {/if}
@@ -464,7 +464,7 @@
             <Notice tone="crit" title="The changes could not be read">{detailTrouble}</Notice>
           </div>
         {:else if !detail}
-          <p class="px-5 text-[13px] text-ink-faint">Reading the changes…</p>
+          <p class="px-5 text-base text-ink-faint">Reading the changes…</p>
         {:else if (detail.events ?? []).length === 0}
           <div class="px-5 py-12">
             <Empty title="No records changed">
@@ -485,14 +485,14 @@
   onclose={() => (reverting = null)}
   title="Restore serial {reverting?.serialTo ?? ''}"
 >
-  <p class="text-[13px] text-ink-mute">
+  <p class="text-base text-ink-mute">
     <span class="num text-ink">{reverting?.zoneName}</span> is put back to the state it was in
     right after this change, at serial
     <span class="num text-ink">{reverting?.serialTo}</span>. The difference is written as a
     <em>new</em> commit moving forward; it is not a rewind, because a secondary that has
     already seen a higher serial would never accept a jump back to a lower one.
   </p>
-  <p class="text-[13px] text-ink-mute">
+  <p class="text-base text-ink-mute">
     Records that did not change in between keep their identity, their comments and the history
     pointing at them. Records this server generated follow the records they came from, so
     restoring those is what moves them.
@@ -500,8 +500,8 @@
 
   {#if refused}
     <p
-      class="rounded-sm border border-line border-l-2 border-l-crit bg-raised px-3 py-2
-             text-[13px] text-ink-mute"
+      class="rounded-md border border-line border-l-2 border-l-crit bg-raised px-3 py-2
+             text-base text-ink-mute"
       role="alert"
     >
       {refused}
