@@ -124,10 +124,10 @@
         type="button"
         onclick={() => (raw = true)}
         {disabled}
-        class="sign shrink-0 cursor-pointer text-2xs text-ink-faint underline-offset-2
+        class="shrink-0 cursor-pointer text-sm text-ink-mute underline-offset-2
                hover:text-ink hover:underline disabled:cursor-not-allowed"
       >
-        edit as one line
+        Edit as one line
       </button>
     </div>
   </div>
@@ -150,10 +150,10 @@
           lastValue = "";
         }}
         {disabled}
-        class="sign cursor-pointer self-start text-2xs text-ink-faint underline-offset-2
+        class="cursor-pointer self-start text-sm text-ink-mute underline-offset-2
                hover:text-ink hover:underline disabled:cursor-not-allowed"
       >
-        back to the fields
+        Back to the fields
       </button>
     {/if}
   </div>
