@@ -567,7 +567,11 @@ func TestReverseDetach(t *testing.T) {
 			t.Errorf("last-wins took over a detached entry: %v", got)
 		}
 		if len(res.Conflicts) != 1 || res.Conflicts[0].Generated {
-			t.Errorf("the conflict does not say the entry was authored: %+v", res.Conflicts)
+			t.Fatalf("the conflict does not say the entry was authored: %+v", res.Conflicts)
+		}
+		// A client words what happened by the policy, and the entry was kept.
+		if got := res.Conflicts[0].Policy; got != apply.PolicyFirstWins {
+			t.Errorf("the conflict says %q decided it, want the policy that keeps an entry", got)
 		}
 	})
 }

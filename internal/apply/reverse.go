@@ -416,6 +416,7 @@ func (a *Applier) resolveConflict(
 		// is how a person says "leave this one alone" (D4), and last-wins must
 		// honour that or detaching would mean nothing.
 		if !held.IsManaged() {
+			conflict.Policy = PolicyFirstWins // what happened, which clients word it by
 			res.Conflicts = append(res.Conflicts, conflict)
 			return nil
 		}

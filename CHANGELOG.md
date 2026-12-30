@@ -79,6 +79,8 @@ public API is unstable and may change without a deprecation period.
   address that several names share could go to another of them and stop answering in reverse.
 - Deleting a zone records the delegations that go with it in the history of the `/24`, so that its
   secondaries drop them as well.
+- A write that leaves a hand-written reverse entry in place under `last-wins` says so: the conflict
+  carries `first-wins` as its policy. `weg` reported that the address now answered with the new name.
 
 #### Web
 
