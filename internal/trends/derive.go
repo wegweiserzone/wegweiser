@@ -17,6 +17,7 @@ var rates = []string{
 	"dns.queries", "dns.udp", "dns.tcp", "dns.dropped", "dns.truncated", "dns.cookie_refusals",
 	"api.requests", "api.4xx", "api.5xx", "api.401",
 	"api.rejected", "api.blocked",
+	"write.rate",
 }
 
 // shares are the response codes a signal is the share of the answers of.
@@ -44,6 +45,7 @@ var gauges = map[string]struct {
 	"snapshot.records":     {"snapshot.records", 1},
 	"cluster.contact":      {"cluster.leader_contact_seconds", 1000},
 	"cluster.unapplied":    {"cluster.unapplied_entries", 1},
+	"write.oldest":         {"write.oldest_seconds", 1},
 }
 
 // Derive is what happened between two readings. It is false when there is
@@ -88,8 +90,24 @@ func Derive(prev, cur metrics.Cumulative, files map[string]float64) (Point, bool
 		}
 	}
 
+	// Means rather than quantiles, so that the three come to how long a write
+	// took on average.
+	if n, ok := delta("write.rate"); ok && n > 0 {
+		for _, on := range []string{"queue", "log", "work"} {
+			if d, ok := delta("write." + on + "_seconds"); ok {
+				p["write."+on] = d / n * 1000
+			}
+		}
+	}
+
 	quantiles(p, "dns", prev.Histograms["dns.latency"], cur.Histograms["dns.latency"])
 	quantiles(p, "api", prev.Histograms["api.latency"], cur.Histograms["api.latency"])
+	quantiles(p, "write", prev.Histograms["write.latency"], cur.Histograms["write.latency"])
+	disk := Point{}
+	quantiles(disk, "log", prev.Histograms["write.disk"], cur.Histograms["write.disk"])
+	if v, ok := disk["log.p99"]; ok {
+		p["write.disk"] = v
+	}
 	size, ok := cur.Histograms["dns.size"]
 	if was, wasOK := prev.Histograms["dns.size"]; ok && wasOK {
 		p["dns.bytes"] = math.Max(0, size.Sum-was.Sum) / secs

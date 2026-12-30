@@ -36,7 +36,7 @@ func (a *Applier) Rollback(
 		return nil, err
 	}
 
-	unlock := a.locks.lock(string(zid))
+	unlock := a.lockKey(ctx, string(zid))
 	defer unlock()
 
 	b, res, err := a.PlanRollback(ctx, zid, target, meta)

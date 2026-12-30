@@ -84,6 +84,10 @@ type NodeConfig struct {
 	// it leaving the cluster over one. May be nil.
 	OnError func(error)
 
+	// OnLogWrite hears how long each write to Raft's log took to reach the
+	// disk (docs/decisions/d64-a-write-says-where-its-time-went.md). May be nil.
+	OnLogWrite func(time.Duration)
+
 	// retry is how patiently an entry is tried before the member gives up on
 	// it. The zero value is the fixed policy D29 calls for; tests shorten it.
 	retry retryPolicy
@@ -210,7 +214,11 @@ func Start(cfg NodeConfig) (_ *Node, err error) {
 		conf.TrailingLogs = cfg.trailingLogs
 	}
 
-	r, err := raft.NewRaft(conf, machine, logs, logs, snaps, trans)
+	var entries raft.LogStore = logs
+	if cfg.OnLogWrite != nil {
+		entries = timedLog{BoltStore: logs, wrote: cfg.OnLogWrite}
+	}
+	r, err := raft.NewRaft(conf, machine, entries, logs, snaps, trans)
 	if err != nil {
 		return nil, fmt.Errorf("cluster: start Raft: %w", err)
 	}
@@ -497,8 +505,11 @@ func (n *Node) Propose(ctx context.Context, b *apply.Batch) error {
 		}
 		return fmt.Errorf("cluster: propose the batch: %w", err)
 	}
-	if applyErr, ok := f.Response().(error); ok && applyErr != nil {
-		return applyErr
+	switch r := f.Response().(type) {
+	case error:
+		return r
+	case carriedOut:
+		apply.CarriedOut(ctx, time.Duration(r))
 	}
 	return nil
 }
@@ -693,6 +704,20 @@ func (n *Node) handOver() {
 		n.log.Warn("leadership not taken", "member", string(to.ID), "reason", err.Error())
 	}
 	n.log.Warn("stopping without handing leadership on", "reason", "no voter took it")
+}
+
+// timedLog is Raft's log with a clock around what the disk has to take before
+// an entry counts.
+type timedLog struct {
+	*raftboltdb.BoltStore
+	wrote func(time.Duration)
+}
+
+func (l timedLog) StoreLogs(entries []*raft.Log) error {
+	since := time.Now()
+	err := l.BoltStore.StoreLogs(entries)
+	l.wrote(time.Since(since))
+	return err
 }
 
 // raftStream is the cluster port's Raft streams, as the stream layer Raft's

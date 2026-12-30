@@ -110,11 +110,13 @@ var _ raft.ConfigurationStore = (*fsm)(nil)
 // Apply carries out one committed entry. Raft hands over commands only;
 // configuration entries arrive through [fsm.StoreConfiguration].
 //
-// What it returns reaches the leader that proposed the entry, through that
-// leader's ApplyFuture, and is dropped on every other member. That is why a
-// member that cannot apply an entry stops rather than returning an error and
-// carrying on: Raft would advance past the entry either way.
+// What it returns, an error or a [carriedOut], reaches the leader that
+// proposed the entry, through that leader's ApplyFuture, and is dropped on
+// every other member. That is why a member that cannot apply an entry stops
+// rather than returning an error and carrying on: Raft would advance past the
+// entry either way.
 func (f *fsm) Apply(entry *raft.Log) any {
+	began := time.Now()
 	if s, ok := f.stalledAt(); ok {
 		// Nothing after a gap is applied. A member that skipped an entry and
 		// carried on would hold a state no other member has ever had.
@@ -136,8 +138,12 @@ func (f *fsm) Apply(entry *raft.Log) any {
 		}
 		return f.stop(entry.Index, err)
 	}
-	return nil
+	return carriedOut(time.Since(began))
 }
+
+// carriedOut is what an entry that was applied leaves behind: how long that
+// took here.
+type carriedOut time.Duration
 
 // tryApply carries an entry out, and tries again for a while when that fails.
 // Each attempt is a transaction of its own, so one that fails leaves nothing

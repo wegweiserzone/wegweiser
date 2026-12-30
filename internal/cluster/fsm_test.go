@@ -214,8 +214,8 @@ func TestAnEntryIsAppliedOnceAtItsPosition(t *testing.T) {
 	e := entry(t, 5, zoneBatch(t, m.applier, "example.com."))
 
 	for range 2 {
-		if resp := m.Apply(e); resp != nil {
-			t.Fatalf("Apply: %v", resp)
+		if err, failed := m.Apply(e).(error); failed {
+			t.Fatalf("Apply: %v", err)
 		}
 	}
 	if got := zonesIn(t, m.store); got != 1 {
@@ -239,8 +239,8 @@ func TestAConfigurationEntryMovesThePosition(t *testing.T) {
 func TestASnapshotRestoresOnAnotherMember(t *testing.T) {
 	t.Parallel()
 	from, into := newMachine(t), newMachine(t)
-	if resp := from.Apply(entry(t, 3, zoneBatch(t, from.applier, "example.com."))); resp != nil {
-		t.Fatalf("Apply: %v", resp)
+	if err, failed := from.Apply(entry(t, 3, zoneBatch(t, from.applier, "example.com."))).(error); failed {
+		t.Fatalf("Apply: %v", err)
 	}
 	snap, err := from.Snapshot()
 	if err != nil {
@@ -268,16 +268,16 @@ func TestASnapshotRestoresOnAnotherMember(t *testing.T) {
 func TestASnapshotAheadOfItsPositionIsStillSafe(t *testing.T) {
 	t.Parallel()
 	from, into := newMachine(t), newMachine(t)
-	if resp := from.Apply(entry(t, 3, zoneBatch(t, from.applier, "one.example."))); resp != nil {
-		t.Fatalf("Apply 3: %v", resp)
+	if err, failed := from.Apply(entry(t, 3, zoneBatch(t, from.applier, "one.example."))).(error); failed {
+		t.Fatalf("Apply 3: %v", err)
 	}
 	snap, err := from.Snapshot()
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
 	later := entry(t, 4, zoneBatch(t, from.applier, "two.example."))
-	if resp := from.Apply(later); resp != nil {
-		t.Fatalf("Apply 4: %v", resp)
+	if err, failed := from.Apply(later).(error); failed {
+		t.Fatalf("Apply 4: %v", err)
 	}
 
 	if rerr := into.Restore(persist(t, snap).reader()); rerr != nil {
@@ -288,8 +288,8 @@ func TestASnapshotAheadOfItsPositionIsStillSafe(t *testing.T) {
 	}
 	// What Raft does next: replay everything after the position it filed the
 	// snapshot under, which includes an entry the content already holds.
-	if resp := into.Apply(later); resp != nil {
-		t.Fatalf("replaying entry 4: %v", resp)
+	if err, failed := into.Apply(later).(error); failed {
+		t.Fatalf("replaying entry 4: %v", err)
 	}
 	if got := zonesIn(t, into.store); got != 2 {
 		t.Errorf("after the replay the store holds %d zones, want 2", got)
@@ -299,8 +299,8 @@ func TestASnapshotAheadOfItsPositionIsStillSafe(t *testing.T) {
 func TestAWitnessSnapshotIsNotRestored(t *testing.T) {
 	t.Parallel()
 	into := newMachine(t)
-	if resp := into.Apply(entry(t, 2, zoneBatch(t, into.applier, "example.com."))); resp != nil {
-		t.Fatalf("Apply: %v", resp)
+	if err, failed := into.Apply(entry(t, 2, zoneBatch(t, into.applier, "example.com."))).(error); failed {
+		t.Fatalf("Apply: %v", err)
 	}
 
 	sink := &memorySink{}
@@ -348,8 +348,8 @@ func TestAWriteThatFailsForAWhileIsTriedAgain(t *testing.T) {
 	m := newMachineOn(t, flaky)
 	flaky.failures.Store(2)
 
-	if resp := m.Apply(entry(t, 5, zoneBatch(t, planner, "example.com."))); resp != nil {
-		t.Fatalf("Apply: %v", resp)
+	if err, failed := m.Apply(entry(t, 5, zoneBatch(t, planner, "example.com."))).(error); failed {
+		t.Fatalf("Apply: %v", err)
 	}
 	if got := zonesIn(t, m.store); got != 1 {
 		t.Errorf("the store holds %d zones once the disk cleared, want 1", got)

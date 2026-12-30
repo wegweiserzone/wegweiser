@@ -25,7 +25,7 @@ func (a *Applier) CheckReverse(
 ) ([]zone.Finding, error) {
 	// The zone lock, because planning reads the zone as it stands and a write
 	// landing underneath would make the answer describe neither state.
-	unlock := a.locks.lock(string(zid))
+	unlock := a.lockKey(ctx, string(zid))
 	defer unlock()
 
 	b, res, err := a.PlanReconcile(ctx, zid, Meta{Source: journal.SourceSystem})

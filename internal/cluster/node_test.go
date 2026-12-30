@@ -38,6 +38,8 @@ type memberOptions struct {
 	dir string
 	// trailingLogs is how many entries a snapshot leaves; zero is Raft's own.
 	trailingLogs uint64
+	// onLogWrite hears how long each write to the log took; nil is nobody.
+	onLogWrite func(time.Duration)
 }
 
 func withTrailingLogs(n uint64) func(*memberOptions) {
@@ -99,6 +101,7 @@ func startMember(t *testing.T, id string, opts ...func(*memberOptions)) *member 
 		ID: id, Advertise: mux.Addr().String(), Dir: dir,
 		Transport: tr, Mux: mux, Store: st, Applier: a, Loader: ld,
 		OnError: onError, retry: quickly, trailingLogs: o.trailingLogs,
+		OnLogWrite: o.onLogWrite,
 	})
 	if err != nil {
 		t.Fatalf("Start %s: %v", id, err)

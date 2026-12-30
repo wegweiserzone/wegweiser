@@ -8,7 +8,17 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+#### Server and API
+
+- A write says where its time went: waiting in line for the writes before it, on the cluster's
+  log, or on the change itself. The trends have it as `write.queue`, `write.log` and
+  `write.work`, beside `write.rate`, `write.p50`, `write.p99` and `write.oldest`, which is how
+  long a write that has not ended yet has been under way. Every member of a cluster measures
+  its own disk under the log as `write.disk`. `/metrics` has the same as
+  `weg_write_duration_seconds`, `weg_write_spent_seconds_total`, `weg_write_oldest_seconds` and
+  `weg_cluster_log_write_duration_seconds`.
 
 ## [0.15.0] - 2026-12-30
 

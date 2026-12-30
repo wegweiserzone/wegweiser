@@ -262,7 +262,7 @@ func (a *Applier) changeProviders(
 		return serr
 	}
 	defer done()
-	unlock := a.locks.lock(idpLock)
+	unlock := a.lockKey(ctx, idpLock)
 	defer unlock()
 
 	var list []IdentityProvider

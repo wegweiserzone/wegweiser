@@ -147,6 +147,8 @@ func TestEveryDerivedValueIsASignal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	m.ObserveWrite(time.Millisecond, time.Millisecond, time.Millisecond)
+	m.ObserveLogWrite(time.Millisecond)
 	cur, err := m.Cumulative(t0.Add(10 * time.Second))
 	if err != nil {
 		t.Fatal(err)
@@ -157,6 +159,55 @@ func TestEveryDerivedValueIsASignal(t *testing.T) {
 	for name := range p {
 		if _, ok := Lookup(name); !ok {
 			t.Errorf("Derive produced %s, which is no signal", name)
+		}
+	}
+}
+
+// The three parts are means, so that together they are how long a write took
+// on average, and an interval without a write has none of them.
+func TestTheTimeOfAWriteIsSplit(t *testing.T) {
+	t.Parallel()
+
+	m := metrics.New()
+	m.SetOldestWriteSource(func() time.Duration { return 12 * time.Second })
+	at := func(after time.Duration) metrics.Cumulative {
+		t.Helper()
+		c, err := m.Cumulative(t0.Add(after))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	start := at(0)
+	m.ObserveWrite(30*time.Millisecond, 10*time.Millisecond, 5*time.Millisecond)
+	m.ObserveWrite(10*time.Millisecond, 20*time.Millisecond, 5*time.Millisecond)
+	m.ObserveLogWrite(4 * time.Millisecond)
+	wrote := at(10 * time.Second)
+
+	p, ok := Derive(start, wrote, nil)
+	if !ok {
+		t.Fatal("no point")
+	}
+	for name, want := range map[string]float64{
+		"write.rate": 0.2, "write.queue": 20, "write.log": 15, "write.work": 5, "write.oldest": 12,
+	} {
+		if !near(p[name], want) {
+			t.Errorf("%s = %v, want %v", name, p[name], want)
+		}
+	}
+	for name, atMost := range map[string]float64{"write.p50": 50, "write.p99": 50, "write.disk": 5} {
+		if got := p[name]; got <= 0 || got > atMost {
+			t.Errorf("%s = %v, want something up to %v", name, got, atMost)
+		}
+	}
+
+	p, _ = Derive(wrote, at(20*time.Second), nil)
+	if got, there := p["write.rate"]; !there || got != 0 {
+		t.Errorf("without a write write.rate = %v (present %v), want a zero", got, there)
+	}
+	for _, name := range []string{"write.queue", "write.log", "write.work", "write.p99", "write.disk"} {
+		if got, there := p[name]; there {
+			t.Errorf("without a write %s = %v, want nothing", name, got)
 		}
 	}
 }

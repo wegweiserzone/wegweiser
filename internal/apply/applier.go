@@ -32,9 +32,11 @@ type Applier struct {
 	autoReverseDefault bool
 	policy             Policy
 	onApplied          func(context.Context, Applied)
+	onWrite            func(Spent)
 	repl               Replication
 
-	locks keyedMutex
+	locks    keyedMutex
+	writings writings
 
 	// serial puts one write after another when there is a cluster; see
 	// [Applier.settle].
@@ -70,6 +72,11 @@ type Options struct {
 	// the time it hears of it. Nil tells nobody.
 	OnApplied func(context.Context, Applied)
 
+	// OnWrite is told where the time of each write this node planned went,
+	// once it is over (docs/decisions/d64-a-write-says-where-its-time-went.md).
+	// It may be called from several goroutines at once. Nil tells nobody.
+	OnWrite func(Spent)
+
 	// Replication routes the batches this node plans through a cluster's log.
 	// Nil is a single node, which carries every batch out itself.
 	Replication Replication
@@ -88,7 +95,7 @@ type Replication interface {
 	Settle(ctx context.Context) error
 
 	// Propose puts a planned batch into the log and returns once it is applied
-	// here.
+	// here. How much of that went into applying it is told to [CarriedOut].
 	Propose(ctx context.Context, b *Batch) error
 }
 
@@ -113,6 +120,7 @@ func New(s store.Store, opts Options) (*Applier, error) {
 		autoReverseDefault: autoReverse,
 		policy:             opts.Policy,
 		onApplied:          opts.OnApplied,
+		onWrite:            opts.OnWrite,
 		repl:               opts.Replication,
 	}, nil
 }
@@ -187,29 +195,46 @@ type settledKey struct{}
 // A write started on behalf of another, like the reconcile a zone creation
 // ends with, finds the lock held through its context and does not take it.
 func (a *Applier) settle(ctx context.Context) (context.Context, func(), error) {
-	if a.repl == nil || ctx.Value(settledKey{}) != nil {
+	if ctx.Value(writingKey{}) != nil {
 		return ctx, func() {}, nil
 	}
+	ctx, end := a.begin(ctx)
+	if a.repl == nil || ctx.Value(settledKey{}) != nil {
+		return ctx, end, nil
+	}
+	w := writingOf(ctx)
 	a.serial.Lock()
+	w.spent.Queue += time.Since(w.started)
 	if a.repl.Replicating() {
-		if err := a.repl.Settle(ctx); err != nil {
+		since := time.Now()
+		err := a.repl.Settle(ctx)
+		w.spent.Log += time.Since(since)
+		if err != nil {
 			a.serial.Unlock()
+			end()
 			return ctx, nil, err
 		}
 	}
-	return context.WithValue(ctx, settledKey{}, true), a.serial.Unlock, nil
+	return context.WithValue(ctx, settledKey{}, true), func() { a.serial.Unlock(); end() }, nil
 }
 
 // submit carries out a batch this node planned: into the cluster's log when
 // there is one, into the store otherwise.
 func (a *Applier) submit(ctx context.Context, b *Batch) error {
-	if a.repl != nil && a.repl.Replicating() {
-		if b.Empty() {
-			return nil
-		}
-		return a.repl.Propose(ctx, b)
+	if b.Empty() {
+		return nil
 	}
-	return a.ApplyBatch(ctx, b)
+	w := writingOf(ctx)
+	var err error
+	if a.repl != nil && a.repl.Replicating() {
+		since := time.Now()
+		err = a.repl.Propose(ctx, b)
+		w.spent.Log += time.Since(since)
+	} else {
+		err = a.ApplyBatch(ctx, b)
+	}
+	w.wrote = w.wrote || err == nil
+	return err
 }
 
 // Exclusive runs fn with no write of this applier in flight, and none starting
@@ -239,7 +264,7 @@ func (a *Applier) Apply(ctx context.Context, cmd Command) (*Result, error) {
 	// commands read the same serial and compute the same successor: one of
 	// them then failing on a constraint after doing all its work. It spans both
 	// halves: a plan is true for one serial and no longer for the next.
-	unlock := a.locks.lock(string(cmd.ZoneID))
+	unlock := a.lockKey(ctx, string(cmd.ZoneID))
 	defer unlock()
 
 	b, res, err := a.Plan(ctx, cmd)
@@ -259,7 +284,7 @@ func (a *Applier) planning(
 	ctx context.Context, fn func(store.Tx) (*Batch, error),
 ) (*Batch, error) {
 	var b *Batch
-	err := a.store.Update(ctx, func(tx store.Tx) error {
+	err := a.update(ctx, func(tx store.Tx) error {
 		var perr error
 		if b, perr = fn(tx); perr != nil {
 			return perr
@@ -330,7 +355,7 @@ func (a *Applier) ApplyBatchAt(ctx context.Context, b *Batch, at Index) error {
 	// transaction has committed. An entry replayed after a restart was carried
 	// out before, and the copies built on the way up already hold it.
 	var wrote bool
-	err := a.store.Update(ctx, func(tx store.Tx) error {
+	err := a.update(ctx, func(tx store.Tx) error {
 		wrote = false
 		if at != 0 {
 			seen, err := tx.AppliedIndex(ctx)

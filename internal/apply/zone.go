@@ -62,7 +62,7 @@ func (a *Applier) CreateZone(
 	}
 
 	res, err := func() (*Result, error) {
-		unlock := a.locks.lock(string(z.ID))
+		unlock := a.lockKey(ctx, string(z.ID))
 		defer unlock()
 
 		b, res, err := a.PlanCreateZone(ctx, z, records, meta)
@@ -210,7 +210,7 @@ func (a *Applier) UpdateZone(
 	}
 
 	res, uerr := func() (*Result, error) {
-		unlock := a.locks.lock(string(z.ID))
+		unlock := a.lockKey(ctx, string(z.ID))
 		defer unlock()
 
 		b, res, perr := a.PlanUpdateZone(ctx, z, meta)
@@ -355,7 +355,7 @@ func (a *Applier) DeleteZone(
 		return nil, serr
 	}
 	defer done()
-	unlock := a.locks.lock(string(zid))
+	unlock := a.lockKey(ctx, string(zid))
 	defer unlock()
 
 	b, res, err := a.PlanDeleteZone(ctx, zid, meta)

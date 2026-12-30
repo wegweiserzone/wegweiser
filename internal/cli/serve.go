@@ -287,6 +287,7 @@ func runServe(
 	// Reverse automation is on unless a zone says otherwise; see [apply.Options].
 	applyOpts := apply.Options{
 		OnApplied: func(ctx context.Context, done apply.Applied) { pub.Applied(ctx, done) },
+		OnWrite:   func(s apply.Spent) { met.ObserveWrite(s.Queue, s.Log, s.Work) },
 	}
 	if port != nil {
 		applyOpts.Replication = port.repl
@@ -295,6 +296,7 @@ func runServe(
 	if err != nil {
 		return err
 	}
+	met.SetOldestWriteSource(applier.Oldest)
 
 	srv = dns.NewServer(dns.Config{
 		Addr:          cfg.DNSListen.Value,

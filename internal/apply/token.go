@@ -89,7 +89,7 @@ func (a *Applier) RevokeToken(
 		return serr
 	}
 	defer done()
-	unlock := a.locks.lock(tokenLock)
+	unlock := a.lockKey(ctx, tokenLock)
 	defer unlock()
 
 	b, err := a.PlanRevokeToken(ctx, tid, guard)

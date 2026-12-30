@@ -289,7 +289,7 @@ func (a *Applier) endSessions(
 		return serr
 	}
 	defer done()
-	unlock := a.locks.lock(sessionLock)
+	unlock := a.lockKey(ctx, sessionLock)
 	defer unlock()
 
 	now := a.now()

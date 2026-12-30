@@ -110,7 +110,7 @@ func startMember(
 		ID: port.id, Advertise: cfg.Advertise.Value, Dir: cfg.Dir,
 		Transport: port.tr, Mux: port.mux,
 		Store: st, Applier: applier, Loader: loader,
-		Logger: log, OnError: report,
+		Logger: log, OnError: report, OnLogWrite: met.ObserveLogWrite,
 	})
 	if err != nil {
 		return nil, err

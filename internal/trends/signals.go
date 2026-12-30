@@ -39,6 +39,15 @@ var Signals = []Signal{
 	{Name: "api.p50", Unit: "ms", Peak: true},
 	{Name: "api.p99", Unit: "ms", Peak: true},
 
+	{Name: "write.rate", Unit: "/s"},
+	{Name: "write.p50", Unit: "ms", Peak: true},
+	{Name: "write.p99", Unit: "ms", Peak: true},
+	{Name: "write.queue", Unit: "ms"},
+	{Name: "write.log", Unit: "ms"},
+	{Name: "write.work", Unit: "ms"},
+	{Name: "write.oldest", Unit: "s"},
+	{Name: "write.disk", Unit: "ms", Peak: true},
+
 	{Name: "secondary.behind", Unit: "zones"},
 	{Name: "secondary.unanswered", Unit: "zones"},
 

@@ -55,6 +55,11 @@ var sizeBuckets = []float64{64, 128, 256, 512, 1232, 2048, 4096, 16384, 65535}
 // waits on a cluster's quorum, which is the span an API call takes.
 var apiBuckets = []float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
 
+// logBuckets run from a disk that keeps what it is given in memory to one that
+// holds a cluster up: a leader steps down after half a second without its
+// followers.
+var logBuckets = []float64{0.000_1, 0.000_5, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 5}
+
 // Metrics is every collector this server exports, and the registry they are on.
 //
 // It is safe for concurrent use: the query path hands it events from every
@@ -79,6 +84,10 @@ type Metrics struct {
 	apiRequests *prometheus.CounterVec
 	apiDuration *prometheus.HistogramVec
 	signIns     *prometheus.CounterVec
+
+	writes     prometheus.Histogram
+	writeSpent *prometheus.CounterVec
+	logWrites  prometheus.Histogram
 
 	// pairs is what is known about each zone on each secondary, keyed by the
 	// pair D36 probes. It is held here rather than exported as a series per
@@ -108,6 +117,10 @@ type Metrics struct {
 	// findings is where the findings open now are read from, published by
 	// the wiring, and nil until it is.
 	findings atomic.Pointer[func() []Active]
+
+	// oldestWrite is how long the oldest write under way has been so,
+	// published by the wiring, and nil until it is.
+	oldestWrite atomic.Pointer[func() time.Duration]
 
 	// following is how closely this member follows its leader, published by
 	// the wiring, and nil on a server in no cluster.
@@ -221,6 +234,25 @@ func New() *Metrics {
 				"because their address had too many of those (blocked).",
 		}, []string{"answer"}),
 
+		writes: prometheus.NewHistogram(prometheus.HistogramOpts{
+			Namespace: namespace, Subsystem: "write", Name: "duration_seconds",
+			Help: "Time a write took from being asked for to being answered from, at the member that " +
+				"planned it (docs/decisions/d64-a-write-says-where-its-time-went.md).",
+			Buckets: apiBuckets,
+		}),
+
+		writeSpent: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Namespace: namespace, Subsystem: "write", Name: "spent_seconds_total",
+			Help: "Where the time of the writes went: waiting for the ones before (queue), for the " +
+				"cluster's log (log), and on the change itself (work).",
+		}, []string{"on"}),
+
+		logWrites: prometheus.NewHistogram(prometheus.HistogramOpts{
+			Namespace: namespace, Subsystem: "cluster", Name: "log_write_duration_seconds",
+			Help:    "Time this member's disk took for each write to the cluster's log.",
+			Buckets: logBuckets,
+		}),
+
 		zones: prometheus.NewGauge(prometheus.GaugeOpts{
 			Namespace: namespace, Subsystem: "snapshot", Name: "zones",
 			Help: "Zones in the snapshot queries are being answered from.",
@@ -267,9 +299,15 @@ func New() *Metrics {
 		Help: "When the certificate the API answers under runs out, in Unix seconds (docs/decisions/d55-the-api-speaks-tls.md).",
 	}, m.certificateExpiry)
 
+	oldestWrite := prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+		Namespace: namespace, Subsystem: "write", Name: "oldest_seconds",
+		Help: "How long the oldest write that has not ended yet has been under way, and zero without one.",
+	}, m.oldestWriteAge)
+
 	m.reg.MustRegister(
 		m.queries, m.dropped, m.truncated, m.duration, m.size, m.notify, m.refusals,
 		m.probes, m.lag, m.behind, m.unanswered, m.apiRequests, m.apiDuration, m.signIns,
+		m.writes, m.writeSpent, m.logWrites, oldestWrite,
 		m.zones, m.records, m.built, m.started, underLoad, clusterBehind, certExpiry,
 		buildInfo(), findingsCollector{m: m, desc: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "findings", "active"),
@@ -306,6 +344,10 @@ func New() *Metrics {
 
 	for _, answer := range []string{SignInRejected, SignInBlocked} {
 		m.signIns.WithLabelValues(answer)
+	}
+
+	for _, on := range []string{spentQueue, spentLog, spentWork} {
+		m.writeSpent.WithLabelValues(on)
 	}
 
 	for slot, tr := range map[int]dns.Transport{slotUDP: dns.UDP, slotTCP: dns.TCP} {
@@ -493,6 +535,37 @@ const (
 // codes do not say it: a request with no credential is a 401 as well, and a
 // sign-in through OpenID Connect fails with a redirect.
 func (m *Metrics) ObserveSignIn(answer string) { m.signIns.WithLabelValues(answer).Inc() }
+
+// What the time of a write goes on.
+const (
+	spentQueue = "queue"
+	spentLog   = "log"
+	spentWork  = "work"
+)
+
+// ObserveWrite records one write this member planned, and where its time went.
+func (m *Metrics) ObserveWrite(queue, log, work time.Duration) {
+	m.writes.Observe((queue + log + work).Seconds())
+	m.writeSpent.WithLabelValues(spentQueue).Add(max(0, queue).Seconds())
+	m.writeSpent.WithLabelValues(spentLog).Add(max(0, log).Seconds())
+	m.writeSpent.WithLabelValues(spentWork).Add(max(0, work).Seconds())
+}
+
+// ObserveLogWrite records how long the disk took for a write to the cluster's
+// log.
+func (m *Metrics) ObserveLogWrite(d time.Duration) { m.logWrites.Observe(d.Seconds()) }
+
+// SetOldestWriteSource says where it is read from how long the oldest write
+// under way has been so, which is the applier. Until it is set there is none.
+func (m *Metrics) SetOldestWriteSource(oldest func() time.Duration) { m.oldestWrite.Store(&oldest) }
+
+func (m *Metrics) oldestWriteAge() float64 {
+	oldest := m.oldestWrite.Load()
+	if oldest == nil {
+		return 0
+	}
+	return (*oldest)().Seconds()
+}
 
 // ObserveNotify counts one step of telling a secondary that a zone changed.
 //

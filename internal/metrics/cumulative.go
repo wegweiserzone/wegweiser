@@ -87,10 +87,18 @@ func (m *Metrics) Cumulative(now time.Time) (Cumulative, error) {
 	for _, s := range f[namespace+"_api_failed_sign_ins_total"].GetMetric() {
 		c.Counters["api."+label(s, "answer")] = s.GetCounter().GetValue()
 	}
+	for _, s := range f[namespace+"_write_spent_seconds_total"].GetMetric() {
+		c.Counters["write."+label(s, "on")+"_seconds"] = s.GetCounter().GetValue()
+	}
+	c.Counters["write.rate"] = 0
+	for _, s := range f[namespace+"_write_duration_seconds"].GetMetric() {
+		c.Counters["write.rate"] = float64(s.GetHistogram().GetSampleCount())
+	}
 	if f["process_cpu_seconds_total"] != nil {
 		c.Counters["process.cpu_seconds"] = float64(totalOf(f, "process_cpu_seconds_total"))
 	}
 
+	c.Gauges["write.oldest_seconds"] = gaugeOf(f, namespace+"_write_oldest_seconds")
 	c.Gauges["dns.under_load"] = gaugeOf(f, namespace+"_dns_under_load")
 	c.Gauges["secondary.behind"] = gaugeSum(f, namespace+"_secondary_zones_behind")
 	c.Gauges["secondary.unanswered"] = gaugeSum(f, namespace+"_secondary_zones_unanswered")
@@ -122,9 +130,11 @@ func (m *Metrics) Cumulative(now time.Time) (Cumulative, error) {
 	}
 
 	for key, name := range map[string]string{
-		"dns.latency": namespace + "_dns_query_duration_seconds",
-		"dns.size":    namespace + "_dns_response_size_bytes",
-		"api.latency": namespace + "_api_request_duration_seconds",
+		"dns.latency":   namespace + "_dns_query_duration_seconds",
+		"dns.size":      namespace + "_dns_response_size_bytes",
+		"api.latency":   namespace + "_api_request_duration_seconds",
+		"write.latency": namespace + "_write_duration_seconds",
+		"write.disk":    namespace + "_cluster_log_write_duration_seconds",
 	} {
 		if h, ok := merged(f[name]); ok {
 			c.Histograms[key] = h
