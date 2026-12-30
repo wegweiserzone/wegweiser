@@ -102,6 +102,26 @@ var rules = append([]rule{
 			return "The leader has not been heard from for " + trends.Millis(v)
 		},
 	},
+	{
+		// D64: one write goes at a time in a cluster, so one that hangs holds
+		// up every other, and is in no other signal until it ends.
+		name: "write.stuck", signal: "write.oldest", after: 1,
+		judge: func(v float64, _ trends.Point, _ *window) (string, *float64) {
+			return worstOf(v > 30, v > 10), nil
+		},
+		say: func(v float64, _ trends.Point, _ *float64) string {
+			return "A write has been under way for " + trends.Millis(v*1000)
+		},
+	},
+	{
+		name: "write.disk", signal: "write.disk", after: inARow,
+		judge: func(v float64, _ trends.Point, _ *window) (string, *float64) {
+			return worstOf(false, v > 100), nil
+		},
+		say: func(v float64, _ trends.Point, _ *float64) string {
+			return "The disk takes " + trends.Millis(v) + " to keep the cluster's log"
+		},
+	},
 },
 	unusual("dns.queries", "DNS queries", 50),
 	unusual("dns.nxdomain", "The NXDOMAIN share", 20),
@@ -109,6 +129,7 @@ var rules = append([]rule{
 	unusual("dns.servfail", "The SERVFAIL share", 5),
 	unusual("dns.p99", "DNS latency (p99)", 5),
 	unusual("api.p99", "API latency (p99)", 250),
+	unusual("write.p99", "Write latency (p99)", 250),
 	unusual("api.rejected", "Failed sign-ins", 1),
 	unusual("dns.bytes", "DNS response bytes", 1<<20),
 	unusual("process.cpu", "CPU", 80),

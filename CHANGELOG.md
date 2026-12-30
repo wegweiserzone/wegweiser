@@ -19,6 +19,9 @@ public API is unstable and may change without a deprecation period.
   its own disk under the log as `write.disk`. `/metrics` has the same as
   `weg_write_duration_seconds`, `weg_write_spent_seconds_total`, `weg_write_oldest_seconds` and
   `weg_cluster_log_write_duration_seconds`.
+- A write under way for more than ten seconds is a finding, critical after thirty. So is a disk
+  that takes more than 100 ms for the cluster's log, and a write latency far above its last
+  hour.
 
 ## [0.15.0] - 2026-12-30
 

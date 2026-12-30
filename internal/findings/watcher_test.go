@@ -362,3 +362,37 @@ func TestLeaderContactRule(t *testing.T) {
 	f.feed(calmPoints, trends.Point{})
 	none(t, f.w, "a member that became the leader has nobody to hear from")
 }
+
+// D64: a write that hangs is a finding while it hangs, and not once it is over.
+func TestAStuckWriteRule(t *testing.T) {
+	t.Parallel()
+	f := &feeder{t: t, w: open(t, openStore(t))}
+	f.feed(5, trends.Point{"write.oldest": 9.5})
+	none(t, f.w, "a large import takes a while")
+
+	f.feed(1, trends.Point{"write.oldest": 14})
+	if got := only(t, f.w); got.Rule != "write.stuck" || got.Severity != Warn ||
+		got.Summary != "A write has been under way for 14 s" {
+		t.Errorf("%+v, want a warning at once, about 14 s", got)
+	}
+	f.feed(2, trends.Point{"write.oldest": 34})
+	if got := only(t, f.w); got.Severity != Crit {
+		t.Errorf("%+v, want it critical after 34 s", got)
+	}
+	f.feed(calmPoints, trends.Point{"write.oldest": 0})
+	none(t, f.w, "nothing is under way any more")
+}
+
+func TestALogDiskRule(t *testing.T) {
+	t.Parallel()
+	f := &feeder{t: t, w: open(t, openStore(t))}
+	f.feed(2, trends.Point{"write.disk": 240})
+	f.feed(1, trends.Point{"write.disk": 8})
+	none(t, f.w, "two slow values are not yet three")
+
+	f.feed(3, trends.Point{"write.disk": 240})
+	if got := only(t, f.w); got.Rule != "write.disk" || got.Severity != Warn ||
+		got.Summary != "The disk takes 240 ms to keep the cluster's log" {
+		t.Errorf("%+v, want a warning that the disk takes 240 ms", got)
+	}
+}
