@@ -8,6 +8,10 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.15.0] - 2026-12-30
+
 ### Added
 
 #### Server and API
@@ -45,6 +49,12 @@ public API is unstable and may change without a deprecation period.
   seconds. Requests without any credential no longer count as failed sign-ins.
   `weg_api_failed_sign_ins_total` and the signals `api.rejected` and `api.blocked` have the
   numbers.
+
+### Upgrading
+
+- An alert on `weg_findings_active{rule="unusual.api.401"}` no longer fires, because that rule
+  is gone. Use `api.blocked` for one address that keeps guessing, and `unusual.api.rejected` for
+  many of them.
 
 ## [0.14.0] - 2026-12-25
 
@@ -1590,7 +1600,8 @@ public API is unstable and may change without a deprecation period.
 - Reverse automation is on for an applier that was never told either way. As a plain `bool`
   its zero value switched the headline feature off; it is a `*bool` now, nil meaning on.
 
-[Unreleased]: https://github.com/wegweiserzone/wegweiser/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/wegweiserzone/wegweiser/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/wegweiserzone/wegweiser/releases/tag/v0.15.0
 [0.14.0]: https://github.com/wegweiserzone/wegweiser/releases/tag/v0.14.0
 [0.13.1]: https://github.com/wegweiserzone/wegweiser/releases/tag/v0.13.1
 [0.13.0]: https://github.com/wegweiserzone/wegweiser/releases/tag/v0.13.0
