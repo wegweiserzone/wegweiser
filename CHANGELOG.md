@@ -91,6 +91,8 @@ public API is unstable and may change without a deprecation period.
 - Restoring a zone in the history shows what came of it, also where several addresses lack the same
   reverse zone or several names want the same address. The zone was restored, but the page
   said *Something went wrong*.
+- A name that takes an address over under `last-wins` is shown as *Taken over*. The zone's page said
+  that nothing was overwritten.
 
 ## [0.15.0] - 2026-12-30
 

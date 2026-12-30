@@ -41,13 +41,22 @@
     <!-- No keys: one write can meet the same address or lack the same zone twice. -->
     {#each conflicts as clash}
       <p class="flex flex-wrap items-baseline gap-2 text-sm">
-        <Chip tone="warn">Kept</Chip>
-        <span class="text-ink-mute">
-          <span class="num text-ink">{clash.address}</span> still points at
-          <span class="num text-ink">{clash.existingName}</span>, not
-          <span class="num text-ink">{clash.requestedName}</span>. The first record keeps the
-          name; nothing was overwritten.
-        </span>
+        {#if clash.policy === "last-wins"}
+          <Chip tone="warn">Taken over</Chip>
+          <span class="text-ink-mute">
+            <span class="num text-ink">{clash.address}</span> pointed at
+            <span class="num text-ink">{clash.existingName}</span> and now points at
+            <span class="num text-ink">{clash.requestedName}</span>.
+          </span>
+        {:else}
+          <Chip tone="warn">Kept</Chip>
+          <span class="text-ink-mute">
+            <span class="num text-ink">{clash.address}</span> still points at
+            <span class="num text-ink">{clash.existingName}</span>, not
+            <span class="num text-ink">{clash.requestedName}</span>. The first record keeps the
+            name; nothing was overwritten.
+          </span>
+        {/if}
       </p>
     {/each}
 

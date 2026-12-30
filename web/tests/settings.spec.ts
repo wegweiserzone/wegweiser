@@ -67,6 +67,22 @@ test("choosing a policy changes what a later write does", async ({ page, server 
   expect(second.generated?.[0]?.data).toBe("mail.example.com.");
 });
 
+test("a name that takes an address over is not called refused", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.goto(`${server.url}/zones/example.com.`);
+
+  await page.getByRole("button", { name: "+ New record" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("shop");
+  await page.getByLabel("Address", { exact: true }).fill("192.0.2.10");
+  await page.getByRole("button", { name: "Add record" }).click();
+
+  await expect(page.getByText("Taken over")).toBeVisible();
+  await expect(
+    page.getByText("192.0.2.10 pointed at mail.example.com. and now points at shop.example.com."),
+  ).toBeVisible();
+  await expect(page.getByText("Kept")).toHaveCount(0);
+});
+
 // A zone transfer hands over the whole zone, so the list of who may is the one
 // setting where the default has to be visible as well as correct (D26).
 test("the transfer list starts at nobody and can be filled in", async ({ page, server }) => {
