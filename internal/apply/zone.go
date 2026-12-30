@@ -3,6 +3,7 @@ package apply
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/wegweiserzone/wegweiser/internal/id"
 	"github.com/wegweiserzone/wegweiser/internal/journal"
@@ -405,16 +406,22 @@ func (a *Applier) deleteZoneIn(
 	// entries have journals of their own, and a row that vanishes without an
 	// event is a change they never saw.
 	cs := &changeSet{}
+	var derived []*zone.Record
 	for rec, ierr := range tx.ManagedByZone(ctx, zid) {
 		if ierr != nil {
 			return nil, ierr
 		}
-		other, zerr := a.zoneOf(ctx, tx, cs, rec.ZoneID)
-		if zerr != nil {
-			return nil, zerr
-		}
-		cs.in(other).remove(rec)
+		derived = append(derived, rec)
 	}
+	for _, rec := range derived {
+		if rerr := a.retire(ctx, tx, cs, rec); rerr != nil {
+			return nil, rerr
+		}
+	}
+	// A chain can lead back into the zone being deleted, whose own records go
+	// with it.
+	delete(cs.byZone, zid)
+	cs.order = slices.DeleteFunc(cs.order, func(o zone.ZoneID) bool { return o == zid })
 
 	b, err := a.plan(cs, z, journal.KindEdit, nil, meta, true)
 	if err != nil {

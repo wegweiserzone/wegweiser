@@ -77,6 +77,8 @@ public API is unstable and may change without a deprecation period.
   writes any that are missing. Where a record in the `/24` is in the way, the check names it.
 - A classless zone created under a `/24` takes its entries over with the names they have. An
   address that several names share could go to another of them and stop answering in reverse.
+- Deleting a zone records the delegations that go with it in the history of the `/24`, so that its
+  secondaries drop them as well.
 
 #### Web
 

@@ -707,6 +707,69 @@ func TestReverseOnZoneDelete(t *testing.T) {
 	}
 }
 
+// The chain can be two links long, and the zone at its end has a journal and
+// secondaries of its own.
+func TestReverseOnZoneDeleteReachesTheDelegation(t *testing.T) {
+	t.Parallel()
+
+	setup := func(t *testing.T) (f *fixture, parent, child *zone.Zone) {
+		f = newFixture(t)
+		parent = f.reverseZone("2.0.192.in-addr.arpa.")
+		child = f.reverseZone("0/25.2.0.192.in-addr.arpa.")
+		return f, parent, child
+	}
+
+	t.Run("the forward zone goes", func(t *testing.T) {
+		t.Parallel()
+		f, parent, child := setup(t)
+		f.addA("www.example.com.", "192.0.2.10")
+
+		res, err := f.a.DeleteZone(t.Context(), f.z.ID, testMeta())
+		if err != nil {
+			t.Fatalf("DeleteZone: %v", err)
+		}
+		events := map[zone.ZoneID][]string{}
+		for _, c := range res.Commits {
+			events[c.ZoneID] = eventLines(c)
+		}
+		if got := events[child.ID]; !slices.Equal(got,
+			[]string{"-10.0/25.2.0.192.in-addr.arpa.\t3600\tIN\tPTR\twww.example.com."}) {
+			t.Errorf("the child's history says %v", got)
+		}
+		if got := events[parent.ID]; !slices.Equal(got,
+			[]string{"-10.2.0.192.in-addr.arpa.\t3600\tIN\tCNAME\t10.0/25.2.0.192.in-addr.arpa."}) {
+			t.Errorf("the parent's history says %v", got)
+		}
+	})
+
+	// An address record in the /24 itself: the chain leaves the zone and comes
+	// back, and what is in the zone goes with it.
+	t.Run("the zone holds both ends", func(t *testing.T) {
+		t.Parallel()
+		f, parent, child := setup(t)
+		router, err := zone.NewRecord(parent.ID, zone.MustParseName("router.2.0.192.in-addr.arpa."),
+			zone.ClassIN, zone.TypeA, 3600, "192.0.2.1")
+		if err != nil {
+			t.Fatalf("NewRecord: %v", err)
+		}
+		f.mustApply(apply.Command{
+			ZoneID: parent.ID, Kind: journal.KindEdit, Source: journal.SourceAPI,
+			Ops: []apply.RecordOp{{Action: apply.ActionAdd, Record: &router}},
+		})
+
+		res, err := f.a.DeleteZone(t.Context(), parent.ID, testMeta())
+		if err != nil {
+			t.Fatalf("DeleteZone: %v", err)
+		}
+		if len(res.Commits) != 2 || res.Commits[0].Kind != journal.KindZoneDelete || res.Commits[1].ZoneID != child.ID {
+			t.Errorf("the deletion produced %d commits, want the zone's and the child's", len(res.Commits))
+		}
+		if got := f.ptrs(child); len(got) != 0 {
+			t.Errorf("the child still holds %v", got)
+		}
+	})
+}
+
 // records renders one zone's records of a given type as "owner -> data" lines.
 func (f *fixture) recordsOfType(z *zone.Zone, typ zone.RRType) []string {
 	f.t.Helper()
