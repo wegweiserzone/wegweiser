@@ -88,6 +88,9 @@ public API is unstable and may change without a deprecation period.
   least. On a server asked a few times a minute they jumped with every single one.
 - *Queries per second* on the query stream goes back to 0 when nothing is asked any more. The
   chart stood still at the last rate until the next query came.
+- Restoring a zone in the history shows what came of it, also where several addresses lack the same
+  reverse zone or several names want the same address. The zone was restored, but the page
+  said *Something went wrong*.
 
 ## [0.15.0] - 2026-12-30
 

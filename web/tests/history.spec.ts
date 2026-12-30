@@ -6,11 +6,11 @@ import { expect, reset, seed, signIn, test } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
+let zone: { id: string };
+
 test.beforeAll(async ({ server }) => {
   await reset(server);
-  const zone = (await seed(server, "POST", "/zones", { name: "example.com" })) as {
-    id: string;
-  };
+  zone = (await seed(server, "POST", "/zones", { name: "example.com" })) as { id: string };
   await seed(server, "POST", `/zones/${zone.id}/records`, {
     name: "www.example.com.",
     type: "A",
@@ -92,6 +92,21 @@ test("reverting writes forward rather than rewinding", async ({ page, server }) 
   await page.goto(`${server.url}/zones/example.com.`);
   await expect(page.getByRole("cell", { name: "192.0.2.10" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "192.0.2.25" })).toHaveCount(0);
+});
+
+// Both addresses would need the same reverse zone, so it is named twice.
+test("restoring several addresses says what each of them lacks", async ({ page, server }) => {
+  await seed(server, "POST", `/zones/${zone.id}/rollback`, { serial: 1 });
+
+  await signIn(page, server);
+  await page.goto(`${server.url}/history`);
+  await page.getByRole("button", { name: /^Edit example\.com\..*2→3/ }).click();
+  await page.getByRole("button", { name: "Restore serial 3" }).click();
+  await page.getByRole("button", { name: "Restore it" }).click();
+
+  await expect(page.getByText("The zone is back at that state")).toBeVisible();
+  await expect(page.getByText("192.0.2.10 has no reverse here")).toBeVisible();
+  await expect(page.getByText("192.0.2.25 has no reverse here")).toBeVisible();
 });
 
 // One change to an address record writes the reverse entry too, in a zone the

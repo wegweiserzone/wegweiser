@@ -38,7 +38,8 @@
       </p>
     {/each}
 
-    {#each conflicts as clash (clash.address)}
+    <!-- No keys: one write can meet the same address or lack the same zone twice. -->
+    {#each conflicts as clash}
       <p class="flex flex-wrap items-baseline gap-2 text-sm">
         <Chip tone="warn">Kept</Chip>
         <span class="text-ink-mute">
@@ -50,7 +51,7 @@
       </p>
     {/each}
 
-    {#each missingZones as gap (gap.zoneName)}
+    {#each missingZones as gap}
       <p class="flex flex-wrap items-baseline gap-2 text-sm">
         <Chip>No zone</Chip>
         <span class="text-ink-mute">
