@@ -51,6 +51,11 @@ public API is unstable and may change without a deprecation period.
 - On a server that is asked very little, three wrong names within half a minute no longer make a
   finding. The shares of NXDOMAIN and REFUSED are judged from one answer a second on.
 
+#### Web
+
+- *Queries per second* on the query stream goes back to 0 when nothing is asked any more. The
+  chart stood still at the last rate until the next query came.
+
 ## [0.15.0] - 2026-12-30
 
 ### Added

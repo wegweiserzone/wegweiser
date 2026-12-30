@@ -112,6 +112,15 @@ test("a query appears as it is answered", async ({ page, server }) => {
   await expect(page.getByText("NOERROR").first()).toBeVisible();
 });
 
+test("the queries per second go back to none when nothing is asked any more", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.goto(`${server.url}/stream`);
+  await expect(page.getByText("Live", { exact: true })).toBeVisible();
+
+  await ask("www.example.com");
+  await expect(page.getByText(/^0 \/s · peak [1-9]/)).toBeVisible();
+});
+
 test("a name this server does not hold is shown as refused", async ({ page, server }) => {
   await signIn(page, server);
   await page.goto(`${server.url}/stream`);

@@ -29,7 +29,7 @@
     const width = (box.width - gap * (buckets.length - 1)) / buckets.length;
     const floor = box.height - 13;
 
-    c.font = '9px "JetBrains Mono", ui-monospace, monospace';
+    c.font = '10px "JetBrains Mono", ui-monospace, monospace';
     c.textAlign = "center";
 
     buckets.forEach((count, i) => {

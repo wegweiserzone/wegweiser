@@ -29,7 +29,7 @@
 
   /** Bucket edges in microseconds, and what to call them. */
   const edges = [10, 25, 50, 100, 250, 1000];
-  const bucketLabels = ["<10µ", "25µ", "50µ", "100µ", "250µ", "1m", ">1m"];
+  const bucketLabels = ["<10 µs", "25 µs", "50 µs", "100 µs", "250 µs", "1 ms", ">1 ms"];
 
   let rows = $state<QueryEvent[]>([]);
   let status = $state<StreamStatus | null>(null);
@@ -63,20 +63,37 @@
   let currentSecond = Math.floor(Date.now() / 1000);
   let buckets = $state<number[]>(new Array(7).fill(0));
   let seen = $state(0);
+  /** lastSecond is the one the newest exchange was in. */
+  let lastSecond = 0;
+  /** ahead is how far the server's clock is ahead of this one in milliseconds, once an exchange has said. */
+  let ahead: number | null = null;
   /** leftOut is how many matched exchanges the server had not sent, when it last said. */
   let leftOut = 0;
 
   /**
    * account takes in what the server says it left out, so that the rate counts
-   * every exchange that matched and not only the ones sent here (D9). It says
-   * so before the first exchange of the next second, so it is counted into the
-   * bucket it belongs to.
+   * every exchange that matched and not only the ones sent here (D9). That
+   * belongs to the second of the newest exchange, which may be over by now.
    */
   function account(next: StreamStatus) {
     status = next;
     const left = next.sampled + next.dropped;
-    thisSecond += left - leftOut;
+    const over = currentSecond - lastSecond;
+    if (left > leftOut && over > 0 && over <= 60) {
+      perSecond[60 - over] = (perSecond[60 - over] ?? 0) + left - leftOut;
+    } else {
+      thisSecond += left - leftOut;
+    }
     leftOut = left;
+  }
+
+  /** turn moves the chart on to a second: the one counted into is over, and in those between nothing was asked. */
+  function turn(second: number) {
+    const gap = Math.min(60, second - currentSecond);
+    if (gap <= 0) return;
+    perSecond = [...perSecond, thisSecond, ...new Array(gap - 1).fill(0)].slice(-60);
+    currentSecond = second;
+    thisSecond = 0;
   }
 
   function bucketOf(us: number): number {
@@ -91,16 +108,12 @@
     const bucket = bucketOf(event.latencyUs);
     buckets[bucket] = (buckets[bucket] ?? 0) + 1;
 
-    const second = Math.floor(new Date(event.at).getTime() / 1000);
-    if (second !== currentSecond) {
-      // Every second between the last one and this one was quiet, and the
-      // chart has to show the quiet as well as the noise.
-      const gap = Math.min(60, Math.max(1, second - currentSecond));
-      const next = [...perSecond.slice(gap), ...new Array(gap - 1).fill(0), thisSecond];
-      perSecond = next.slice(-60);
-      currentSecond = second;
-      thisSecond = 0;
-    }
+    // The seconds are the server's, whose clock need not agree with this one.
+    const at = new Date(event.at).getTime();
+    lastSecond = Math.floor(at / 1000);
+    if (ahead === null) currentSecond = lastSecond;
+    ahead = at - Date.now();
+    turn(lastSecond);
     thisSecond += 1;
 
     if (paused) {
@@ -126,6 +139,8 @@
     buckets = new Array(7).fill(0);
     thisSecond = 0;
     currentSecond = Math.floor(Date.now() / 1000);
+    ahead = null;
+    lastSecond = 0;
     seen = 0;
     leftOut = 0;
 
@@ -161,6 +176,13 @@
     void rcode;
     const stop = open();
     return stop;
+  });
+
+  // A quiet second is one too, so the chart goes on when nothing arrives.
+  $effect(() => {
+    if (!connected) return;
+    const ticking = setInterval(() => turn(Math.floor((Date.now() + (ahead ?? 0)) / 1000)), 1000);
+    return () => clearInterval(ticking);
   });
 
   const rate = $derived(perSecond.at(-1) ?? 0);
@@ -234,7 +256,7 @@
 <div class="grid shrink-0 border-b border-line bg-surface lg:grid-cols-[minmax(0,1fr)_22rem]">
   <div class="flex flex-col gap-2 px-5 py-3">
     <div class="flex items-baseline justify-between gap-3">
-      <span class="text-xs font-medium text-ink-mute">Queries per second</span>
+      <span class="text-xs font-medium text-ink-mute">Queries per second, over the last minute</span>
       <span class="num text-sm text-ink-mute">
         {rate.toLocaleString("en")} /s · peak {peak.toLocaleString("en")}
       </span>
