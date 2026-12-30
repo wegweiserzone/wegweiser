@@ -236,7 +236,7 @@
       {/if}
 
       <details class="px-5">
-        <summary class="sign cursor-pointer text-xs text-ink-faint hover:text-ink">
+        <summary class="cursor-pointer text-sm text-ink-faint hover:text-ink">
           As a zonefile writes it
         </summary>
         <pre

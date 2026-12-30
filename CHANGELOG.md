@@ -8,7 +8,12 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+#### Web
+
+- *As a zonefile writes it*, on the *Ask* page, is in sentence case and a size larger, like the
+  text around it.
 
 ## [0.14.0] - 2026-12-25
 
