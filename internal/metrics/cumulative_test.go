@@ -109,7 +109,7 @@ func TestCumulativeLeavesOutWhatIsNotPublished(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
-	for _, key := range []string{"dns.queries", "dns.udp", "dns.tcp", "api.requests", "api.401"} {
+	for _, key := range []string{"dns.queries", "dns.udp", "dns.tcp", "api.requests", "api.401", "api.rejected", "api.blocked"} {
 		if got, ok := c.Counters[key]; !ok || got != 0 {
 			t.Errorf("counter %s = %v (present %v), want a zero", key, got, ok)
 		}

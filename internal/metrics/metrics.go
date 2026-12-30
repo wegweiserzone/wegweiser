@@ -78,6 +78,7 @@ type Metrics struct {
 
 	apiRequests *prometheus.CounterVec
 	apiDuration *prometheus.HistogramVec
+	signIns     *prometheus.CounterVec
 
 	// pairs is what is known about each zone on each secondary, keyed by the
 	// pair D36 probes. It is held here rather than exported as a series per
@@ -214,6 +215,12 @@ func New() *Metrics {
 			Buckets: apiBuckets,
 		}, []string{"route"}),
 
+		signIns: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Namespace: namespace, Subsystem: "api", Name: "failed_sign_ins_total",
+			Help: "Tokens and passwords that did not fit (rejected), and requests turned away unread " +
+				"because their address had too many of those (blocked).",
+		}, []string{"answer"}),
+
 		zones: prometheus.NewGauge(prometheus.GaugeOpts{
 			Namespace: namespace, Subsystem: "snapshot", Name: "zones",
 			Help: "Zones in the snapshot queries are being answered from.",
@@ -262,7 +269,7 @@ func New() *Metrics {
 
 	m.reg.MustRegister(
 		m.queries, m.dropped, m.truncated, m.duration, m.size, m.notify, m.refusals,
-		m.probes, m.lag, m.behind, m.unanswered, m.apiRequests, m.apiDuration,
+		m.probes, m.lag, m.behind, m.unanswered, m.apiRequests, m.apiDuration, m.signIns,
 		m.zones, m.records, m.built, m.started, underLoad, clusterBehind, certExpiry,
 		buildInfo(), findingsCollector{m: m, desc: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "findings", "active"),
@@ -295,6 +302,10 @@ func New() *Metrics {
 	// and "not exported" look alike to whoever is doing the measuring.
 	for _, refusal := range []dns.Refusal{dns.RefusedBadCookie, dns.RefusedCookieless} {
 		m.refusals.WithLabelValues(refusal.String())
+	}
+
+	for _, answer := range []string{SignInRejected, SignInBlocked} {
+		m.signIns.WithLabelValues(answer)
 	}
 
 	for slot, tr := range map[int]dns.Transport{slotUDP: dns.UDP, slotTCP: dns.TCP} {
@@ -470,6 +481,18 @@ func (m *Metrics) ObserveAPI(route string, code int, d time.Duration, streaming 
 		m.apiDuration.WithLabelValues(route).Observe(d.Seconds())
 	}
 }
+
+// The two ways a sign-in fails, as [Metrics.ObserveSignIn] is told them.
+const (
+	SignInRejected = "rejected"
+	SignInBlocked  = "blocked"
+)
+
+// ObserveSignIn counts a token or a password that did not fit, or a request
+// turned away because its address had presented too many of them. The status
+// codes do not say it: a request with no credential is a 401 as well, and a
+// sign-in through OpenID Connect fails with a redirect.
+func (m *Metrics) ObserveSignIn(answer string) { m.signIns.WithLabelValues(answer).Inc() }
 
 // ObserveNotify counts one step of telling a secondary that a zone changed.
 //

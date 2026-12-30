@@ -230,7 +230,7 @@ func (s *Server) FinishOIDCSignIn(
 		// did start is bound to its flow by PKCE and the nonce, so nothing in it
 		// can be guessed at, and a provider that is down is not somebody trying.
 		if kerr == nil && flow == nil {
-			s.limiter.spend(from, s.now())
+			s.rejected(from)
 		}
 		if flow != nil && flow.Test {
 			var c checker
@@ -239,7 +239,7 @@ func (s *Server) FinishOIDCSignIn(
 		}
 		return &signInRedirect{to: back.failed(err), clearFlow: true, secure: secure}, nil
 	}
-	if !s.limiter.allow(from, s.now()) {
+	if !s.mayTry(from) {
 		return &signInRedirect{to: back.failed(tooManyAttempts()), clearFlow: true, secure: secure}, nil
 	}
 	if kerr != nil {

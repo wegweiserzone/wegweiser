@@ -206,7 +206,7 @@ func (s *Server) CreateSession(
 	if err := checkTransport(secure, from); err != nil {
 		return nil, err
 	}
-	if !s.limiter.allow(from, s.now()) {
+	if !s.mayTry(from) {
 		return nil, tooManyAttempts()
 	}
 
@@ -215,7 +215,7 @@ func (s *Server) CreateSession(
 		if !isTokenInvalid(err) {
 			return nil, err
 		}
-		s.limiter.spend(from, s.now())
+		s.rejected(from)
 		return nil, unauthorized("the token is not valid")
 	}
 

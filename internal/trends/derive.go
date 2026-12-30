@@ -16,6 +16,7 @@ type Point map[string]float64
 var rates = []string{
 	"dns.queries", "dns.udp", "dns.tcp", "dns.dropped", "dns.truncated", "dns.cookie_refusals",
 	"api.requests", "api.4xx", "api.5xx", "api.401",
+	"api.rejected", "api.blocked",
 }
 
 // shares are the response codes a signal is the share of the answers of.

@@ -17,6 +17,7 @@ import (
 
 	"github.com/wegweiserzone/wegweiser/internal/apply"
 	"github.com/wegweiserzone/wegweiser/internal/id"
+	"github.com/wegweiserzone/wegweiser/internal/metrics"
 	"github.com/wegweiserzone/wegweiser/internal/store"
 )
 
@@ -309,7 +310,7 @@ func (s *Server) authenticator(next http.Handler) http.Handler {
 		}
 
 		from := sourceOf(r.Context())
-		if !s.limiter.allow(from, s.now()) {
+		if !s.mayTry(from) {
 			writeProblem(w, r, tooManyAttempts())
 			return
 		}
@@ -327,7 +328,7 @@ func (s *Server) authenticator(next http.Handler) http.Handler {
 			// of its own server after a restart, on nothing but reloads. It is
 			// cleared instead, so that the browser stops sending it.
 			if _, byToken := bearer(r); byToken {
-				s.limiter.spend(from, s.now())
+				s.rejected(from)
 			} else {
 				clearSessionCookies(w, secureOf(r.Context()))
 			}
@@ -580,6 +581,23 @@ func sourceAddress(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// mayTry reports whether an address may present a credential, and counts it
+// when it may not.
+func (s *Server) mayTry(from string) bool {
+	if s.limiter.allow(from, s.now()) {
+		return true
+	}
+	s.metrics.ObserveSignIn(metrics.SignInBlocked)
+	return false
+}
+
+// rejected counts a credential that did not fit against the address that
+// presented it.
+func (s *Server) rejected(from string) {
+	s.limiter.spend(from, s.now())
+	s.metrics.ObserveSignIn(metrics.SignInRejected)
 }
 
 // Rate limiting of failed authentication (D5).

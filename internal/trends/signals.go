@@ -34,6 +34,8 @@ var Signals = []Signal{
 	{Name: "api.4xx", Unit: "/s"},
 	{Name: "api.5xx", Unit: "/s"},
 	{Name: "api.401", Unit: "/s"},
+	{Name: "api.rejected", Unit: "/s"},
+	{Name: "api.blocked", Unit: "/s"},
 	{Name: "api.p50", Unit: "ms", Peak: true},
 	{Name: "api.p99", Unit: "ms", Peak: true},
 

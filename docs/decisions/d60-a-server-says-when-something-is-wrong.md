@@ -91,5 +91,11 @@ restart, the silence starts again. A member that answers it serves no findings, 
 before them does, is left out, so in a cluster halfway through an upgrade the older members
 say nothing.
 
+The rule for refused sign-ins follows `api.rejected`, the tokens and passwords that did not
+fit, and not the `api.401` of the table. An address with too many failures is answered with a
+429 ([D5](d05-tokens-and-sessions.md)), so its guesses all but vanished from the 401s, while
+every request without a credential was among them. A fact stands beside it: an address turned
+away for 30 seconds, read from `api.blocked`.
+
 [D61](d61-every-member-says-how-closely-it-follows.md) adds a fact of the first kind, a member
 that has not heard from its leader, and it is built beside the others in `internal/findings`.

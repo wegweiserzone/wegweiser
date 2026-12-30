@@ -68,7 +68,7 @@ func (m *Metrics) Cumulative(now time.Time) (Cumulative, error) {
 	c.Counters["dns.truncated"] = float64(totalOf(f, namespace+"_dns_responses_truncated_total"))
 	c.Counters["dns.cookie_refusals"] = float64(totalOf(f, namespace+"_dns_cookie_refusals_total"))
 
-	for _, key := range []string{"api.requests", "api.4xx", "api.5xx", "api.401"} {
+	for _, key := range []string{"api.requests", "api.4xx", "api.5xx", "api.401", "api.rejected", "api.blocked"} {
 		c.Counters[key] = 0
 	}
 	for _, s := range f[namespace+"_api_requests_total"].GetMetric() {
@@ -83,6 +83,9 @@ func (m *Metrics) Cumulative(now time.Time) (Cumulative, error) {
 		if code == "401" {
 			c.Counters["api.401"] += n
 		}
+	}
+	for _, s := range f[namespace+"_api_failed_sign_ins_total"].GetMetric() {
+		c.Counters["api."+label(s, "answer")] = s.GetCounter().GetValue()
 	}
 	if f["process_cpu_seconds_total"] != nil {
 		c.Counters["process.cpu_seconds"] = float64(totalOf(f, "process_cpu_seconds_total"))

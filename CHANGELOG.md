@@ -15,6 +15,17 @@ public API is unstable and may change without a deprecation period.
 - *As a zonefile writes it*, on the *Ask* page, is in sentence case and a size larger, like the
   text around it.
 
+### Fixed
+
+#### Server and API
+
+- Somebody guessing tokens or passwords from one address is a finding. *Refused sign-ins*
+  counted only the guesses the server answered with a 401, and after ten of them it turns the
+  address away with a 429 instead, so a hundred guesses a second read as one every six
+  seconds. Requests without any credential no longer count as failed sign-ins.
+  `weg_api_failed_sign_ins_total` and the signals `api.rejected` and `api.blocked` have the
+  numbers.
+
 ## [0.14.0] - 2026-12-25
 
 ### Added

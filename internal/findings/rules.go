@@ -86,6 +86,11 @@ var rules = append([]rule{
 	held("api.failing", "api.5xx", inARow, func(v float64) string {
 		return "The API fails " + trends.Format(v, "/s") + " requests a second"
 	}),
+	// An address is let through again every six seconds, so its guesses show
+	// here and hardly in api.rejected, which is for many addresses at once.
+	held("api.blocked", "api.blocked", inARow, func(v float64) string {
+		return "Too many failed sign-ins: the API turns away " + trends.Format(v, "/s") + " requests a second"
+	}),
 	{
 		// D61: heartbeats come every 100 to 200 ms, so 500 is late, and five
 		// seconds is no leader at all.
@@ -104,7 +109,7 @@ var rules = append([]rule{
 	unusual("dns.servfail", "The SERVFAIL share", 5),
 	unusual("dns.p99", "DNS latency (p99)", 5),
 	unusual("api.p99", "API latency (p99)", 250),
-	unusual("api.401", "Refused sign-ins", 1),
+	unusual("api.rejected", "Failed sign-ins", 1),
 	unusual("dns.bytes", "DNS response bytes", 1<<20),
 	unusual("process.cpu", "CPU", 80),
 )

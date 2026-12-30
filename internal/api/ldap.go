@@ -97,7 +97,7 @@ func (s *Server) CreateDirectorySession(
 	if err := checkTransport(secure, from); err != nil {
 		return nil, err
 	}
-	if !s.limiter.allow(from, s.now()) {
+	if !s.mayTry(from) {
 		return nil, tooManyAttempts()
 	}
 	if req.Body == nil {
@@ -120,7 +120,7 @@ func (s *Server) CreateDirectorySession(
 		// that is down counted too, and an office behind one address locked
 		// itself out of a provider that had come back.
 		if errors.Is(err, errNotSignedIn) {
-			s.limiter.spend(from, s.now())
+			s.rejected(from)
 			return nil, unauthorized(err.Error())
 		}
 		// Why names the directory's service account and its layout, which is
