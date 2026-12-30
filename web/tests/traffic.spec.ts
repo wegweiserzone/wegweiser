@@ -74,14 +74,16 @@ test("a query is in the lists, and leads to the stream narrowed to it", async ({
   const at = dns.lastIndexOf(":");
   const socket = createSocket("udp4");
   const labels = ["who", "asks", "invalid"].map((l) => Buffer.concat([Buffer.from([l.length]), Buffer.from(l)]));
-  await new Promise((sent) =>
-    socket.send(
-      Buffer.concat([Buffer.from([1, 2, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]), ...labels, Buffer.from([0, 0, 1, 0, 1])]),
-      Number(dns.slice(at + 1)),
-      dns.slice(0, at),
-      sent,
-    ),
-  );
+  const query = Buffer.concat([
+    Buffer.from([1, 2, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]),
+    ...labels,
+    Buffer.from([0, 0, 1, 0, 1]),
+  ]);
+  // Not once: after the flood of the stream's tests the lists may be estimated,
+  // and those leave out what was asked for next to never.
+  for (let i = 0; i < 50; i++) {
+    await new Promise((sent) => socket.send(query, Number(dns.slice(at + 1)), dns.slice(0, at), sent));
+  }
   socket.close();
   // Counted within a second, and the page is read again only every ten.
   await new Promise((resolve) => setTimeout(resolve, 1500));
