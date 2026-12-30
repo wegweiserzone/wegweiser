@@ -919,6 +919,61 @@ func TestReverseDelegationWhenTheParentArrivesLast(t *testing.T) {
 	}
 }
 
+// A classless child overtakes the entries the /24 holds. They move, and an
+// address several names share goes on answering with the name it had.
+func TestReverseEntriesMoveIntoAClasslessChild(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		policy    apply.Policy
+		want      []string
+		conflicts int
+	}{
+		{apply.PolicyFirstWins, []string{"10.0/25.2.0.192.in-addr.arpa. -> b.example.com."}, 2},
+		{apply.PolicyMulti, []string{
+			"10.0/25.2.0.192.in-addr.arpa. -> b.example.com.",
+			"10.0/25.2.0.192.in-addr.arpa. -> c.example.com.",
+			"10.0/25.2.0.192.in-addr.arpa. -> a.example.com.",
+		}, 0},
+	} {
+		t.Run(string(tc.policy), func(t *testing.T) {
+			t.Parallel()
+			f := newFixtureWith(t, apply.Options{Policy: tc.policy})
+			parent := f.reverseZone("2.0.192.in-addr.arpa.")
+			for _, name := range []string{"b.example.com.", "c.example.com.", "a.example.com."} {
+				f.addA(name, "192.0.2.10")
+			}
+
+			child := newZone(t, "0/25.2.0.192.in-addr.arpa.")
+			ns, err := zone.NewRecord(child.ID, child.Name, zone.ClassIN, zone.TypeNS, 3600, "ns1.example.com.")
+			if err != nil {
+				t.Fatalf("NewRecord: %v", err)
+			}
+			res, err := f.a.CreateZone(t.Context(), child, []zone.Record{ns}, testMeta())
+			if err != nil {
+				t.Fatalf("CreateZone: %v", err)
+			}
+
+			got, want := f.ptrs(child), slices.Clone(tc.want)
+			slices.Sort(got)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("the child holds\n  got  %v\n  want %v", got, want)
+			}
+			if got := f.recordsOfType(parent, zone.TypeCNAME); !slices.Equal(got,
+				[]string{"10.2.0.192.in-addr.arpa. -> 10.0/25.2.0.192.in-addr.arpa."}) {
+				t.Errorf("the parent delegates %v", got)
+			}
+			if got := f.ptrs(parent); len(got) != 0 {
+				t.Errorf("the parent still holds %v", got)
+			}
+			if len(res.Conflicts) != tc.conflicts {
+				t.Errorf("the move reported %d conflicts, want %d: %+v", len(res.Conflicts), tc.conflicts, res.Conflicts)
+			}
+		})
+	}
+}
+
 // Names that arrive in one change see each other before any of them is stored,
 // and the last of them has the entry.
 func TestReverseLastWinsWithinOneChange(t *testing.T) {

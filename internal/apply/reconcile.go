@@ -106,10 +106,43 @@ func (a *Applier) reconcileInto(
 		f.ZoneID = z.ID
 	}
 
-	// Read a page at a time rather than streamed. A page is a query that has
-	// finished, and the work done for each record asks the same transaction
-	// further questions, which it cannot do while a result set is still open
-	// on the one connection a transaction has.
+	// What another zone has overtaken moves first, and with the name it has.
+	// Taken as they are listed, a shared address would go to whichever name
+	// comes first, while the old entry still sits where the delegation belongs.
+	var moved []*zone.Record
+	if err := a.eachSource(ctx, tx, cs, f, func(rec *zone.Record) error {
+		overtaken, err := a.supersede(ctx, tx, cs, rec)
+		if overtaken {
+			moved = append(moved, rec)
+		}
+		return err
+	}); err != nil {
+		return err
+	}
+	done := make(map[zone.RecordID]bool, len(moved))
+	for _, rec := range moved {
+		done[rec.ID] = true
+		if err := a.generate(ctx, tx, cs, rec, res); err != nil {
+			return err
+		}
+	}
+	return a.eachSource(ctx, tx, cs, f, func(rec *zone.Record) error {
+		if done[rec.ID] {
+			return nil
+		}
+		return a.generate(ctx, tx, cs, rec, res)
+	})
+}
+
+// eachSource calls do with every record of a listing that generates.
+//
+// It reads a page at a time rather than streaming. A page is a query that has
+// finished, and the work done for each record asks the same transaction
+// further questions, which it cannot do while a result set is still open on
+// the one connection a transaction has.
+func (a *Applier) eachSource(
+	ctx context.Context, tx store.Tx, cs *changeSet, f store.RecordFilter, do func(*zone.Record) error,
+) error {
 	for {
 		page, err := tx.ListRecords(ctx, f)
 		if err != nil {
@@ -123,10 +156,7 @@ func (a *Applier) reconcileInto(
 			if !ok {
 				continue
 			}
-			if err := a.supersede(ctx, tx, cs, rec); err != nil {
-				return err
-			}
-			if err := a.generate(ctx, tx, cs, rec, res); err != nil {
+			if err := do(rec); err != nil {
 				return err
 			}
 		}
@@ -138,7 +168,7 @@ func (a *Applier) reconcileInto(
 }
 
 // supersede retires the entries a record generated that are no longer where
-// they belong.
+// they belong, and reports whether there were any.
 //
 // A classless child added under a /24 is the case this exists for. The address
 // records were already generating entries into the /24, and those entries are
@@ -148,36 +178,37 @@ func (a *Applier) reconcileInto(
 // has to go, and RFC 2181 §10.1 leaves no room for both.
 func (a *Applier) supersede(
 	ctx context.Context, tx store.Tx, cs *changeSet, rec *zone.Record,
-) error {
+) (overtaken bool, err error) {
 	addr, ok := rec.Address()
 	if !ok {
-		return nil
+		return false, nil
 	}
 	rev, err := tx.ReverseZoneFor(ctx, addr)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	owner, err := rev.ReverseOwner(addr)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	derived, err := tx.ManagedBy(ctx, rec.ID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	for _, d := range derived {
 		if d.ZoneID == rev.ID && d.Type == zone.TypePTR && d.Name.Equal(owner) {
 			continue // already in the right place
 		}
 		if err := a.retire(ctx, tx, cs, d); err != nil {
-			return err
+			return false, err
 		}
+		overtaken = true
 	}
-	return nil
+	return overtaken, nil
 }
 
 // sourceGenerates reports whether a record's own zone has the automation on.

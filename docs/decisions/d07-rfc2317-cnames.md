@@ -10,7 +10,7 @@ kind of thing differentiator 1 promises to take care of. Only when we hold the p
 records in someone else's zone are not ours to write.
 
 The two zones may arrive in either order. Filling the `/24` in writes the CNAMEs it is
-missing.
+missing, and a child created under a `/24` takes its entries over with the names they have.
 
 A CNAME hangs off one PTR. Under `multi` it goes when that PTR does, even where another name
 still answers for the address. `weg zone check --reverse` then reports it as missing, and
