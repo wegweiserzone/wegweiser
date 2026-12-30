@@ -18,6 +18,10 @@ public API is unstable and may change without a deprecation period.
   hours, to a token with the `admin` scope, and in a cluster with the sum over every member.
   Like the lists of who asks, these are kept in memory alone.
 
+#### CLI
+
+- `weg api top` lists who called the API, what was slow, what failed and where sign-ins fail.
+
 ### Changed
 
 #### Web

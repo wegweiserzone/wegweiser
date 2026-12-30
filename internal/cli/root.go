@@ -254,8 +254,8 @@ func newRootCommand(opts *options) *cobra.Command {
 			newZoneCommand(opts), newRecordCommand(opts), newHistoryCommand(opts),
 		}},
 		{"watch", "Watch a running server:", []*cobra.Command{
-			newStatusCommand(opts), newAskCommand(opts), newQueryCommand(opts), newSecondaryCommand(opts),
-			newHealthCommand(opts), newTrendsCommand(opts), newFindingsCommand(opts),
+			newStatusCommand(opts), newAskCommand(opts), newQueryCommand(opts), newAPICommand(opts),
+			newSecondaryCommand(opts), newHealthCommand(opts), newTrendsCommand(opts), newFindingsCommand(opts),
 		}},
 		{"access", "Access and defaults:", []*cobra.Command{
 			newLoginCommand(opts), newLogoutCommand(opts),
