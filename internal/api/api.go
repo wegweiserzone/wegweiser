@@ -361,7 +361,7 @@ func (s *Server) apiHandler(authenticate, routed func(http.Handler) http.Handler
 		},
 	})
 
-	var perRoute []gen.MiddlewareFunc
+	perRoute := []gen.MiddlewareFunc{timed}
 	if routed != nil {
 		perRoute = append(perRoute, routed)
 	}

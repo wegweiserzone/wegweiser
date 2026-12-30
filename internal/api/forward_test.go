@@ -109,8 +109,11 @@ func TestAFollowerForwardsAWrite(t *testing.T) {
 	f := newHarness(t, func(cfg *Config) { cfg.Cluster = &follower{leader: leader.port} })
 
 	var made gen.Zone
-	f.decode(f.do(http.MethodPost, "/zones", gen.CreateZone{Name: "example.com."}),
-		http.StatusCreated, &made)
+	resp := f.do(http.MethodPost, "/zones", gen.CreateZone{Name: "example.com."})
+	if got := spentIn(resp.Header); got.Work <= 0 {
+		t.Errorf("%s: %q, want where the leader's time went", timingHeader, resp.Header.Get(timingHeader))
+	}
+	f.decode(resp, http.StatusCreated, &made)
 	if made.Name != "example.com." {
 		t.Errorf("the answer names %q, want the zone the leader created", made.Name)
 	}

@@ -75,6 +75,13 @@ func TestTopRequestsSayWhoCalledTheAPI(t *testing.T) {
 		if strings.Contains(r.Path, z.Id) {
 			t.Errorf("%s names a zone", r.Path)
 		}
+		wrote := r.Method == http.MethodPost && r.Path == "/zones"
+		if (r.Spent != nil) != wrote {
+			t.Errorf("%s %s spent %+v, want that said of the one write alone", r.Method, r.Path, r.Spent)
+		}
+		if wrote && (r.Spent.WorkMs <= 0 || r.Spent.WorkMs > r.Ms) {
+			t.Errorf("the write took %v ms and spent %+v", r.Ms, r.Spent)
+		}
 	}
 
 	for _, bad := range []string{"range=7d", "limit=0", "limit=101"} {

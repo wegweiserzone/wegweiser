@@ -22,6 +22,13 @@ public API is unstable and may change without a deprecation period.
 - A write under way for more than ten seconds is a finding, critical after thirty. So is a disk
   that takes more than 100 ms for the cluster's log, and a write latency far above its last
   hour.
+- The answer to a write has a `Server-Timing` header with the three parts, also where a member
+  forwarded the write to the leader. The slowest requests in `GET /requests/top` have them as
+  `spent`.
+
+#### CLI
+
+- `weg api top` says what most of the time of a slow write went on.
 
 ## [0.15.0] - 2026-12-30
 

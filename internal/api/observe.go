@@ -68,6 +68,7 @@ func (s *Server) observe(routes *chi.Mux) http.Handler {
 		s.activity.Observe(activity.Request{
 			At: s.now(), Route: activity.Route{Method: r.Method, Path: strings.TrimPrefix(route, basePath)},
 			Caller: *from, Code: code, Took: took, Stream: streaming,
+			Spent: spentIn(ww.Header()),
 		})
 	})
 }

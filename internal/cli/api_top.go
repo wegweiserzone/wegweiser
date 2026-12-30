@@ -49,7 +49,9 @@ func newAPITopCommand(opts *options, f *clientFlags) *cobra.Command {
 		Use:   "top",
 		Short: "List who called the API most, over the last day at most",
 		Long: "List the routes and the callers with the most requests, the slowest\n" +
-			"requests, the last that failed, and the addresses that failed to sign in.\n\n" +
+			"requests, the last that failed, and the addresses that failed to sign in.\n" +
+			"Of a slow write it says what most of the time went on: waiting in line for the\n" +
+			"writes before it, the cluster's log, or the change itself.\n\n" +
 			"In a cluster these are the requests of every member together. Each member\n" +
 			"keeps its lists for a day and in memory alone, so one that restarted\n" +
 			"counts from then. Needs a token with the admin scope.",
@@ -146,9 +148,9 @@ func writeRequests(w io.Writer, got *gen.TopRequests) error {
 			r := &of[i]
 			return []string{
 				r.At.Local().Format(time.DateTime), r.Method + " " + r.Path, callerName(r.Caller),
-				strconv.Itoa(r.Status), trends.Millis(r.Ms), orDash(r.Member),
+				strconv.Itoa(r.Status), trends.Millis(r.Ms), mostly(r.Spent), orDash(r.Member),
 			}
-		}, title, "ROUTE", "CALLER", "STATUS", "TOOK", "MEMBER")
+		}, title, "ROUTE", "CALLER", "STATUS", "TOOK", "MOSTLY", "MEMBER")
 	}
 	if err := single(got.Slowest, "SLOWEST AT"); err != nil {
 		return err
@@ -160,6 +162,19 @@ func writeRequests(w io.Writer, got *gen.TopRequests) error {
 		a := &got.Addresses[i]
 		return []string{a.Address, number(a.Rejected), number(a.Blocked), a.Last.Local().Format(time.DateTime)}
 	}, "FAILED SIGN-INS FROM", "REJECTED", "BLOCKED", "LAST")
+}
+
+// mostly is the largest part of a write's time, and what it went on.
+func mostly(s *gen.WriteSpent) string {
+	switch {
+	case s == nil:
+		return "-"
+	case s.QueueMs >= max(s.LogMs, s.WorkMs):
+		return trends.Millis(s.QueueMs) + " in line"
+	case s.LogMs >= s.WorkMs:
+		return trends.Millis(s.LogMs) + " cluster log"
+	}
+	return trends.Millis(s.WorkMs) + " the change"
 }
 
 // callerName is who made a request, where that is known.

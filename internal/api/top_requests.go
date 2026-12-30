@@ -187,6 +187,11 @@ func apiRequests(member nullable.Nullable[string], list []activity.Request) []ge
 			Caller: textOrNull(r.Caller.Name), Via: gen.CallerVia(r.Caller.Via),
 			Status: r.Code, Ms: millis(r.Took),
 		}
+		if r.Spent != (activity.Spent{}) {
+			out[i].Spent = &gen.WriteSpent{
+				QueueMs: millis(r.Spent.Queue), LogMs: millis(r.Spent.Log), WorkMs: millis(r.Spent.Work),
+			}
+		}
 	}
 	return out
 }

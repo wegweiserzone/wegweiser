@@ -29,16 +29,24 @@ func TestAPITopListsWhoCalled(t *testing.T) {
 			t.Errorf("no line with %v in:\n%s", want, out)
 		}
 	}
+	if strings.Contains(out, " the change") {
+		t.Errorf("a request that wrote nothing says where its write spent its time:\n%s", out)
+	}
 	if strings.Contains(out, "FAILED AT") {
 		t.Errorf("a table of failures, though nothing failed:\n%s", out)
+	}
+
+	mustRun(t, srv, "zone", "create", "example.com")
+	if out := mustRun(t, srv, "api", "top"); lineWith(out, "POST /zones", "201", " the change") == "" {
+		t.Errorf("nothing says what the write's time went on:\n%s", out)
 	}
 
 	var got gen.TopRequests
 	if err := json.Unmarshal([]byte(mustRun(t, srv, "api", "top", "--limit", "1", "--output", "json")), &got); err != nil {
 		t.Fatalf("read the JSON: %v", err)
 	}
-	if len(got.Slowest) != 1 || got.Total != 3 {
-		t.Errorf("%d slowest of %d requests, want one of three", len(got.Slowest), got.Total)
+	if len(got.Slowest) != 1 || got.Total != 5 {
+		t.Errorf("%d slowest of %d requests, want one of five", len(got.Slowest), got.Total)
 	}
 
 	for _, args := range [][]string{{"--range", "7d"}, {"--limit", "0"}} {

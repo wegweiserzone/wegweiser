@@ -66,9 +66,19 @@ type Request struct {
 	Code   int
 	Took   time.Duration
 
+	// Spent is where the time of a write went, and zero for anything else
+	// (docs/decisions/d64-a-write-says-where-its-time-went.md).
+	Spent Spent
+
 	// Stream marks a request that lasted as long as somebody watched, so Took
 	// says nothing about the server.
 	Stream bool
+}
+
+// Spent is how much of a write went into waiting for the ones before it, into
+// the cluster's log and into the change itself.
+type Spent struct {
+	Queue, Log, Work time.Duration
 }
 
 // Counts is how many requests had one thing in common, and how they went.

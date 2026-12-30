@@ -1811,6 +1811,29 @@ export interface components {
              * @description How long it took.
              */
             ms: number;
+            spent?: components["schemas"]["WriteSpent"];
+        };
+        /**
+         * @description Where the time of a write went, at the member that carried it out.
+         *     Absent for a request that was no write. The answer to a write says the
+         *     same in its `Server-Timing` header.
+         */
+        WriteSpent: {
+            /**
+             * Format: double
+             * @description Waiting for the writes before it.
+             */
+            queueMs: number;
+            /**
+             * Format: double
+             * @description Waiting for the cluster's log, 0 on a single server.
+             */
+            logMs: number;
+            /**
+             * Format: double
+             * @description Planning the change, storing it and answering from it.
+             */
+            workMs: number;
         };
         /** @description How often one address failed to sign in. */
         FailedSignIns: {

@@ -2437,6 +2437,19 @@ components:
         via: { $ref: "#/components/schemas/CallerVia" }
         status: { type: integer, example: 503 }
         ms: { type: number, format: double, description: How long it took. }
+        spent: { $ref: "#/components/schemas/WriteSpent" }
+
+    WriteSpent:
+      type: object
+      description: |
+        Where the time of a write went, at the member that carried it out.
+        Absent for a request that was no write. The answer to a write says the
+        same in its `Server-Timing` header.
+      required: [queueMs, logMs, workMs]
+      properties:
+        queueMs: { type: number, format: double, description: Waiting for the writes before it. }
+        logMs: { type: number, format: double, description: "Waiting for the cluster's log, 0 on a single server." }
+        workMs: { type: number, format: double, description: "Planning the change, storing it and answering from it." }
 
     FailedSignIns:
       type: object
