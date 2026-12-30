@@ -8,3 +8,10 @@ under it, it generates the parent-side CNAMEs
 This is the half of RFC 2317 that is tedious and error-prone by hand, and it is exactly the
 kind of thing differentiator 1 promises to take care of. Only when we hold the parent —
 records in someone else's zone are not ours to write.
+
+The two zones may arrive in either order. Filling the `/24` in writes the CNAMEs it is
+missing.
+
+A CNAME hangs off one PTR. Under `multi` it goes when that PTR does, even where another name
+still answers for the address. `weg zone check --reverse` then reports it as missing, and
+filling in writes it again.

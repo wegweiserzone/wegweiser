@@ -243,11 +243,12 @@ func (a *Applier) generate(
 		return err
 	}
 
-	// Already answering with this very name, so there is nothing to do. This is
-	// what makes re-applying the same change a no-op.
+	// Already answering with this very name, so at most the way to the entry is
+	// missing: its parent zone may have arrived later. This is what makes
+	// re-applying the same change a no-op.
 	for i := range existing {
 		if existing[i].RData.String() == source.Name.String() {
-			return nil
+			return a.queueDelegation(ctx, tx, cs, rev, source, &existing[i], res)
 		}
 	}
 
@@ -258,7 +259,7 @@ func (a *Applier) generate(
 	if err != nil {
 		return err
 	}
-	return a.queueDelegation(ctx, tx, cs, rev, addr, key.Name, ptr, res)
+	return a.queueDelegation(ctx, tx, cs, rev, source, ptr, res)
 }
 
 // queueDelegation writes the parent-side CNAME that makes a classless reverse
@@ -271,8 +272,9 @@ func (a *Applier) generate(
 // and taking care of it is the point of the automation (D7).
 func (a *Applier) queueDelegation(
 	ctx context.Context, tx store.Tx, cs *changeSet, child *zone.Zone,
-	addr netip.Addr, target zone.Name, ptr *zone.Record, res *Result,
+	source, ptr *zone.Record, res *Result,
 ) error {
+	addr, _ := source.Address()
 	plain, err := zone.ReverseName(addr)
 	if err != nil {
 		return err
@@ -300,34 +302,37 @@ func (a *Applier) queueDelegation(
 		return err
 	}
 	for i := range held {
-		if held[i].Type == zone.TypeCNAME && held[i].RData.String() == target.String() {
+		if held[i].Type == zone.TypeCNAME && held[i].RData.String() == ptr.Name.String() {
 			return nil // already delegated
 		}
 	}
 	if len(held) > 0 {
 		// RFC 2181 §10.1: where a CNAME is, nothing else may be. Something is
 		// already answering for this address in the parent, and taking it away
-		// to install a delegation is not this automation's call.
-		pol, perr := a.effectivePolicy(ctx, tx)
-		if perr != nil {
-			return perr
-		}
-		res.Conflicts = append(res.Conflicts, Conflict{
-			Source:      ptr.ManagedBy,
-			SourceName:  ptr.Name,
+		// to install a delegation is not this automation's call, whatever the
+		// policy says about names.
+		conflict := Conflict{
+			Source:      source.ID,
+			SourceName:  source.Name,
 			Address:     addr,
 			ReverseZone: parent.ID,
 			ReverseName: plain,
 			Existing:    held[0].Name,
 			Generated:   held[0].IsManaged(),
-			Policy:      pol,
-		})
+			Policy:      PolicyFirstWins,
+		}
+		if held[0].Type == zone.TypePTR || held[0].Type == zone.TypeCNAME {
+			if n, nerr := zone.ParseName(held[0].RData.String()); nerr == nil {
+				conflict.Existing = n
+			}
+		}
+		res.Conflicts = append(res.Conflicts, conflict)
 		return nil
 	}
 
-	data, err := zone.ParseRData(zone.TypeCNAME, zone.ClassIN, target.String())
+	data, err := zone.ParseRData(zone.TypeCNAME, zone.ClassIN, ptr.Name.String())
 	if err != nil {
-		return fmt.Errorf("%w: %q is not usable as a delegation target: %w", zone.ErrInvalid, target, err)
+		return fmt.Errorf("%w: %q is not usable as a delegation target: %w", zone.ErrInvalid, ptr.Name, err)
 	}
 	cs.in(parent).insert(&zone.Record{
 		ID:          zone.RecordID(id.New()),
@@ -398,7 +403,7 @@ func (a *Applier) resolveConflict(
 		if err != nil {
 			return err
 		}
-		return a.queueDelegation(ctx, tx, cs, rev, addr, key.Name, ptr, res)
+		return a.queueDelegation(ctx, tx, cs, rev, source, ptr, res)
 
 	case PolicyReject:
 		return fmt.Errorf(
@@ -429,7 +434,7 @@ func (a *Applier) resolveConflict(
 		if err != nil {
 			return err
 		}
-		return a.queueDelegation(ctx, tx, cs, rev, addr, key.Name, ptr, res)
+		return a.queueDelegation(ctx, tx, cs, rev, source, ptr, res)
 
 	default: // PolicyFirstWins
 		res.Conflicts = append(res.Conflicts, conflict)

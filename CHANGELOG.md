@@ -68,11 +68,13 @@ public API is unstable and may change without a deprecation period.
   in also no longer takes an entry from the name that has it.
 - A reverse entry in a classless zone (RFC 2317) that goes to another name keeps its delegation in
   the parent zone. *Make canonical* and `last-wins` lost it, and the address stopped answering in
-  reverse with the parent zone's next change or the server's next start. Where that happened,
-  making the other name canonical and then the right one again brings it back.
+  reverse with the parent zone's next change or the server's next start. Filling the zone in
+  brings back one that was lost.
 - Under `reject`, creating a reverse zone answered 409 when two names shared an address, and left
   the zone behind without entries. It is filled now, with one name for each address, and the check
   reports the others.
+- A `/24` that is created after its classless zone gets its delegations, and filling a zone in
+  writes any that are missing. Where a record in the `/24` is in the way, the check names it.
 
 #### Web
 

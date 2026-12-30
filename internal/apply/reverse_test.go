@@ -833,7 +833,7 @@ func TestReverseDelegationOnlyWhereWeHoldTheParent(t *testing.T) {
 // answering in the parent is not this automation's to take away.
 func TestReverseDelegationYieldsToWhatIsThere(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	f := newFixtureWith(t, apply.Options{Policy: apply.PolicyLastWins})
 
 	parent := f.reverseZone("2.0.192.in-addr.arpa.")
 	f.reverseZone("0/25.2.0.192.in-addr.arpa.")
@@ -868,8 +868,54 @@ func TestReverseDelegationYieldsToWhatIsThere(t *testing.T) {
 	if len(res.Conflicts) != 1 {
 		t.Fatalf("the change reported %d conflicts, want one", len(res.Conflicts))
 	}
-	if res.Conflicts[0].ReverseZone != parent.ID {
-		t.Errorf("the conflict names the wrong zone: %+v", res.Conflicts[0])
+	if c := res.Conflicts[0]; c.ReverseZone != parent.ID ||
+		c.Existing.String() != "legacy.example.com." || c.SourceName.String() != "www.example.com." ||
+		c.Policy != apply.PolicyFirstWins {
+		t.Errorf("the conflict reads as %+v", c)
+	}
+
+	// It holds until somebody changes it, so the check goes on saying so.
+	found, err := f.a.CheckReverse(t.Context(), parent.ID)
+	if err != nil {
+		t.Fatalf("CheckReverse: %v", err)
+	}
+	if len(found) != 1 || !strings.Contains(found[0].Detail, "as legacy.example.com., which somebody wrote by hand") {
+		t.Errorf("the check reported %+v", found)
+	}
+}
+
+// The /24 may well be the zone that arrives last, and the entries in the child
+// are then already right: what is missing is only the way to them.
+func TestReverseDelegationWhenTheParentArrivesLast(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	child := f.reverseZone("0/25.2.0.192.in-addr.arpa.")
+	f.addA("www.example.com.", "192.0.2.10")
+	f.addA("mail.example.com.", "192.0.2.11")
+
+	// Somebody's own entry is delegated to like any other.
+	f.mustApply(apply.Command{
+		ZoneID: child.ID, Kind: journal.KindEdit, Source: journal.SourceAPI,
+		Ops: []apply.RecordOp{{
+			Action: apply.ActionDetach, RecordID: f.reversePTR(child, "11.0/25.2.0.192.in-addr.arpa."),
+		}},
+	})
+
+	parent := f.reverseZone("2.0.192.in-addr.arpa.")
+	want := []string{
+		"10.2.0.192.in-addr.arpa. -> 10.0/25.2.0.192.in-addr.arpa.",
+		"11.2.0.192.in-addr.arpa. -> 11.0/25.2.0.192.in-addr.arpa.",
+	}
+	if got := f.recordsOfType(parent, zone.TypeCNAME); !slices.Equal(got, want) {
+		t.Errorf("the parent holds\n  got  %v\n  want %v", got, want)
+	}
+
+	again, err := f.a.Reconcile(t.Context(), child.ID, testMeta())
+	if err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	if again.Changed() {
+		t.Errorf("filling in a second time produced %d commits", len(again.Commits))
 	}
 }
 
