@@ -396,3 +396,27 @@ func TestALogDiskRule(t *testing.T) {
 		t.Errorf("%+v, want a warning that the disk takes 240 ms", got)
 	}
 }
+
+// On a server asked a few times a minute, one wrong name is all of the
+// answers of its ten seconds.
+func TestAShareOfNextToNothingIsNoDeviation(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		signal  string
+		queries float64
+		found   bool
+	}{
+		{"dns.nxdomain", 0.1, false},
+		{"dns.refused", 0.1, false},
+		{"dns.nxdomain", 5, true},
+		// The server's own failure, however few it was asked.
+		{"dns.servfail", 0.1, true},
+	} {
+		f := &feeder{t: t, w: open(t, openStore(t))}
+		f.feed(minPoints, trends.Point{c.signal: 0, "dns.queries": c.queries})
+		f.feed(inARow, trends.Point{c.signal: 100, "dns.queries": c.queries})
+		if got := len(f.w.Active()) == 1; got != c.found {
+			t.Errorf("%s at 100%% of %v answers a second: found = %v, want %v", c.signal, c.queries, got, c.found)
+		}
+	}
+}

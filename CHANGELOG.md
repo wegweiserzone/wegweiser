@@ -48,6 +48,8 @@ public API is unstable and may change without a deprecation period.
 - An import may take five minutes, which is how long `weg zone import` waits for it. After 30
   seconds the server gave up, so a zone of a hundred thousand records could not be relied on to
   arrive, and a member that forwarded it said that the leader could not be reached.
+- On a server that is asked very little, three wrong names within half a minute no longer make a
+  finding. The shares of NXDOMAIN and REFUSED are judged from one answer a second on.
 
 ## [0.15.0] - 2026-12-30
 

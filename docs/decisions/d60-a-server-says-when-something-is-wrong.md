@@ -97,6 +97,11 @@ fit, and not the `api.401` of the table. An address with too many failures is an
 every request without a credential was among them. A fact stands beside it: an address turned
 away for 30 seconds, read from `api.blocked`.
 
+The shares of NXDOMAIN and REFUSED are judged only while a member answers at least one query a
+second. Below that a single wrong name is all the answers of its ten seconds, and three of
+those in a row were a finding. The SERVFAIL share has no such limit, because that is the
+server's own failure however rarely it is asked.
+
 [D61](d61-every-member-says-how-closely-it-follows.md) adds a fact of the first kind, a member
 that has not heard from its leader, and [D64](d64-a-write-says-where-its-time-went.md) two
 about writes and a deviation of its own. They are built beside the others in

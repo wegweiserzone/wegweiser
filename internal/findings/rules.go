@@ -29,6 +29,7 @@ const (
 	inARow     = 3   // values above it before a deviation starts
 	deviations = 4   // how many standard deviations above the mean is unusual
 	calmPoints = 30  // calm values in a row that end a finding
+	minAnswers = 1   // answers a second below which a share of them says nothing
 )
 
 // rule is one way of finding something wrong in a signal. judge says how bad
@@ -124,8 +125,8 @@ var rules = append([]rule{
 	},
 },
 	unusual("dns.queries", "DNS queries", 50),
-	unusual("dns.nxdomain", "The NXDOMAIN share", 20),
-	unusual("dns.refused", "The REFUSED share", 20),
+	ofEnough(unusual("dns.nxdomain", "The NXDOMAIN share", 20)),
+	ofEnough(unusual("dns.refused", "The REFUSED share", 20)),
 	unusual("dns.servfail", "The SERVFAIL share", 5),
 	unusual("dns.p99", "DNS latency (p99)", 5),
 	unusual("api.p99", "API latency (p99)", 250),
@@ -172,6 +173,19 @@ func unusual(signal, label string, floor float64) rule {
 			return s
 		},
 	}
+}
+
+// ofEnough has a rule about a share of the DNS answers find nothing while there
+// are next to none, where a single wrong name is all of them.
+func ofEnough(r rule) rule {
+	judge := r.judge
+	r.judge = func(v float64, p trends.Point, hour *window) (string, *float64) {
+		if n, known := p["dns.queries"]; known && n < minAnswers {
+			return "", nil
+		}
+		return judge(v, p, hour)
+	}
+	return r
 }
 
 // worstOf is the severity of a value that is critical or only a warning.
