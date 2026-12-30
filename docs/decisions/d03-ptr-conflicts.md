@@ -31,6 +31,6 @@ The policy is one server-wide setting, `weg settings set --reverse-conflict-poli
 cannot carry its own. Making a name canonical is the one write that overrides it, because
 taking the entry from whoever holds it is what that action asks for.
 
-Under `last-wins`, filling a zone in goes by `first-wins`. The names are all there already, so
-none of them is the last: an address that answers keeps its entry, and of several names without
-one the first by name gets it.
+Under `last-wins` and `reject`, filling a zone in goes by `first-wins`. The names are all there
+already, so none of them is the last and none can be refused: an address that answers keeps its
+entry, and of several names without one the first by name gets it.

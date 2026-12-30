@@ -70,6 +70,9 @@ public API is unstable and may change without a deprecation period.
   the parent zone. *Make canonical* and `last-wins` lost it, and the address stopped answering in
   reverse with the parent zone's next change or the server's next start. Where that happened,
   making the other name canonical and then the right one again brings it back.
+- Under `reject`, creating a reverse zone answered 409 when two names shared an address, and left
+  the zone behind without entries. It is filled now, with one name for each address, and the check
+  reports the others.
 
 #### Web
 

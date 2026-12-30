@@ -981,6 +981,31 @@ func TestReconcile(t *testing.T) {
 		})
 	})
 
+	// Refusing turns away the change that brings a second name. Filling in
+	// brings none, and a zone that could never be filled would be the result.
+	t.Run("reject fills what is missing as well", func(t *testing.T) {
+		t.Parallel()
+		f := newFixtureWith(t, apply.Options{Policy: apply.PolicyReject})
+		f.addA("a.example.com.", "192.0.2.10")
+		f.addA("b.example.com.", "192.0.2.10")
+		f.addA("c.example.com.", "192.0.2.11")
+
+		rev := f.reverseZone("2.0.192.in-addr.arpa.")
+		if got := f.ptrs(rev); !slices.Equal(got, []string{
+			"10.2.0.192.in-addr.arpa. -> a.example.com.",
+			"11.2.0.192.in-addr.arpa. -> c.example.com.",
+		}) {
+			t.Errorf("the reverse zone holds %v", got)
+		}
+		found, err := f.a.CheckReverse(t.Context(), rev.ID)
+		if err != nil {
+			t.Fatalf("CheckReverse: %v", err)
+		}
+		if len(found) != 1 {
+			t.Errorf("the check reported %+v, want the name without an entry", found)
+		}
+	})
+
 	t.Run("a forward zone fills its own records' entries", func(t *testing.T) {
 		t.Parallel()
 		f := newFixtureWith(t, apply.Options{AutoReverse: ref(false)})
