@@ -1,11 +1,12 @@
 /**
- * Who asks, and for what (D62).
+ * Who asks, and for what (D62), and who calls the API (D63).
  */
 
 import { createSocket } from "node:dgram";
 
-import { askedAround, late, share } from "#lib/traffic.ts";
+import { late, share, whoAround } from "#lib/traffic.ts";
 import type { TopQueries } from "#lib/traffic.ts";
+import type { TopRequests } from "#lib/api/index.ts";
 
 import { expect, signIn, test } from "./fixtures";
 import { started } from "./server";
@@ -14,10 +15,13 @@ const now = new Date("2026-12-25T12:00:00Z");
 const back = (minutes: number) => new Date(now.getTime() - minutes * 60e3);
 
 test("a finding leads to the shortest list that reaches it, and to none past a day", () => {
-  expect(askedAround(back(5), now)).toBe("/traffic?range=15m");
-  expect(askedAround(back(40), now)).toBe("/traffic?range=1h");
-  expect(askedAround(back(600), now)).toBe("/traffic?range=24h");
-  expect(askedAround(back(25 * 60), now)).toBeUndefined();
+  const to = (signal: string, minutes: number) => whoAround(signal, back(minutes), now)?.href;
+  expect(to("dns.queries", 5)).toBe("/traffic?range=15m");
+  expect(to("dns.queries", 40)).toBe("/traffic?range=1h");
+  expect(to("dns.queries", 600)).toBe("/traffic?range=24h");
+  expect(to("dns.queries", 25 * 60)).toBeUndefined();
+  expect(to("api.blocked", 5)).toBe("/traffic/api?range=15m");
+  expect(to("storage.free_share", 5)).toBeUndefined();
 });
 
 test("a share that is there never reads as none", () => {
@@ -91,4 +95,71 @@ test("a query is in the lists, and leads to the stream narrowed to it", async ({
   await page.getByRole("region", { name: "Who asks what" }).getByRole("link", { name: "127.0.0.1" }).first().click();
   await expect(page).toHaveURL(/\/stream\?client=127\.0\.0\.1/);
   await expect(page.getByLabel("Watch one address or network")).toHaveValue("127.0.0.1");
+});
+
+const calls: TopRequests = {
+  range: "1h",
+  from: back(63).toISOString(),
+  to: now.toISOString(),
+  total: 2200,
+  refused: 210,
+  failed: 1,
+  rejected: 11,
+  blocked: 199,
+  routes: [
+    { method: "GET", path: "/metrics", count: 1800, refused: 0, failed: 0, timed: 1800, meanMs: 2.4, slowestMs: 31 },
+    { method: "GET", path: "/queries/stream", count: 3, refused: 0, failed: 0, timed: 0, meanMs: 0, slowestMs: 0 },
+  ],
+  callers: [
+    { name: "bootstrap", via: "interface", count: 1700, refused: 0, failed: 0 },
+    { name: null, via: "other", count: 210, refused: 210, failed: 0 },
+  ],
+  slowest: [
+    { at: back(4).toISOString(), member: "ns2", method: "POST", path: "/zones/import", caller: "ci", via: "weg", status: 201, ms: 4210 },
+  ],
+  failures: [
+    { at: back(2).toISOString(), member: "ns1", method: "PATCH", path: "/records/{recordId}", caller: "ci", via: "other", status: 503, ms: 12 },
+  ],
+  addresses: [{ address: "198.51.100.66", rejected: 11, blocked: 199, last: back(1).toISOString() }],
+  members: [
+    { member: "ns1", total: 1200, from: back(63).toISOString() },
+    { member: "ns2", total: 1000, from: back(63).toISOString() },
+    { member: "ns3", total: 0, trouble: "not reached: connection refused" },
+  ],
+};
+
+test("the API's page says what is slow, what failed and who fails to sign in", async ({ page, server }) => {
+  await page.route("**/api/v1/requests/top?**", (route) => route.fulfill({ json: calls }));
+  await signIn(page, server);
+  await page.goto(`${server.url}/traffic/api`);
+
+  await expect(page.getByText("ns3: not reached: connection refused")).toBeVisible();
+  await expect(page.getByText("2,200 requests to every server together, 210 refused and 1 failed.")).toBeVisible();
+  const row = (region: string, text: string) =>
+    page.getByRole("region", { name: region }).getByRole("row").filter({ hasText: text });
+  await expect(row("Routes", "/metrics")).toContainText("2.4 ms");
+  // A stream lasts as long as somebody watches, which says nothing about the server.
+  await expect(row("Routes", "/queries/stream")).toContainText("—");
+  await expect(row("Callers", "bootstrap")).toContainText("The interface");
+  await expect(row("Callers", "No credential")).toContainText("210");
+  await expect(row("Slowest requests", "/zones/import")).toContainText("4.21 s");
+  await expect(row("Last failures", "/records/{recordId}")).toContainText("503");
+  await expect(row("Failed sign-ins", "198.51.100.66")).toContainText("199");
+});
+
+test("the two traffic pages lead to each other and keep the range", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.goto(`${server.url}/traffic?range=15m`);
+  const tabs = page.getByRole("navigation", { name: "Traffic" });
+  await tabs.getByRole("link", { name: "API" }).click();
+  await expect(page).toHaveURL(/\/traffic\/api\?range=15m$/);
+  await expect(page.getByRole("button", { name: "15m" })).toHaveAttribute("aria-pressed", "true");
+
+  // This page's own requests are among them.
+  const callers = page.getByRole("region", { name: "Callers" });
+  await expect(callers.getByRole("row").filter({ hasText: "The interface" }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "24h" }).click();
+  await tabs.getByRole("link", { name: "DNS" }).click();
+  await expect(page).toHaveURL(/\/traffic\?range=24h$/);
 });

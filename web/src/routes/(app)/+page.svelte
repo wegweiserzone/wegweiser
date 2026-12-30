@@ -21,7 +21,7 @@
   import { at, charts, loadTrends, moment, rangeFor, signalsOf } from "#lib/trends.ts";
   import type { Trends } from "#lib/trends.ts";
   import { loadFindings, open, said } from "#lib/findings.ts";
-  import { askedAround } from "#lib/traffic.ts";
+  import { whoAround } from "#lib/traffic.ts";
   import type { ServerFinding, ServerFindings } from "#lib/findings.ts";
 
   /** How often the counters are read again. The rate is the difference. */
@@ -356,10 +356,10 @@
                 {ago(f.started)}, {f.ended ? `ended ${ago(f.ended)}` : "still open"}
               </span>
               {#if f.signal}
-                {@const asked = f.signal.startsWith("dns.") && askedAround(new Date(f.started))}
+                {@const who = whoAround(f.signal, new Date(f.started))}
                 <span class="flex gap-4 text-sm text-ink-mute sm:justify-self-end">
-                  {#if asked}
-                    <a href={asked} class="underline-offset-2 hover:text-ink hover:underline">Who asked</a>
+                  {#if who}
+                    <a href={who.href} class="underline-offset-2 hover:text-ink hover:underline">{who.label}</a>
                   {/if}
                   <a href={inTrends(f)} class="underline-offset-2 hover:text-ink hover:underline">
                     Show in trends

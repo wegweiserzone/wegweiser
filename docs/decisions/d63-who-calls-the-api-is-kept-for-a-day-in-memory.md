@@ -47,3 +47,10 @@ because it lasts as long as somebody watches.
 ([D5](d05-tokens-and-sessions.md)) already does it for as long as the guessing goes on; and
 anything about what a request carried, its query string and the identifiers in its path
 included.
+
+## Where this stands
+
+Built. The lists are `internal/activity`, fed by the middleware that counts requests for
+Prometheus and by the limit on failed sign-ins. The overview leads from a finding about the
+API to them while they still reach back that far. A slot lists the first 2048 addresses that
+fail to sign in, and counts any further one in the totals alone.

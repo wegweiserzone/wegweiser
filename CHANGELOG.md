@@ -22,6 +22,12 @@ public API is unstable and may change without a deprecation period.
 
 - `weg api top` lists who called the API, what was slow, what failed and where sign-ins fail.
 
+#### Web
+
+- *Traffic* has two tabs, *DNS* and *API*. The second shows the routes and callers with the
+  most requests, the slowest requests, the last failures and the addresses that failed to
+  sign in. A finding about the API on the overview leads there with *Who called*.
+
 ### Changed
 
 #### Web

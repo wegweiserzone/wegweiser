@@ -1,9 +1,10 @@
 /**
- * Who asked for what, over the last day at most (D62).
+ * Who asked for what (D62) and who called the API (D63), over the last day at
+ * most.
  */
 
 import { api } from "#lib/api/index.ts";
-import type { QueryFlow, TopQueries } from "#lib/api/index.ts";
+import type { CallerVia, QueryFlow, TopQueries, TopRequests } from "#lib/api/index.ts";
 
 export type { TopQueries };
 
@@ -18,6 +19,23 @@ const reach: Record<TrafficRange, number> = { "15m": 900e3, "1h": 3600e3, "24h":
 export function loadTraffic(range: TrafficRange): Promise<TopQueries> {
   return api.get("/queries/top", { query: { range, limit: 10 } });
 }
+
+/** loadRequests reads the ten largest of each list of who called the API, over every member. */
+export function loadRequests(range: TrafficRange): Promise<TopRequests> {
+  return api.get("/requests/top", { query: { range, limit: 10 } });
+}
+
+/** rangeIn is the range an address asks for, or an hour. */
+export function rangeIn(url: { searchParams: Pick<URLSearchParams, "get"> }): TrafficRange {
+  return ranges.find((r) => r === url.searchParams.get("range")) ?? "1h";
+}
+
+/** through is what a caller came through, as the page says it. */
+export const through: Record<CallerVia, string> = {
+  interface: "The interface",
+  weg: "weg",
+  other: "Another program",
+};
 
 /** share is a part of the total as a person reads it: never 0 % for something that is there. */
 export function share(count: number, total: number): string {
@@ -37,17 +55,23 @@ export function liveFlow(f: QueryFlow): string {
 }
 
 /**
- * askedAround is the traffic page over the shortest range that reaches back
- * to when, or nothing where no list goes back that far.
+ * whoAround is where the lists say who was behind a signal, over the shortest
+ * range that reaches back to when. It is nothing for a signal nobody outside
+ * is behind, and where no list goes back that far.
  */
-export function askedAround(when: Date, now = new Date()): string | undefined {
+export function whoAround(
+  signal: string,
+  when: Date,
+  now = new Date(),
+): { label: string; href: string } | undefined {
   const back = now.getTime() - when.getTime();
   const range = ranges.find((r) => back < reach[r]);
-  return range && `/traffic?range=${range}`;
+  if (range && signal.startsWith("dns.")) return { label: "Who asked", href: `/traffic?range=${range}` };
+  if (range && signal.startsWith("api.")) return { label: "Who called", href: `/traffic/api?range=${range}` };
 }
 
 /** late is the members that began counting after the range did, because they started since. */
-export function late(t: TopQueries): { member: string | null; from: string }[] {
+export function late(t: TopQueries | TopRequests): { member: string | null; from: string }[] {
   // A range is rounded out to five minutes, so anything past its plain start is late.
   const start = new Date(t.to).getTime() - reach[t.range];
   return t.members.flatMap((m) =>

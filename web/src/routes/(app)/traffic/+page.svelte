@@ -4,21 +4,18 @@
    * (D62). The page an unusual number of queries leads to, and each row leads
    * on to the same queries as they arrive.
    */
-  import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { ApiError } from "#lib/api/index.ts";
   import { exact } from "#lib/format.ts";
-  import { late, live, liveFlow, loadTraffic, ranges, share } from "#lib/traffic.ts";
+  import { late, live, liveFlow, loadTraffic, rangeIn, share } from "#lib/traffic.ts";
   import type { TopQueries, TrafficRange } from "#lib/traffic.ts";
-  import Bar from "#lib/components/Bar.svelte";
   import Chip from "#lib/components/Chip.svelte";
   import Empty from "#lib/components/Empty.svelte";
   import Notice from "#lib/components/Notice.svelte";
   import TopList from "#lib/components/TopList.svelte";
+  import TrafficBar from "#lib/components/TrafficBar.svelte";
 
-  const asked = page.url.searchParams.get("range") as TrafficRange | null;
-
-  let range = $state<TrafficRange>(asked && ranges.includes(asked) ? asked : "1h");
+  let range = $state<TrafficRange>(rangeIn(page.url));
   let top = $state<TopQueries | null>(null);
   let trouble = $state<string | null>(null);
 
@@ -33,13 +30,6 @@
     } catch (err) {
       trouble = err instanceof ApiError ? (err.detail ?? err.title) : "The lists could not be read.";
     }
-  }
-
-  function choose(r: TrafficRange) {
-    range = r;
-    const url = new URL(page.url.href);
-    url.searchParams.set("range", r);
-    void goto(url, { state: page.state, shallow: true, replace: true });
   }
 
   $effect(() => {
@@ -80,23 +70,7 @@
 
 <svelte:head><title>Traffic — Wegweiser</title></svelte:head>
 
-<Bar title="Traffic">
-  {#snippet actions()}
-    <div class="flex rounded-md border border-line" role="group" aria-label="Range">
-      {#each ranges as r (r)}
-        <button
-          type="button"
-          aria-pressed={range === r}
-          onclick={() => choose(r)}
-          class="num px-2.5 py-1 text-sm first:rounded-l-md last:rounded-r-md
-                 {range === r ? 'bg-raised text-ink' : 'text-ink-mute hover:text-ink'}"
-        >
-          {r}
-        </button>
-      {/each}
-    </div>
-  {/snippet}
-</Bar>
+<TrafficBar bind:range />
 
 <div class="flex flex-1 flex-col gap-8 overflow-auto px-5 py-5">
   {#if trouble}
