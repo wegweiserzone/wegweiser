@@ -146,7 +146,7 @@ func withFacts(next http.Handler) http.Handler {
 		f := facts{
 			from:   sourceAddress(r),
 			secure: r.TLS != nil,
-			weg:    strings.HasPrefix(r.UserAgent(), "weg/"),
+			weg:    isWeg(r),
 			host:   r.Host,
 		}
 		ctx := context.WithValue(r.Context(), factsKey{}, f)
@@ -158,6 +158,9 @@ func withFacts(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
+
+// isWeg reports whether a request says it comes from the weg command.
+func isWeg(r *http.Request) bool { return strings.HasPrefix(r.UserAgent(), "weg/") }
 
 // sourceOf returns the address the request came from.
 func sourceOf(ctx context.Context) string {
@@ -336,6 +339,8 @@ func (s *Server) authenticator(next http.Handler) http.Handler {
 			writeProblem(w, r, unauthorized(missingOrInvalid(r)))
 			return
 		}
+
+		noteCaller(ctx, sub)
 
 		if need := scopeNeeded(r); !sub.allows(need) {
 			writeProblem(w, r, notAllowed(need))
@@ -590,6 +595,7 @@ func (s *Server) mayTry(from string) bool {
 		return true
 	}
 	s.metrics.ObserveSignIn(metrics.SignInBlocked)
+	s.activity.FailedSignIn(from, true)
 	return false
 }
 
@@ -598,6 +604,7 @@ func (s *Server) mayTry(from string) bool {
 func (s *Server) rejected(from string) {
 	s.limiter.spend(from, s.now())
 	s.metrics.ObserveSignIn(metrics.SignInRejected)
+	s.activity.FailedSignIn(from, false)
 }
 
 // Rate limiting of failed authentication (D5).

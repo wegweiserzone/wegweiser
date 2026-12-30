@@ -96,6 +96,7 @@ internal/secondary/ Configuration for the other end of a transfer (D34)
 internal/metrics/   Prometheus collectors, fed from the query path's observer
 internal/stream/    Live query stream: per-watcher filters, ring buffer, sampling
 internal/traffic/   Who asked for what over the last day, as top lists in memory (D62)
+internal/activity/  Who called the API over the last day, in memory (D63)
 internal/store/     Store interface, sqlite/, and postgres/ when it exists
 internal/journal/   Commit and event types: data only, no persistence
 internal/id/        ULID primary keys, assignable before the write that stores them

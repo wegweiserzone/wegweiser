@@ -8,6 +8,16 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
+### Added
+
+#### Server and API
+
+- Every server counts who calls its API over the last day: the routes and the callers with
+  the most requests, how long they took, the slowest, the last that failed, and the addresses
+  that failed to sign in. `GET /requests/top` answers with it for 15 minutes, an hour or 24
+  hours, to a token with the `admin` scope, and in a cluster with the sum over every member.
+  Like the lists of who asks, these are kept in memory alone.
+
 ### Changed
 
 #### Web

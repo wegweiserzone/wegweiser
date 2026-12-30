@@ -68,18 +68,26 @@ func (s *Server) GetTopQueries(
 	if alone {
 		return gen.GetTopQueries200JSONResponse(own), nil
 	}
-	all, err := s.askForTop(ctx, own)
+	path := "/queries/top?" + url.Values{"range": {string(rng)}, "limit": {strconv.Itoa(traffic.MaxLimit)}}.Encode()
+	theirs, err := askForLists(ctx, s, path, "its version does not count who asks",
+		func(member nullable.Nullable[string], trouble *string) gen.TopQueries {
+			return gen.TopQueries{Members: []gen.TopQueriesMember{{Member: member, Trouble: trouble}}}
+		})
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetTopQueries200JSONResponse(sumTop(all, limit)), nil
+	return gen.GetTopQueries200JSONResponse(sumTop(append([]gen.TopQueries{own}, theirs...), limit)), nil
 }
 
-// askForTop asks every other member but a witness, which answers no queries,
-// for its lists, all at once. One that has none to give is in the answer with
-// the reason and nothing else, because a sum that left it out silently would
-// read as the whole cluster's.
-func (s *Server) askForTop(ctx context.Context, own gen.TopQueries) ([]gen.TopQueries, error) {
+// askForLists asks every other member but a witness, which answers nobody, for
+// its lists at path, all at once. One that has none to give is in the answer
+// as missing makes it, with the reason and nothing else, because a sum that
+// left it out silently would read as the whole cluster's. older is the reason
+// of a member that has no such path.
+func askForLists[T any](
+	ctx context.Context, s *Server, path, older string,
+	missing func(member nullable.Nullable[string], trouble *string) T,
+) ([]T, error) {
 	st, err := s.cluster.Status(ctx)
 	if err != nil {
 		return nil, err
@@ -90,11 +98,8 @@ func (s *Server) askForTop(ctx context.Context, own gen.TopQueries) ([]gen.TopQu
 	}
 	self, _ := s.cluster.Member()
 	client := &http.Client{Transport: s.forwardTransport, Timeout: memberWait}
-	path := "/queries/top?" + url.Values{
-		"range": {string(own.Range)}, "limit": {strconv.Itoa(traffic.MaxLimit)},
-	}.Encode()
 
-	answers := make([]gen.TopQueries, len(st.Members))
+	answers := make([]T, len(st.Members))
 	var wg sync.WaitGroup
 	for i, m := range st.Members {
 		if m.ID == self || cluster.IsWitness(m.ID) {
@@ -108,15 +113,13 @@ func (s *Server) askForTop(ctx context.Context, own gen.TopQueries) ([]gen.TopQu
 			trouble := aerr.Error()
 			var said memberError
 			if errors.As(aerr, &said) && said.status == http.StatusNotFound {
-				trouble = "its version does not count who asks"
+				trouble = older
 			}
-			answers[i] = gen.TopQueries{Members: []gen.TopQueriesMember{{
-				Member: nullable.NewNullableWithValue(m.ID), Trouble: &trouble,
-			}}}
+			answers[i] = missing(nullable.NewNullableWithValue(m.ID), &trouble)
 		})
 	}
 	wg.Wait()
-	return append([]gen.TopQueries{own}, answers...), nil
+	return answers, nil
 }
 
 // sumTop adds the members' lists up, the member asked first, which every other
@@ -138,8 +141,7 @@ func sumTop(all []gen.TopQueries, limit int) gen.TopQueries {
 		return cmp.Compare(orEmpty(a.Member), orEmpty(b.Member))
 	})
 	counts := func(list func(*gen.TopQueries) []gen.QueryCount) []gen.QueryCount {
-		return summed(all, limit, list,
-			func(c *gen.QueryCount) (string, *int) { return c.Value, &c.Count })
+		return summed(all, limit, list, func(c *gen.QueryCount) (string, *int) { return c.Value, &c.Count })
 	}
 	out.Outcomes = counts(func(t *gen.TopQueries) []gen.QueryCount { return t.Outcomes })
 	out.Clients = counts(func(t *gen.TopQueries) []gen.QueryCount { return t.Clients })
@@ -155,28 +157,37 @@ func sumTop(all []gen.TopQueries, limit int) gen.TopQueries {
 
 // summed is one list added up over the members, the largest first. of says
 // what an entry is about and where its count is.
-func summed[E any, K comparable](
-	all []gen.TopQueries, limit int, list func(*gen.TopQueries) []E, of func(*E) (K, *int),
+func summed[T, E any, K comparable](
+	all []T, limit int, list func(*T) []E, of func(*E) (K, *int),
+) []E {
+	return merged(all, limit, list,
+		func(e *E) K { k, _ := of(e); return k },
+		func(into, e *E) {
+			_, sum := of(into)
+			_, n := of(e)
+			*sum += *n
+		},
+		func(e *E) int { _, n := of(e); return *n })
+}
+
+// merged is one list over the members, the entries with one key added into
+// one, and the largest by size first.
+func merged[T, E any, K comparable](
+	all []T, limit int, list func(*T) []E, key func(*E) K, add func(into, e *E), size func(*E) int,
 ) []E {
 	at := map[K]int{}
 	out := []E{}
 	for i := range all {
 		for _, e := range list(&all[i]) {
-			key, n := of(&e)
-			if j, ok := at[key]; ok {
-				_, sum := of(&out[j])
-				*sum += *n
+			if j, ok := at[key(&e)]; ok {
+				add(&out[j], &e)
 				continue
 			}
-			at[key] = len(out)
+			at[key(&e)] = len(out)
 			out = append(out, e)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b E) int {
-		_, na := of(&a)
-		_, nb := of(&b)
-		return cmp.Compare(*nb, *na)
-	})
+	slices.SortStableFunc(out, func(a, b E) int { return cmp.Compare(size(&b), size(&a)) })
 	return out[:min(len(out), limit)]
 }
 
@@ -191,11 +202,11 @@ func topQueries(rng traffic.Range, member nullable.Nullable[string], top *traffi
 		Members: []gen.TopQueriesMember{{Member: member, Total: top.Total, From: &top.From}},
 	}
 	for i, c := range top.Zones {
-		out.Zones[i] = gen.ZoneQueryCount{Zone: zoneOrNull(c.Key), Count: c.N}
+		out.Zones[i] = gen.ZoneQueryCount{Zone: textOrNull(c.Key), Count: c.N}
 	}
 	for i, c := range top.Flows {
 		out.Flows[i] = gen.QueryFlow{
-			Client: c.Key.Client, Zone: zoneOrNull(c.Key.Zone), Type: c.Key.Type, Outcome: c.Key.Outcome, Count: c.N,
+			Client: c.Key.Client, Zone: textOrNull(c.Key.Zone), Type: c.Key.Type, Outcome: c.Key.Outcome, Count: c.N,
 		}
 	}
 	return out
@@ -209,11 +220,11 @@ func queryCounts(list []traffic.Count[string]) []gen.QueryCount {
 	return out
 }
 
-func zoneOrNull(apex string) nullable.Nullable[string] {
-	if apex == "" {
+func textOrNull(s string) nullable.Nullable[string] {
+	if s == "" {
 		return nullable.NewNullNullable[string]()
 	}
-	return nullable.NewNullableWithValue(apex)
+	return nullable.NewNullableWithValue(s)
 }
 
 // orEmpty is a nullable string with null read as empty.

@@ -19,6 +19,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/wegweiserzone/wegweiser/internal/activity"
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
 	"github.com/wegweiserzone/wegweiser/internal/apply"
 	"github.com/wegweiserzone/wegweiser/internal/buildinfo"
@@ -229,6 +230,10 @@ type Server struct {
 	// ui is the embedded web interface, or nil when it is switched off.
 	ui http.Handler
 
+	// activity counts who calls the API (D63). It is built here rather than
+	// handed in, because nothing outside this package feeds or reads it.
+	activity *activity.Tally
+
 	// tokenUse collects which tokens have authenticated a request, written
 	// back in one transaction rather than one per request. See lastused.go.
 	tokenUse  *tokenUse
@@ -278,6 +283,7 @@ func New(cfg Config) (*Server, http.Handler, error) {
 		now:         cfg.Now,
 		limiter:     newAuthLimiter(),
 		dialLDAP:    cfg.dialLDAP,
+		activity:    activity.New(cfg.Now),
 		tokenUse:    newTokenUse(),
 		done:        make(chan struct{}),
 	}

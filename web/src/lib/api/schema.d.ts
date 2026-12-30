@@ -150,6 +150,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requests/top": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read who called this API, over the last day at most
+         * @description The routes and the callers with the most requests, the slowest
+         *     requests, the last that failed with a 5xx, and the addresses whose
+         *     tokens or passwords were refused. Needs the `admin` scope.
+         *
+         *     Each member keeps its own lists, for a day and in memory alone, so a
+         *     restart empties them
+         *     (docs/decisions/d63-who-calls-the-api-is-kept-for-a-day-in-memory.md).
+         *     In a cluster the member asked asks every other one, witnesses aside,
+         *     and answers with the sum; `members` says what each contributed, and
+         *     which did not answer. A write forwarded to the leader counts once, at
+         *     the member that was called.
+         */
+        get: operations["getTopRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/queries/stream": {
         parameters: {
             query?: never;
@@ -1674,6 +1704,142 @@ export interface components {
             /** @description Why it is missing from the lists, where it is. */
             trouble?: string;
         };
+        /** @description Who called this API over a range, and how it went. */
+        TopRequests: {
+            /** @enum {string} */
+            range: "15m" | "1h" | "24h";
+            /**
+             * Format: date-time
+             * @description Where the lists begin, which is later than the range asked for on a server started since.
+             */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** @description Every request in the range. */
+            total: number;
+            /** @description Those answered with a 4xx. */
+            refused: number;
+            /** @description Those answered with a 5xx. */
+            failed: number;
+            /** @description Tokens and passwords that did not fit. */
+            rejected: number;
+            /** @description Requests turned away unread */
+            blocked: number;
+            /** @description By method and path, the most called first. */
+            routes: components["schemas"]["RouteRequests"][];
+            /** @description By who made them, the busiest first. */
+            callers: components["schemas"]["CallerRequests"][];
+            /**
+             * @description Single requests, the slowest first and no streams. A member keeps
+             *     twenty of every five minutes.
+             */
+            slowest: components["schemas"]["ApiRequest"][];
+            /**
+             * @description Single requests answered with a 5xx, the newest first. A member
+             *     keeps twenty of every five minutes.
+             */
+            failures: components["schemas"]["ApiRequest"][];
+            /** @description The addresses that failed to sign in, the most failures first. */
+            addresses: components["schemas"]["FailedSignIns"][];
+            /** @description What each member contributed. A single server is the only one, and has no name. */
+            members: components["schemas"]["TopRequestsMember"][];
+        };
+        /** @description How often one route was called, and how that went. */
+        RouteRequests: {
+            /** @example GET */
+            method: string;
+            /**
+             * @description The path as this document writes it, or `unmatched` where there is none.
+             * @example /zones/{zoneId}
+             */
+            path: string;
+            count: number;
+            /** @description Those answered with a 4xx. */
+            refused: number;
+            /** @description Those answered with a 5xx. */
+            failed: number;
+            /** @description How many the times are about, which is all but the streams. */
+            timed: number;
+            /**
+             * Format: double
+             * @description How long one took on average, 0 where none was timed.
+             */
+            meanMs: number;
+            /** Format: double */
+            slowestMs: number;
+        };
+        /** @description How many requests one caller made, and how they went. */
+        CallerRequests: {
+            /**
+             * @description The token's name or the person's, null for requests that carried
+             *     no credential, or none that fit.
+             * @example external-dns
+             */
+            name: string | null;
+            via: components["schemas"]["CallerVia"];
+            count: number;
+            /** @description Those answered with a 4xx. */
+            refused: number;
+            /** @description Those answered with a 5xx. */
+            failed: number;
+        };
+        /**
+         * @description What a request came through, the web interface, the weg command or anything else.
+         * @enum {string}
+         */
+        CallerVia: "interface" | "weg" | "other";
+        /** @description One request this API answered. */
+        ApiRequest: {
+            /** Format: date-time */
+            at: string;
+            /**
+             * @description The member that was called, null on a single server.
+             * @example ns2
+             */
+            member: string | null;
+            /** @example POST */
+            method: string;
+            /** @example /zones/import */
+            path: string;
+            /** @description The token's name or the person's, null where there was none. */
+            caller: string | null;
+            via: components["schemas"]["CallerVia"];
+            /** @example 503 */
+            status: number;
+            /**
+             * Format: double
+             * @description How long it took.
+             */
+            ms: number;
+        };
+        /** @description How often one address failed to sign in. */
+        FailedSignIns: {
+            /** @example 192.0.2.7 */
+            address: string;
+            /** @description Tokens and passwords that did not fit. */
+            rejected: number;
+            /** @description Requests turned away unread after too many of those. */
+            blocked: number;
+            /** Format: date-time */
+            last: string;
+        };
+        /** @description One member's part in the lists. */
+        TopRequestsMember: {
+            /**
+             * @description The member, null on a single server.
+             * @example ns2
+             */
+            member: string | null;
+            /** @description The requests it answered in the range. */
+            total: number;
+            /**
+             * Format: date-time
+             * @description Where its lists begin. Absent where it did not answer.
+             */
+            from?: string;
+            /** @description Why it is missing from the lists, where it is. */
+            trouble?: string;
+        };
         /** @description One range of this member's trends. */
         Trends: {
             /** @enum {string} */
@@ -3096,6 +3262,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TopQueries"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTopRequests: {
+        parameters: {
+            query?: {
+                /** @description How far back to reach, rounded out to five minutes. */
+                range?: "15m" | "1h" | "24h";
+                /** @description The most entries a list has. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lists. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopRequests"];
                 };
             };
             default: components["responses"]["Problem"];

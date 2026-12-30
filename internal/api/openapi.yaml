@@ -249,6 +249,43 @@ paths:
               schema: { $ref: "#/components/schemas/TopQueries" }
         default: { $ref: "#/components/responses/Problem" }
 
+  /requests/top:
+    get:
+      operationId: getTopRequests
+      tags: [metrics]
+      summary: Read who called this API, over the last day at most
+      description: |
+        The routes and the callers with the most requests, the slowest
+        requests, the last that failed with a 5xx, and the addresses whose
+        tokens or passwords were refused. Needs the `admin` scope.
+
+        Each member keeps its own lists, for a day and in memory alone, so a
+        restart empties them
+        (docs/decisions/d63-who-calls-the-api-is-kept-for-a-day-in-memory.md).
+        In a cluster the member asked asks every other one, witnesses aside,
+        and answers with the sum; `members` says what each contributed, and
+        which did not answer. A write forwarded to the leader counts once, at
+        the member that was called.
+      parameters:
+        - name: range
+          in: query
+          description: How far back to reach, rounded out to five minutes.
+          schema:
+            type: string
+            enum: ["15m", "1h", "24h"]
+            default: "1h"
+        - name: limit
+          in: query
+          description: The most entries a list has.
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      responses:
+        "200":
+          description: The lists.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TopRequests" }
+        default: { $ref: "#/components/responses/Problem" }
+
   /queries/stream:
     get:
       operationId: streamQueries
@@ -2291,6 +2328,136 @@ components:
           description: The member, null on a single server.
           example: ns2
         total: { type: integer, description: The queries it was asked in the range. }
+        from:
+          type: string
+          format: date-time
+          description: Where its lists begin. Absent where it did not answer.
+        trouble:
+          type: string
+          description: Why it is missing from the lists, where it is.
+
+    TopRequests:
+      type: object
+      description: Who called this API over a range, and how it went.
+      required: [range, from, to, total, refused, failed, rejected, blocked, routes, callers, slowest, failures, addresses, members]
+      properties:
+        range: { type: string, enum: ["15m", "1h", "24h"] }
+        from:
+          type: string
+          format: date-time
+          description: Where the lists begin, which is later than the range asked for on a server started since.
+        to: { type: string, format: date-time }
+        total: { type: integer, description: Every request in the range. }
+        refused: { type: integer, description: Those answered with a 4xx. }
+        failed: { type: integer, description: Those answered with a 5xx. }
+        rejected: { type: integer, description: Tokens and passwords that did not fit. }
+        blocked: { type: integer, description: Requests turned away unread, because their address had presented too many of those. }
+        routes:
+          type: array
+          description: By method and path, the most called first.
+          items: { $ref: "#/components/schemas/RouteRequests" }
+        callers:
+          type: array
+          description: By who made them, the busiest first.
+          items: { $ref: "#/components/schemas/CallerRequests" }
+        slowest:
+          type: array
+          description: |
+            Single requests, the slowest first and no streams. A member keeps
+            twenty of every five minutes.
+          items: { $ref: "#/components/schemas/ApiRequest" }
+        failures:
+          type: array
+          description: |
+            Single requests answered with a 5xx, the newest first. A member
+            keeps twenty of every five minutes.
+          items: { $ref: "#/components/schemas/ApiRequest" }
+        addresses:
+          type: array
+          description: The addresses that failed to sign in, the most failures first.
+          items: { $ref: "#/components/schemas/FailedSignIns" }
+        members:
+          type: array
+          description: What each member contributed. A single server is the only one, and has no name.
+          items: { $ref: "#/components/schemas/TopRequestsMember" }
+
+    RouteRequests:
+      type: object
+      description: How often one route was called, and how that went.
+      required: [method, path, count, refused, failed, timed, meanMs, slowestMs]
+      properties:
+        method: { type: string, example: GET }
+        path:
+          type: string
+          description: The path as this document writes it, or `unmatched` where there is none.
+          example: /zones/{zoneId}
+        count: { type: integer }
+        refused: { type: integer, description: Those answered with a 4xx. }
+        failed: { type: integer, description: Those answered with a 5xx. }
+        timed: { type: integer, description: "How many the times are about, which is all but the streams." }
+        meanMs: { type: number, format: double, description: "How long one took on average, 0 where none was timed." }
+        slowestMs: { type: number, format: double }
+
+    CallerRequests:
+      type: object
+      description: How many requests one caller made, and how they went.
+      required: [name, via, count, refused, failed]
+      properties:
+        name:
+          type: [string, "null"]
+          description: |
+            The token's name or the person's, null for requests that carried
+            no credential, or none that fit.
+          example: external-dns
+        via: { $ref: "#/components/schemas/CallerVia" }
+        count: { type: integer }
+        refused: { type: integer, description: Those answered with a 4xx. }
+        failed: { type: integer, description: Those answered with a 5xx. }
+
+    CallerVia:
+      type: string
+      enum: [interface, weg, other]
+      description: What a request came through, the web interface, the weg command or anything else.
+
+    ApiRequest:
+      type: object
+      description: One request this API answered.
+      required: [at, member, method, path, caller, via, status, ms]
+      properties:
+        at: { type: string, format: date-time }
+        member:
+          type: [string, "null"]
+          description: The member that was called, null on a single server.
+          example: ns2
+        method: { type: string, example: POST }
+        path: { type: string, example: /zones/import }
+        caller:
+          type: [string, "null"]
+          description: The token's name or the person's, null where there was none.
+        via: { $ref: "#/components/schemas/CallerVia" }
+        status: { type: integer, example: 503 }
+        ms: { type: number, format: double, description: How long it took. }
+
+    FailedSignIns:
+      type: object
+      description: How often one address failed to sign in.
+      required: [address, rejected, blocked, last]
+      properties:
+        address: { type: string, example: 192.0.2.7 }
+        rejected: { type: integer, description: Tokens and passwords that did not fit. }
+        blocked: { type: integer, description: Requests turned away unread after too many of those. }
+        last: { type: string, format: date-time }
+
+    TopRequestsMember:
+      type: object
+      description: One member's part in the lists.
+      required: [member, total]
+      properties:
+        member:
+          type: [string, "null"]
+          description: The member, null on a single server.
+          example: ns2
+        total: { type: integer, description: The requests it answered in the range. }
         from:
           type: string
           format: date-time
