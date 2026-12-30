@@ -66,6 +66,10 @@ public API is unstable and may change without a deprecation period.
   shared an address, and left the zone behind without entries. Filling one in, checking it with
   `--reverse` and adding two such names in one change or import failed the same way. Filling a zone
   in also no longer takes an entry from the name that has it.
+- A reverse entry in a classless zone (RFC 2317) that goes to another name keeps its delegation in
+  the parent zone. *Make canonical* and `last-wins` lost it, and the address stopped answering in
+  reverse with the parent zone's next change or the server's next start. Where that happened,
+  making the other name canonical and then the right one again brings it back.
 
 #### Web
 

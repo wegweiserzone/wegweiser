@@ -420,7 +420,9 @@ func (a *Applier) resolveConflict(
 			if !existing[i].IsManaged() || cs.withdraw(existing[i].ID) {
 				continue
 			}
-			cs.in(rev).remove(&existing[i])
+			if err := a.retire(ctx, tx, cs, &existing[i]); err != nil {
+				return err
+			}
 		}
 		res.Conflicts = append(res.Conflicts, conflict)
 		ptr, err := a.queueGenerated(cs, rev, source, key)

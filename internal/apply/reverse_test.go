@@ -904,6 +904,36 @@ func TestReverseLastWinsWithinOneChange(t *testing.T) {
 	}
 }
 
+// The delegation hangs off the entry, so an entry that goes to another name
+// must not take the delegation with it: the address would stop answering.
+func TestReverseDelegationOutlivesTheNameThatMadeIt(t *testing.T) {
+	t.Parallel()
+	f := newFixtureWith(t, apply.Options{Policy: apply.PolicyLastWins})
+	parent := f.reverseZone("2.0.192.in-addr.arpa.")
+	child := f.reverseZone("0/25.2.0.192.in-addr.arpa.")
+
+	holds := func(name string) {
+		t.Helper()
+		if got := f.ptrs(child); !slices.Equal(got, []string{"10.0/25.2.0.192.in-addr.arpa. -> " + name}) {
+			t.Errorf("the child holds %v, want %s", got, name)
+		}
+		if got := f.recordsOfType(parent, zone.TypeCNAME); !slices.Equal(got,
+			[]string{"10.2.0.192.in-addr.arpa. -> 10.0/25.2.0.192.in-addr.arpa."}) {
+			t.Errorf("with %s answering, the parent holds %v", name, got)
+		}
+	}
+
+	f.addA("first.example.com.", "192.0.2.10")
+	f.addA("second.example.com.", "192.0.2.10")
+	holds("second.example.com.")
+
+	f.mustApply(f.command(apply.RecordOp{
+		Action:   apply.ActionMakeCanonical,
+		RecordID: f.recordID("first.example.com.", zone.TypeA),
+	}))
+	holds("first.example.com.")
+}
+
 // Reverse automation reacts to changes, so a zone that arrives after the
 // records has no change to react to. Creating it and then filling it is the
 // answer; D6 forbids only creating it unasked.
