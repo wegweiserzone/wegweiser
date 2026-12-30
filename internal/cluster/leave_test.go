@@ -169,7 +169,7 @@ func TestAMemberBackWithoutALeaderIsNotAheadOfItsLog(t *testing.T) {
 	t.Parallel()
 	a, b, c := threeVoters(t)
 	propose(t, a, "example.com.")
-	holds(t, c, 1)
+	holds(t, c, 2)
 	// A snapshot is what a restart starts from, so it is what c holds again.
 	snapshot(t, c)
 	a.stop(t)
