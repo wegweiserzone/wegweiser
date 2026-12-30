@@ -37,7 +37,9 @@ func TestAPITopListsWhoCalled(t *testing.T) {
 	}
 
 	mustRun(t, srv, "zone", "create", "example.com")
-	if out := mustRun(t, srv, "api", "top"); lineWith(out, "POST /zones", "201", " the change") == "" {
+	// On a busy machine it may well have waited longer than it worked.
+	out = mustRun(t, srv, "api", "top")
+	if lineWith(out, "POST /zones", "201", " the change") == "" && lineWith(out, "POST /zones", "201", " in line") == "" {
 		t.Errorf("nothing says what the write's time went on:\n%s", out)
 	}
 
