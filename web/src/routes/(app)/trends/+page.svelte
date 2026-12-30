@@ -101,9 +101,9 @@
   {#snippet actions()}
     <p class="num text-sm text-ink-mute">
       {#if trends && cursor !== null}
-        {moment(at(trends, cursor), trends.range, true)}
+        {moment(at(trends, cursor), trends.range)}
       {:else if trends}
-        one value {spacing(trends.step)}, kept by this server
+        one point {spacing(trends.step)}, from this server
       {/if}
     </p>
     <div class="flex rounded-md border border-line" role="group" aria-label="Range">
@@ -136,11 +136,7 @@
       >
         {#each charts.filter((c) => c.group === group) as chart (chart.title)}
           <TrendChart
-            title={chart.title}
-            lines={chart.lines}
-            quiet={chart.quiet}
-            share={chart.share}
-            leads={chart.leads}
+            {chart}
             {trends}
             bind:cursor
             note={chart.title === "Storage" ? free : undefined}

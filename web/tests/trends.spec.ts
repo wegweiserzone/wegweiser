@@ -1,36 +1,102 @@
-import { bridges, led, millis, overAMinute, value } from "#lib/trends.ts";
-import type { TrendSeries } from "#lib/trends.ts";
+import { ceiling, fold, led, marks, millis, tick, value } from "#lib/trends.ts";
+import type { Trends, TrendSeries } from "#lib/trends.ts";
 
 import { expect, signIn, test } from "./fixtures";
 
 /** series is a signal whose steps are the values given, each its own mean and highest. */
-const series = (name: string, values: (number | null)[]): TrendSeries => ({
+const series = (name: string, values: (number | null)[], unit = ""): TrendSeries => ({
   name,
-  unit: "",
+  unit,
   peak: false,
   avg: values,
   max: values,
 });
 
-test("a line is carried across steps with nothing to measure, and broken where nothing was recorded", () => {
-  // The share has a value where something was asked. Between the first two
-  // readings nothing was; before the third the server recorded nothing at all.
-  const share = series("dns.nxdomain", [10, null, null, 20, null, 30]);
-  const asked = series("dns.queries", [2, 0, 0, 2, null, 2]);
-  expect(bridges(share, asked)).toEqual([[0, 3]]);
-  expect(bridges(share, undefined)).toEqual([]);
+/** hour is an hour as a server answers it: 360 steps of ten seconds, and what each signal held at step i. */
+function hour(signals: Record<string, (i: number) => number | null>, from = "2026-12-18T10:00:00Z"): Trends {
+  return {
+    range: "1h",
+    step: 10,
+    from,
+    to: new Date(Date.parse(from) + 3590e3).toISOString(),
+    series: Object.entries(signals).map(([name, at]) => {
+      const values = Array.from({ length: 360 }, (_, i) => at(i));
+      const peak = /p50|p99|disk/.test(name);
+      const unit = /queries|requests|rate/.test(name) ? "/s" : "";
+      return { ...series(name, values, unit), peak, avg: peak ? values.map(() => null) : values };
+    }),
+  } as Trends;
+}
+
+/** drawn is one signal of a range as the points of a chart. */
+const drawn = (t: Trends, name: string) => fold(t).series.find((s) => s.name === name)!;
+
+/** thin is a server asked once every thirty seconds, with what each of those answers gave. */
+const thin = (name: string, of: (answer: number) => number) =>
+  hour({ "dns.queries": (i) => (i % 3 === 0 ? 0.1 : 0), [name]: (i) => (i % 3 === 0 ? of(i / 3) : null) });
+
+test("a range is drawn as points at round times, with the mean and the highest of their steps", () => {
+  const cpu = (i: number) => (i < 3 ? 10 * (i + 1) : i < 6 ? null : 1);
+  const got = fold(hour({ "process.cpu": cpu }));
+  expect([got.step, got.series[0]!.avg.length]).toEqual([30, 120]);
+  // Nothing was recorded in the second point, and it says so rather than zero.
+  expect(got.series[0]!.avg.slice(0, 3)).toEqual([20, null, 1]);
+  expect(got.series[0]!.max.slice(0, 3)).toEqual([30, null, 1]);
+
+  // Asked ten seconds later, the points are the same ones, not each ten seconds on.
+  const later = fold(hour({ "process.cpu": (i) => cpu(i + 1) }, "2026-12-18T10:00:10Z"));
+  expect(later.from).toBe("2026-12-18T10:00:30.000Z");
+  expect(later.series[0]!.avg.length).toBe(120);
+  expect(later.series[0]!.avg.slice(0, 2)).toEqual([null, 1]);
 });
 
-test("a share is drawn over the minute before each step, weighed by what it is a share of", () => {
-  const share = series("dns.nxdomain", [0, 50, null, 0, null]);
-  const answered = series("dns.queries", [9, 1, 0, 10, null]);
-  const got = overAMinute(share, answered, 10);
-  // One failed of ten answered, then nothing asked, then ten more answered
-  // well; the step the server recorded nothing in stays empty.
-  expect(got.avg).toEqual([0, 5, 5, 2.5, null]);
+test("one wrong name on a quiet server does not read as everything failing", () => {
+  // Every fiftieth answer failed: two in a hundred, wherever the hundred ends.
+  const got = drawn(thin("dns.nxdomain", (n) => (n % 50 === 0 ? 100 : 0)), "dns.nxdomain");
+  expect(got.avg).not.toContain(null);
+  expect(Math.max(...got.avg.map((v) => v ?? 0))).toBeLessThanOrEqual(3);
   expect(got.max).toEqual(got.avg);
-  // A minute's step is already a minute.
-  expect(overAMinute(share, answered, 60)).toBe(share);
+});
+
+test("a latency is drawn over a hundred answers, so one slow one is not the 99th percentile", () => {
+  const p99 = (slow: number) => drawn(thin("dns.p99", (n) => (n >= 60 && n < 60 + slow ? 40 : 0.1)), "dns.p99").avg;
+  expect(new Set(p99(1))).toEqual(new Set([0.1]));
+  expect(p99(3).at(-1)).toBe(40);
+});
+
+test("a busy server's latency is the usual one, with the worst beside it", () => {
+  const t = hour({ "dns.queries": () => 50, "dns.p99": (i) => (i === 4 ? 9 : 0.2) });
+  const got = drawn(t, "dns.p99");
+  expect(got.avg.slice(0, 3)).toEqual([0.2, 0.2, 0.2]);
+  expect(got.max.slice(0, 3)).toEqual([0.2, 9, 0.2]);
+});
+
+test("a write stands where it happened, at the slowest there was", () => {
+  const t = hour({ "write.rate": (i) => (i === 4 || i === 5 ? 0.1 : 0), "write.p99": (i) => (i === 4 ? 900 : i === 5 ? 20 : null) });
+  expect(drawn(t, "write.p99").avg.slice(0, 4)).toEqual([null, 900, null, null]);
+
+  // A follower makes no writes, and its disk takes those of the leader.
+  const follower = hour({ "write.rate": () => 0, "write.disk": (i) => (i === 3 ? 4 : i === 4 ? 30 : null) });
+  expect(drawn(follower, "write.disk").avg.slice(0, 3)).toEqual([null, 30, null]);
+});
+
+test("the highest rate counts only where it was enough to be one", () => {
+  const burst = (usual: number, top: number) =>
+    drawn(hour({ "dns.queries": (i) => (i === 1 ? top : usual) }), "dns.queries");
+  expect(burst(1, 4).max[0]).toBe(2);
+  expect(burst(100, 400).max[0]).toBe(400);
+});
+
+test("an axis names round times and values with a round half", () => {
+  const from = new Date(2026, 11, 18, 10, 7);
+  const t = { ...hour({ "process.cpu": () => 1 }), step: 30, from: from.toISOString() };
+  const named = (most: number) => marks(t, 120, most).map((d) => `${d.getHours()}:${d.getMinutes()}`);
+  expect(named(4)).toEqual(["10:15", "10:30", "10:45", "11:0"]);
+  expect(named(2)).toEqual(["10:30", "11:0"]);
+
+  expect([0.4, 11, 260, 7000].map((v) => ceiling(v))).toEqual([0.4, 20, 300, 8000]);
+  expect(tick(0.25, "ms")).toBe("0.25");
+  expect(tick(ceiling(1010 * 1024 ** 2, "B"), "B")).toBe("1 GiB");
 });
 
 test("a step a member recorded without a leader contact is one it led in", () => {
@@ -49,6 +115,7 @@ test("a small value keeps its digits rather than reading as none", () => {
     [0.04, "0.04"],
     [0.456, "0.46"],
     [2.346, "2.35"],
+    [45.25, "45.3"],
     [250.4, "250"],
   ] as const) {
     expect(value(v, "/s"), `value(${v})`).toBe(want);
@@ -91,13 +158,13 @@ test("the trends draw what the server did, over the range asked", async ({ page,
   for (const name of ["DNS", "API", "Writes", "Resources"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
-  await expect(page.getByText("one value every 10 s, kept by this server")).toBeVisible();
+  await expect(page.getByText("one point every 30 s, from this server")).toBeVisible();
 
   const range = page.getByRole("group", { name: "Range" });
   await range.getByRole("button", { name: "1d" }).click();
   await expect(range.getByRole("button", { name: "1d" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("slider", { name: "DNS queries over the last 1d" })).toBeVisible();
-  await expect(page.getByText("one value every minute, kept by this server")).toBeVisible();
+  await expect(page.getByText("one point every 10 min, from this server")).toBeVisible();
 
   // The range is in the address, so a reload or a link keeps it.
   await expect(page).toHaveURL(/\/trends\?range=1d$/);
@@ -112,14 +179,14 @@ test("a moment in the address is where the cursor starts", async ({ page, server
 
   await expect(page.getByRole("slider", { name: "API latency over the last 1h" })).toHaveAttribute(
     "aria-valuenow",
-    /^23[7-9]$/,
+    /^(7[89]|80)$/,
   );
-  await expect(page.getByText(/one value every/)).toBeHidden();
+  await expect(page.getByText(/one point every/)).toBeHidden();
 
   // Another range has no such moment, so the address forgets it.
   await page.getByRole("group", { name: "Range" }).getByRole("button", { name: "7d" }).click();
   await expect(page).toHaveURL(/\/trends\?range=7d$/);
-  await expect(page.getByText("one value every 15 min, kept by this server")).toBeVisible();
+  await expect(page.getByText("one point every 2 h, from this server")).toBeVisible();
 });
 
 // The server reads its counters every ten seconds and a value is the
@@ -145,12 +212,32 @@ test("one cursor reads the same moment in every chart", async ({ page, server })
 
   await queries.focus();
   await page.keyboard.press("ArrowLeft");
-  await expect(queries).toHaveAttribute("aria-valuenow", "358");
-  await expect(memory).toHaveAttribute("aria-valuenow", "358");
-  await expect(page.getByText("one value every 10 s")).toBeHidden();
+  await expect(queries).toHaveAttribute("aria-valuenow", "118");
+  await expect(memory).toHaveAttribute("aria-valuenow", "118");
+  await expect(page.getByText("one point every 30 s")).toBeHidden();
 
   await page.keyboard.press("Escape");
-  await expect(page.getByText("one value every 10 s, kept by this server")).toBeVisible();
+  await expect(page.getByText("one point every 30 s, from this server")).toBeVisible();
+});
+
+test("a server with little to do reads by the minute, and says what there was none of", async ({ page, server }) => {
+  await page.route("**/api/v1/trends?*", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    for (const s of json.series) {
+      const v = s.name === "dns.queries" ? 0.05 : /^(dns.dropped|write.rate|write.oldest)$/.test(s.name) ? 0 : null;
+      if (/^(dns|write)\./.test(s.name)) for (let i = 0; i < s.avg.length; i++) s.avg[i] = s.max[i] = v;
+    }
+    await route.fulfill({ response, json });
+  });
+  await signIn(page, server);
+  await page.goto(`${server.url}/trends`);
+
+  const queries = page.getByRole("region", { name: "DNS queries" });
+  await expect(queries).toContainText("/min");
+  await expect(queries).toContainText("3 answered");
+  await expect(page.getByRole("region", { name: "Write latency" })).toContainText("No writes on this server in this range.");
+  await expect(page.getByRole("region", { name: "Oldest write under way" })).toContainText("None was under way for long.");
 });
 
 test("the trends say what this process has answered since it started", async ({ page, server }) => {
@@ -187,8 +274,8 @@ test("a member that leads now says so where its contact would be", async ({ page
     const json = await response.json();
     for (const s of json.series) {
       const n = s.avg.length;
-      if (s.name === "cluster.contact") [s.avg[n - 4], s.max[n - 4]] = [40, 40];
-      if (s.name === "cluster.unapplied") for (const i of [n - 4, n - 2, n - 1]) [s.avg[i], s.max[i]] = [0, 0];
+      if (s.name === "cluster.contact") [s.avg[n - 12], s.max[n - 12]] = [40, 40];
+      if (s.name === "cluster.unapplied") for (const i of [n - 12, n - 2, n - 1]) [s.avg[i], s.max[i]] = [0, 0];
     }
     await route.fulfill({ response, json });
   });

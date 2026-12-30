@@ -11,9 +11,9 @@ export type TrendRange = Trends["range"];
 /** The ranges there are, each one round of the server's trends. */
 export const ranges: TrendRange[] = ["1h", "1d", "7d", "30d", "1y"];
 
-/** loadTrends reads one range of the signals named. */
-export function loadTrends(range: TrendRange, series: string[]): Promise<Trends> {
-  return api.get("/trends", { query: { range, series } });
+/** loadTrends reads one range of the signals named, folded into the points it is drawn as. */
+export async function loadTrends(range: TrendRange, series: string[]): Promise<Trends> {
+  return fold(await api.get("/trends", { query: { range, series } }));
 }
 
 /** at is when step i of a range starts. */
@@ -44,30 +44,48 @@ export function rangeFor(when: Date, now = new Date()): TrendRange {
   return ranges.find((r) => back < reach[r]) ?? "1y";
 }
 
-/** spacing says how far apart the steps of a range are. */
+/** spacing says how far apart the points of a range are. */
 export function spacing(step: number): string {
   if (step < 60) return `every ${step} s`;
-  if (step === 60) return "every minute";
   if (step < 3600) return `every ${step / 60} min`;
-  return step === 3600 ? "every hour" : "every day";
+  if (step < 86400) return `every ${step / 3600} h`;
+  return step === 86400 ? "a day" : "a week";
 }
 
-/** Chart is one chart of a server's trends: what it draws, and in which group. */
+export type Tone = "ink" | "mute" | "faint" | "crit";
+
+/** Line is one signal of a chart: what the legend calls it, and its colour. */
+export interface Line {
+  name: string;
+  label: string;
+  tone: Tone;
+  /** on are the signals its column stands on, where columns are stacked. */
+  on?: string[];
+}
+
+/** Chart is one chart of a server's trends: what it draws, how, and in which group. */
 export interface Chart {
   title: string;
   group: "DNS" | "API" | "Writes" | "Resources" | "Cluster";
-  lines: { name: string; label: string; tone: "ink" | "mute" | "faint" | "crit" }[];
-  /**
-   * quiet is the signal whose zero is a step with nothing to measure, such as
-   * a latency where nothing was asked. The line is carried across such steps,
-   * and broken only where nothing was recorded at all.
-   */
-  quiet?: string;
-  /** share says the lines are shares of quiet, drawn over a minute where a step is shorter. */
-  share?: boolean;
+  lines: Line[];
+  /** columns draws what is counted, or happens now and then; a line is for what is always there. */
+  columns?: boolean;
+  /** of is the signal that counts what the lines were measured on, such as the queries behind a latency. */
+  of?: string;
+  /** enough is how many of those a point is drawn over at least (fold). */
+  enough?: number;
+  /** highest draws each point at the highest value it reached, where a mean would say little. */
+  highest?: boolean;
+  /** least is how far the axis reaches at least, so that differences too small to matter look it. */
+  least?: number;
+  /** none is what the chart says where there was nothing to draw. */
+  none?: string;
   /** leads is a signal a leader records too, so a step it holds and the line does not is one led in. */
   leads?: string;
 }
+
+/** enough is how many answers a share or a quantile is worth drawing over. */
+export const enough = 100;
 
 /** spentOn is what the parts of a write's time are called (D64). */
 export const spentOn = { queue: "in line", log: "cluster log", work: "the change" };
@@ -80,16 +98,20 @@ export const charts: Chart[] = [
   {
     title: "DNS queries",
     group: "DNS",
+    columns: true,
+    none: "No queries in this range.",
     lines: [
-      { name: "dns.queries", label: "answered", tone: "ink" },
+      { name: "dns.queries", label: "answered", tone: "mute", on: ["dns.dropped"] },
       { name: "dns.dropped", label: "dropped", tone: "crit" },
     ],
   },
   {
     title: "DNS answers that failed",
     group: "DNS",
-    quiet: "dns.queries",
-    share: true,
+    of: "dns.queries",
+    enough,
+    least: 50,
+    none: "None in this range.",
     lines: [
       { name: "dns.nxdomain", label: "NXDOMAIN", tone: "ink" },
       { name: "dns.refused", label: "REFUSED", tone: "mute" },
@@ -99,7 +121,10 @@ export const charts: Chart[] = [
   {
     title: "DNS latency",
     group: "DNS",
-    quiet: "dns.queries",
+    of: "dns.queries",
+    enough,
+    least: 1,
+    none: "No queries in this range.",
     lines: [
       { name: "dns.p99", label: "p99", tone: "ink" },
       { name: "dns.p50", label: "median", tone: "mute" },
@@ -108,16 +133,21 @@ export const charts: Chart[] = [
   {
     title: "API requests",
     group: "API",
+    columns: true,
+    none: "No requests in this range.",
     lines: [
-      { name: "api.requests", label: "all", tone: "ink" },
-      { name: "api.4xx", label: "refused", tone: "mute" },
+      { name: "api.requests", label: "all", tone: "mute" },
+      { name: "api.4xx", label: "refused", tone: "ink", on: ["api.5xx"] },
       { name: "api.5xx", label: "failed", tone: "crit" },
     ],
   },
   {
     title: "API latency",
     group: "API",
-    quiet: "api.requests",
+    of: "api.requests",
+    enough,
+    least: 100,
+    none: "No requests in this range.",
     lines: [
       { name: "api.p99", label: "p99", tone: "ink" },
       { name: "api.p50", label: "median", tone: "mute" },
@@ -126,31 +156,47 @@ export const charts: Chart[] = [
   {
     title: "Write latency",
     group: "Writes",
-    quiet: "write.rate",
+    columns: true,
+    of: "write.rate",
+    least: 20,
+    none: "No writes on this server in this range.",
     lines: [
-      { name: "write.p99", label: "p99", tone: "ink" },
-      { name: "write.p50", label: "median", tone: "mute" },
+      { name: "write.p99", label: "p99", tone: "faint" },
+      { name: "write.p50", label: "median", tone: "ink" },
     ],
   },
   {
     title: "Where a write's time goes",
     group: "Writes",
-    quiet: "write.rate",
+    columns: true,
+    of: "write.rate",
+    least: 20,
+    none: "No writes on this server in this range.",
     lines: [
       { name: "write.queue", label: spentOn.queue, tone: "ink" },
-      { name: "write.log", label: spentOn.log, tone: "mute" },
-      { name: "write.work", label: spentOn.work, tone: "faint" },
+      { name: "write.log", label: spentOn.log, tone: "mute", on: ["write.queue"] },
+      { name: "write.work", label: spentOn.work, tone: "faint", on: ["write.queue", "write.log"] },
     ],
   },
   {
     title: "Oldest write under way",
     group: "Writes",
-    lines: [{ name: "write.oldest", label: "so far", tone: "ink" }],
+    columns: true,
+    highest: true,
+    least: 10,
+    none: "None was under way for long.",
+    lines: [{ name: "write.oldest", label: "so far", tone: "mute" }],
   },
-  { title: "CPU", group: "Resources", lines: [{ name: "process.cpu", label: "of one core", tone: "ink" }] },
+  {
+    title: "CPU",
+    group: "Resources",
+    least: 10,
+    lines: [{ name: "process.cpu", label: "of one core", tone: "ink" }],
+  },
   {
     title: "Memory",
     group: "Resources",
+    least: 100 * 1024 ** 2,
     lines: [
       { name: "process.resident", label: "resident", tone: "ink" },
       { name: "process.heap", label: "heap", tone: "mute" },
@@ -168,18 +214,27 @@ export const charts: Chart[] = [
     title: "Leader contact",
     group: "Cluster",
     leads: "cluster.unapplied",
+    least: 500,
+    none: "Led throughout this range, with nobody to hear from.",
     lines: [{ name: "cluster.contact", label: "since last heard", tone: "ink" }],
   },
   {
     title: "Entries not yet applied",
     group: "Cluster",
-    lines: [{ name: "cluster.unapplied", label: "entries", tone: "ink" }],
+    columns: true,
+    highest: true,
+    least: 10,
+    none: "None in this range.",
+    lines: [{ name: "cluster.unapplied", label: "entries", tone: "mute" }],
   },
   {
     title: "Cluster log on disk",
     group: "Cluster",
-    quiet: "write.rate",
-    lines: [{ name: "write.disk", label: "p99", tone: "ink" }],
+    columns: true,
+    highest: true,
+    least: 20,
+    none: "Nothing was written to it in this range.",
+    lines: [{ name: "write.disk", label: "p99", tone: "mute" }],
   },
 ];
 
@@ -191,16 +246,16 @@ export function holds(t: Trends | null, drawn: Chart[]): boolean {
 
 /** signalsOf is every signal a set of charts draws, and those they read beside them. */
 export function signalsOf(drawn: Chart[]): string[] {
-  const read = drawn.flatMap((c) => [...c.lines.map((l) => l.name), c.quiet, c.leads]);
+  const read = drawn.flatMap((c) => [...c.lines.map((l) => l.name), c.of, c.leads]);
   return [...new Set(read.filter((n): n is string => n !== undefined))];
 }
 
 /**
- * reading is the value a step is drawn at: its mean, or for a quantile, which
- * has no mean, the highest one the step saw.
+ * reading is the value a step or a point is drawn at: its mean, or for a step
+ * of a quantile, which has no mean, the highest one it saw.
  */
 export function reading(s: TrendSeries, i: number): number | null {
-  return (s.peak ? s.max[i] : s.avg[i]) ?? null;
+  return s.avg[i] ?? (s.peak ? s.max[i] : null) ?? null;
 }
 
 /** latest is the newest step that holds anything, or -1. */
@@ -209,53 +264,134 @@ export function latest(s: TrendSeries): number {
   return -1;
 }
 
+/** packed is how many steps make a point: over a thousand of them, at the width of a chart, are a scribble. */
+const packed: Record<TrendRange, number> = { "1h": 3, "1d": 10, "7d": 8, "30d": 24, "1y": 7 };
+
+/** monday is a moment any point may start at, however long it is: the first Monday there was, in seconds. */
+const monday = 4 * 86400;
+
+/** measured is how many seconds a highest value was measured over. */
+const measured = 10;
+
 /**
- * bridges are the stretches a line is carried across, as the steps either
- * side of each: every step between holds nothing because quiet was zero there,
- * so there was nothing to measure. A step nothing was recorded in at all
- * breaks the line, as before.
+ * fold draws the steps of a range together into the points of a chart, about
+ * a hundred, each starting at a round time of the day here. A point holds the
+ * mean of its steps, and the highest value they saw.
+ *
+ * A share or a quantile weighs by what it was measured on, and is drawn over
+ * a hundred of those at least, taking in the steps before where a point has
+ * too few: on a server asked a few times a minute, one wrong name is
+ * otherwise a fifth of everything. A point nothing was recorded in stays empty.
  */
-export function bridges(s: TrendSeries, quiet: TrendSeries | undefined): [number, number][] {
-  const out: [number, number][] = [];
-  if (!quiet) return out;
-  let last = -1;
-  let calm = true;
-  for (let i = 0; i < s.max.length; i++) {
-    if (reading(s, i) !== null) {
-      if (last >= 0 && calm && i > last + 1) out.push([last, i]);
-      last = i;
-      calm = true;
-    } else if (reading(quiet, i) !== 0) {
-      calm = false;
+export function fold(t: Trends): Trends {
+  const steps = t.series[0]?.max.length ?? 0;
+  const size = packed[t.range];
+  const from = Date.parse(t.from) / 1000;
+  const midnight = monday + new Date(t.from).getTimezoneOffset() * 60;
+  const early = ((Math.round((midnight - from) / t.step) % size) + size) % size;
+  const points = Math.max(0, Math.ceil((steps - early) / size));
+  const how = new Map(charts.flatMap((c) => c.lines.map((l) => [l.name, c] as const)));
+
+  const series = t.series.map((s) => {
+    const chart = how.get(s.name);
+    const of = t.series.find((x) => x.name === chart?.of);
+    const avg: (number | null)[] = [];
+    const max: (number | null)[] = [];
+    for (let p = 0; p < points; p++) {
+      const start = early + p * size;
+      const end = Math.min(steps, start + size);
+      const [mid, top] = of ? weighed(s, of, t.step, start, end, chart?.enough ?? 0) : plain(s, start, end);
+      avg.push(chart?.highest ? top : mid);
+      max.push(top);
     }
+    return { ...s, avg, max };
+  });
+  const begins = (p: number) => new Date((from + (early + p * size) * t.step) * 1000).toISOString();
+  return { ...t, from: begins(0), to: begins(Math.max(0, points - 1)), step: size * t.step, series };
+}
+
+/** Point is a value and the highest beside it, or neither. */
+type Point = [number, number] | [null, null];
+
+/** plain is a point of a signal that stands for itself. The highest rate counts only where it was enough to be one. */
+function plain(s: TrendSeries, start: number, end: number): Point {
+  let sum = 0;
+  let n = 0;
+  let top = 0;
+  for (let i = start; i < end; i++) {
+    const v = reading(s, i);
+    if (v === null) continue;
+    sum += v;
+    n++;
+    const high = s.max[i] ?? v;
+    if (s.unit !== "/s" || high * measured >= enough) top = Math.max(top, high);
   }
-  return out;
+  return n === 0 ? [null, null] : [sum / n, Math.max(top, sum / n)];
+}
+
+/** Part is what one step brings to a point: its value, and how many it was measured on. */
+interface Part {
+  v: number;
+  n: number;
 }
 
 /**
- * overAMinute is a share drawn over the minute up to each step, weighed by
- * what it is a share of: one NXDOMAIN among the few answers of ten seconds
- * reads as the minute it was part of, not as a fifth of everything. A range
- * whose steps are a minute or longer is drawn as it was recorded.
+ * weighed is a point of a share or a quantile. Its steps go together into
+ * groups of enough, each a share or a quantile of its own: the highest is the
+ * highest of those, and the 99th percentile the middle one of them, because
+ * the mean of quantiles is not a quantile. Without a number that is enough,
+ * for the few writes there are, the slowest is the one worth seeing.
  */
-export function overAMinute(s: TrendSeries, of: TrendSeries, step: number): TrendSeries {
-  const n = Math.round(60 / step);
-  if (n <= 1) return s;
-  const avg = s.max.map((_, i) => {
-    if (reading(of, i) === null) return null;
-    let part = 0;
-    let whole = 0;
-    for (let j = Math.max(0, i - n + 1); j <= i; j++) {
-      const w = reading(of, j);
-      const v = reading(s, j);
-      if (w && v !== null) {
-        part += v * w;
-        whole += w;
-      }
+function weighed(s: TrendSeries, of: TrendSeries, step: number, start: number, end: number, least: number): Point {
+  let recorded = false;
+  let group: Part[] = [];
+  let count = 0;
+  const groups: Part[][] = [];
+  const add = (i: number) => {
+    const n = (reading(of, i) ?? 0) * step;
+    const v = reading(s, i);
+    if (n === 0 || v === null) return;
+    group.push({ v, n });
+    count += n;
+  };
+  for (let i = start; i < end; i++) {
+    recorded ||= reading(of, i) !== null;
+    add(i);
+    if (least > 0 && count >= least) {
+      groups.push(group);
+      group = [];
+      count = 0;
     }
-    return whole > 0 ? part / whole : null;
-  });
-  return { ...s, avg, max: avg };
+  }
+  if (!recorded) return [null, null];
+  if (groups.length > 0) {
+    groups[groups.length - 1]!.push(...group);
+  } else {
+    for (let i = start - 1; i >= 0 && count < least; i--) add(i);
+    for (let i = end; i < s.max.length && count < least; i++) add(i);
+    if (group.length === 0) return [null, null];
+    groups.push(group);
+  }
+
+  if (!s.peak) return [share(groups.flat()), Math.max(...groups.map(share))];
+  if (s.name.endsWith(".p50")) {
+    const middle = quantile(groups.flat(), 0.5);
+    return [middle, middle];
+  }
+  const each = groups.map((g) => quantile(g, least > 0 ? 0.99 : 1));
+  return [quantile(each.map((v) => ({ v, n: 1 })), 0.5), Math.max(...each)];
+}
+
+function share(parts: Part[]): number {
+  const whole = parts.reduce((sum, p) => sum + p.n, 0);
+  return parts.reduce((sum, p) => sum + p.v * p.n, 0) / whole;
+}
+
+/** quantile reads the parts as if each value had been measured as often as it counts for. */
+function quantile(parts: Part[], q: number): number {
+  const sorted = [...parts].sort((x, y) => x.v - y.v);
+  let left = sorted.reduce((sum, p) => sum + p.n, 0) * q;
+  return (sorted.find((p) => (left -= p.n) <= 1e-9) ?? sorted[sorted.length - 1]!).v;
 }
 
 /** led says whether a member led at step i: it recorded leads there, and nothing of s. */
@@ -263,7 +399,7 @@ export function led(s: TrendSeries, leads: TrendSeries | undefined, i: number): 
   return leads !== undefined && reading(s, i) === null && reading(leads, i) !== null;
 }
 
-/** Summary is one series over its range, as `weg trends` prints it. */
+/** Summary is one series over its range. */
 export interface Summary {
   min: number | null;
   avg: number | null;
@@ -294,13 +430,14 @@ export function summarise(s: TrendSeries): Summary {
 
 /**
  * value writes a number as a person reads it: bytes in binary units, the rest
- * with two decimals at most, and below one with two significant digits, so
+ * with three digits or so, and below one with two significant digits, so
  * that a small value does not read as none.
  */
 export function value(v: number | null, unit: string): string {
   if (v === null) return "—";
   if (unit === "B" || unit === "B/s") return bytes(v) + (unit === "B/s" ? "/s" : "");
   if (Number.isInteger(v) || Math.abs(v) >= 100) return Math.round(v).toLocaleString("en");
+  if (Math.abs(v) >= 10) return String(Math.round(v * 10) / 10);
   if (Math.abs(v) < 1) return String(Number(v.toPrecision(2)));
   return String(Math.round(v * 100) / 100);
 }
@@ -316,6 +453,7 @@ export function millis(ms: number): string {
 
 /** tick is a value on an axis, short enough to sit in its margin. */
 export function tick(v: number, unit: string): string {
+  if (v === 0) return "0";
   if (unit === "B" || unit === "B/s") return bytes(v).replace(".0 ", " ");
   if (v >= 1e6) return `${trim(v / 1e6)}M`;
   if (v >= 1e3) return `${trim(v / 1e3)}k`;
@@ -323,7 +461,7 @@ export function tick(v: number, unit: string): string {
 }
 
 function trim(v: number): string {
-  return String(Math.round(v * 10) / 10);
+  return String(Number(v.toPrecision(3)));
 }
 
 function bytes(n: number): string {
@@ -337,42 +475,71 @@ function bytes(n: number): string {
 }
 
 /**
- * ceiling is the top of an axis: the next 1, 2 or 5 times a power of ten
- * above the highest value, and 1 when there is nothing to show. Bytes step
- * within their binary unit, so the top reads 50 MiB rather than 47.7.
+ * ceiling is the top of an axis: the next number above the highest value
+ * whose half is a round one too, and 1 when there is nothing to show. Bytes
+ * step within their binary unit, so the top reads 50 MiB rather than 47.7.
  */
 export function ceiling(top: number, unit = ""): number {
   if (!(top > 0)) return 1;
   if (unit === "B" || unit === "B/s") {
     const scale = 1024 ** Math.max(0, Math.min(4, Math.floor(Math.log(top) / Math.log(1024))));
-    return scale * ceiling(top / scale);
+    const within = ceiling(top / scale);
+    return scale * (within >= 1000 ? 1024 : within);
   }
   const power = 10 ** Math.floor(Math.log10(top));
-  for (const m of [1, 2, 5, 10]) if (top <= m * power) return m * power;
+  for (const m of [1, 2, 3, 4, 5, 6, 8]) if (top <= m * power) return m * power;
   return 10 * power;
 }
 
-/** moment is a step's time the way its range is read: the time of day in a day, the date in a year. */
-export function moment(d: Date, range: TrendRange, precise = false): string {
-  switch (range) {
-    case "1h":
-      return d.toLocaleTimeString(undefined, {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: precise ? "2-digit" : undefined,
-      });
-    case "1d":
-      return precise
-        ? d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
-        : d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-    case "7d":
-    case "30d":
-      return precise
-        ? d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
-        : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    case "1y":
-      return precise
-        ? d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
-        : d.toLocaleDateString(undefined, { month: "short", year: "2-digit" });
+/** apart are the distances between the times an axis names: minutes in a day, days in a month, months in a year. */
+const apart: Record<TrendRange, number[]> = {
+  "1h": [10, 15, 30],
+  "1d": [180, 360, 720],
+  "7d": [1, 2],
+  "30d": [7],
+  "1y": [1, 2, 3, 6],
+};
+
+/** marks are the round times a range is read by, as close together as at most so many allow. */
+export function marks(t: Trends, points: number, most: number): Date[] {
+  const [from, to] = [at(t, 0), at(t, points)];
+  let out: Date[] = [];
+  for (const n of apart[t.range]) {
+    out = [];
+    const d = new Date(from);
+    d.setHours(0, 0, 0, 0);
+    if (t.range === "1y") d.setMonth(0, 1);
+    else if (t.step > 600) d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    while (d <= to) {
+      if (d >= from) out.push(new Date(d));
+      if (t.range === "1y") d.setMonth(d.getMonth() + n);
+      else if (t.step > 600) d.setDate(d.getDate() + n);
+      else d.setMinutes(d.getMinutes() + n);
+    }
+    if (out.length <= most) break;
   }
+  return out;
+}
+
+/** mark is a round time as an axis names it: the hour in a day, the day in a month, the month in a year. */
+export function mark(d: Date, range: TrendRange): string {
+  if (range === "1h" || range === "1d") {
+    return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  }
+  if (range !== "1y") return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return d.getMonth() === 0 ? String(d.getFullYear()) : d.toLocaleDateString(undefined, { month: "short" });
+}
+
+/** moment is when a point of a range starts, as precisely as the range is. */
+export function moment(d: Date, range: TrendRange): string {
+  if (range === "1h") {
+    return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+  if (range === "30d" || range === "1y") {
+    // By its noon: a day of the server's may start an hour or more beside midnight here.
+    const day = new Date(d.getTime() + 12 * 3600e3);
+    if (range === "30d") return day.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+    return `week of ${day.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}`;
+  }
+  return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }

@@ -101,9 +101,9 @@ test("the overview leads with what is wrong, and shows where in the trends", asy
   await expect(range.getByRole("button", { name: "1h" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("slider", { name: "DNS queries over the last 1h" })).toHaveAttribute(
     "aria-valuenow",
-    /^23[7-9]$/,
+    /^(7[89]|80)$/,
   );
-  await expect(page.getByText(/one value every/)).toBeHidden();
+  await expect(page.getByText(/one point every/)).toBeHidden();
 
   // Two hours back is past the hour, so the day is shown, at that moment.
   await page.goBack();
@@ -111,7 +111,7 @@ test("the overview leads with what is wrong, and shows where in the trends", asy
   await expect(range.getByRole("button", { name: "1d" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("slider", { name: "DNS queries over the last 1d" })).toHaveAttribute(
     "aria-valuenow",
-    /^1(31[6-9]|32[0-1])$/,
+    /^13[0-2]$/,
   );
 });
 

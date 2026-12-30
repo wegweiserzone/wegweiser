@@ -445,6 +445,7 @@
             <div class="mt-1">
               <Sparkline
                 series={seen}
+                least={500}
                 height="h-6"
                 label="Leader contact of {m.id} over the last five minutes"
               />

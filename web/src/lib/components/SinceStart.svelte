@@ -24,7 +24,7 @@
     last = Math.max(last, target, 2);
 
     const shown = finite.slice(0, last + 1).map((b) => ({
-      label: b.bound < 0.001 ? `${(b.bound * 1e6).toFixed(0)} µs` : `${b.bound * 1000} ms`,
+      label: b.bound < 0.001 ? `≤ ${(b.bound * 1e6).toFixed(0)} µs` : `≤ ${b.bound * 1000} ms`,
       count: b.count,
     }));
 

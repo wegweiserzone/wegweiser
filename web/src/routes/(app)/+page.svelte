@@ -381,7 +381,7 @@
       <h2 id="trends-heading" class="sign text-xs text-ink-mute">Trends</h2>
       <p class="hidden text-xs text-ink-faint sm:block">DNS over the last day</p>
       <span class="num ml-auto text-sm text-ink-mute">
-        {#if trends && cursor !== null}{moment(at(trends, cursor), trends.range, true)}{/if}
+        {#if trends && cursor !== null}{moment(at(trends, cursor), trends.range)}{/if}
       </span>
       <a
         href="/trends?range=1d"
@@ -397,14 +397,7 @@
 
     <div class="grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-3">
       {#each drawn as chart (chart.title)}
-        <TrendChart
-          title={chart.title}
-          lines={chart.lines}
-          quiet={chart.quiet}
-          share={chart.share}
-          {trends}
-          bind:cursor
-        />
+        <TrendChart {chart} {trends} bind:cursor />
       {/each}
     </div>
   </section>

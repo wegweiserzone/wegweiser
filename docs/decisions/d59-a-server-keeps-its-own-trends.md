@@ -49,6 +49,14 @@ cluster's log beside those two. The overview draws the
 first three over the last day and leads there for the rest. The secondaries, the certificate
 and the snapshot are recorded and answered but not drawn yet.
 
+A chart draws a range as 31 to 144 points, because over a thousand steps at the width of a chart
+are a scribble. A point is the mean of its steps with the highest beside it. What is counted or
+happens now and then is columns, and what is always there is a line. The shares of the DNS
+answers and the latencies of DNS and the API are drawn over a hundred answers at least, taking in
+the steps before where a point has fewer: on a server asked a few times a minute, one wrong name
+would otherwise be a fifth of everything. A latency point with more than one such hundred is the
+middle one of their quantiles, with the highest beside it, so nothing is averaged here either.
+
 Each member answers with its own trends, and the interface shows the member it talks to; a
 cluster is not drawn as one. Free disk space is read on Linux only, the one system the server
 is packaged for, and is a gap anywhere else.

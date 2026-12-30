@@ -37,6 +37,18 @@ public API is unstable and may change without a deprecation period.
   the *API* tab of *Traffic* says what most of a write's time went on, and a finding about
   writes leads there.
 
+### Changed
+
+#### Web
+
+- The charts of *Trends* and the overview draw a range as about a hundred points rather than
+  everything the server kept, with round times and a value at the middle of the axis. Queries,
+  requests, writes and what waits are columns. The pale part reaches up to the highest value, and
+  pointing at it says how high. A rate below one a second is given per minute, and a chart with
+  nothing to draw says what there was none of.
+- The axes no longer shrink to fit whatever is there: a CPU at 0.6 % reads as idle rather than
+  filling its chart. *Leader contact* on *Cluster* reaches to 500 ms at least, for the same reason.
+
 ### Fixed
 
 #### Server and API
@@ -53,6 +65,8 @@ public API is unstable and may change without a deprecation period.
 
 #### Web
 
+- *DNS answers that failed*, *DNS latency* and *API latency* are drawn over a hundred answers at
+  least. On a server asked a few times a minute they jumped with every single one.
 - *Queries per second* on the query stream goes back to 0 when nothing is asked any more. The
   chart stood still at the last rate until the next query came.
 

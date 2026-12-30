@@ -7,12 +7,15 @@
     series,
     label,
     height = "h-14",
+    least = 10,
   }: {
     /** One reading a step, oldest first; null for a step from before anything was measured. */
     series: (number | null)[];
     label: string;
     /** How tall it is drawn, as a height class; a table row wants it low. */
     height?: string;
+    /** How far it reaches at least, so that differences too small to matter look it. */
+    least?: number;
   } = $props();
 
   let canvas = $state<HTMLCanvasElement | null>(null);
@@ -35,7 +38,7 @@
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     c.clearRect(0, 0, box.width, box.height);
 
-    const peak = Math.max(10, ...series.map((v) => v ?? 0));
+    const peak = Math.max(least, ...series.map((v) => v ?? 0));
     const step = box.width / Math.max(1, series.length - 1);
     const y = (v: number) => box.height - 4 - (v / peak) * (box.height - 12);
 
