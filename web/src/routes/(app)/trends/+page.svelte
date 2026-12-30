@@ -16,7 +16,7 @@
   import { at, charts, holds, latest, loadTrends, moment, ranges, reading, signalsOf, spacing, stepAt, value } from "#lib/trends.ts";
   import type { TrendRange, Trends } from "#lib/trends.ts";
 
-  const groups = ["DNS", "API", "Resources", "Cluster"] as const;
+  const groups = ["DNS", "API", "Writes", "Resources", "Cluster"] as const;
   /** shown are the groups to draw: the cluster only where this server records it (D61). */
   const shown = $derived(
     groups.filter((g) => g !== "Cluster" || holds(trends, charts.filter((c) => c.group === g))),

@@ -57,3 +57,18 @@ back, so the caller sees it whichever member it asked.
 
 **Not built:** a list of writes of its own, since the slowest requests are one already; and
 numbers from the witness, which keeps no trends.
+
+## Where this stands
+
+Built. The applier times a write from the moment it is asked for one until that write is over,
+so a zone that is created and then filled with reverse entries is one. A write that failed or
+was refused is in no signal, and its answer and the slowest requests still say where its time
+went. What a server writes for itself alone, such as its trends and its certificate, does not go
+through the applier and is not counted.
+
+`write.p50` and `write.p99` end at 10 seconds, the widest bucket there is, and mean at least
+that much there. The rule about the disk needs three values in a row, and an interval in which
+nothing was written has none, so it speaks up only while somebody keeps writing.
+
+Writes are planned at the leader, so a follower's own trends show the disk and no writes.
+*Trends* draws three charts for the writes, and the disk among the cluster's.

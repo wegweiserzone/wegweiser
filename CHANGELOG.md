@@ -30,6 +30,13 @@ public API is unstable and may change without a deprecation period.
 
 - `weg api top` says what most of the time of a slow write went on.
 
+#### Web
+
+- *Trends* draws how long writes take, where their time goes and how long the oldest one has
+  been under way, and for a member of a cluster the disk under its log. *Slowest requests* on
+  the *API* tab of *Traffic* says what most of a write's time went on, and a finding about
+  writes leads there.
+
 ## [0.15.0] - 2026-12-30
 
 ### Added

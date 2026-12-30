@@ -16,7 +16,7 @@
   import type { TrendRange, Trends } from "#lib/trends.ts";
   import { at, bridges, ceiling, latest, led, moment, overAMinute, reading, summarise, tick, value } from "#lib/trends.ts";
 
-  type Tone = "ink" | "mute" | "crit";
+  type Tone = "ink" | "mute" | "faint" | "crit";
 
   let {
     title,
@@ -44,10 +44,20 @@
     cursor?: number | null;
   } = $props();
 
-  const stroke: Record<Tone, string> = { ink: "stroke-ink", mute: "stroke-ink-mute", crit: "stroke-crit" };
-  const band: Record<Tone, string> = { ink: "fill-ink/10", mute: "fill-ink-mute/10", crit: "fill-crit/10" };
-  const dot: Record<Tone, string> = { ink: "fill-ink", mute: "fill-ink-mute", crit: "fill-crit" };
-  const key: Record<Tone, string> = { ink: "bg-ink", mute: "bg-ink-mute", crit: "bg-crit" };
+  const stroke: Record<Tone, string> = {
+    ink: "stroke-ink",
+    mute: "stroke-ink-mute",
+    faint: "stroke-ink-faint",
+    crit: "stroke-crit",
+  };
+  const band: Record<Tone, string> = {
+    ink: "fill-ink/10",
+    mute: "fill-ink-mute/10",
+    faint: "fill-ink-faint/10",
+    crit: "fill-crit/10",
+  };
+  const dot: Record<Tone, string> = { ink: "fill-ink", mute: "fill-ink-mute", faint: "fill-ink-faint", crit: "fill-crit" };
+  const key: Record<Tone, string> = { ink: "bg-ink", mute: "bg-ink-mute", faint: "bg-ink-faint", crit: "bg-crit" };
 
   /** Plot height and the band under it for the time axis, in pixels. */
   const high = 120;

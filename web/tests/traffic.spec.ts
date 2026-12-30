@@ -21,6 +21,8 @@ test("a finding leads to the shortest list that reaches it, and to none past a d
   expect(to("dns.queries", 600)).toBe("/traffic?range=24h");
   expect(to("dns.queries", 25 * 60)).toBeUndefined();
   expect(to("api.blocked", 5)).toBe("/traffic/api?range=15m");
+  expect(to("write.oldest", 5)).toBe("/traffic/api?range=15m");
+  expect(to("write.disk", 5)).toBeUndefined();
   expect(to("storage.free_share", 5)).toBeUndefined();
 });
 
@@ -115,7 +117,7 @@ const calls: TopRequests = {
     { name: null, via: "other", count: 210, refused: 210, failed: 0 },
   ],
   slowest: [
-    { at: back(4).toISOString(), member: "ns2", method: "POST", path: "/zones/import", caller: "ci", via: "weg", status: 201, ms: 4210 },
+    { at: back(4).toISOString(), member: "ns2", method: "POST", path: "/zones/import", caller: "ci", via: "weg", status: 201, ms: 4210, spent: { queueMs: 3900, logMs: 14, workMs: 296 } },
   ],
   failures: [
     { at: back(2).toISOString(), member: "ns1", method: "PATCH", path: "/records/{recordId}", caller: "ci", via: "other", status: 503, ms: 12 },
@@ -143,6 +145,7 @@ test("the API's page says what is slow, what failed and who fails to sign in", a
   await expect(row("Callers", "bootstrap")).toContainText("The interface");
   await expect(row("Callers", "No credential")).toContainText("210");
   await expect(row("Slowest requests", "/zones/import")).toContainText("4.21 s");
+  await expect(row("Slowest requests", "/zones/import")).toContainText("3.9 s in line");
   await expect(row("Last failures", "/records/{recordId}")).toContainText("503");
   await expect(row("Failed sign-ins", "198.51.100.66")).toContainText("199");
 });

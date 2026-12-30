@@ -67,7 +67,9 @@ export function whoAround(
   const back = now.getTime() - when.getTime();
   const range = ranges.find((r) => back < reach[r]);
   if (range && signal.startsWith("dns.")) return { label: "Who asked", href: `/traffic?range=${range}` };
-  if (range && signal.startsWith("api.")) return { label: "Who called", href: `/traffic/api?range=${range}` };
+  // A write comes in through the API, but the disk under it is nobody's call.
+  const called = signal.startsWith("api.") || (signal.startsWith("write.") && signal !== "write.disk");
+  if (range && called) return { label: "Who called", href: `/traffic/api?range=${range}` };
 }
 
 /** late is the members that began counting after the range did, because they started since. */

@@ -5,12 +5,12 @@
    */
   import { page } from "$app/state";
   import { ApiError } from "#lib/api/index.ts";
-  import type { ApiRequest, TopRequests } from "#lib/api/index.ts";
+  import type { ApiRequest, TopRequests, WriteSpent } from "#lib/api/index.ts";
   import { exact } from "#lib/format.ts";
   import { session } from "#lib/session.svelte.ts";
   import { late, loadRequests, rangeIn, through } from "#lib/traffic.ts";
   import type { TrafficRange } from "#lib/traffic.ts";
-  import { millis } from "#lib/trends.ts";
+  import { millis, spentOn } from "#lib/trends.ts";
   import Chip from "#lib/components/Chip.svelte";
   import Empty from "#lib/components/Empty.svelte";
   import Notice from "#lib/components/Notice.svelte";
@@ -85,6 +85,16 @@
   const number = (n: number) => n.toLocaleString("en");
   /** took is a duration in a column, where "under 1 ms" would be the widest thing in it. */
   const took = (ms: number) => (ms < 1 ? "<1 ms" : millis(ms));
+
+  /** parts are what the time of a write went on, the largest first. */
+  function parts(s: WriteSpent): string[] {
+    const each: [number, string][] = [
+      [s.queueMs, spentOn.queue],
+      [s.logMs, spentOn.log],
+      [s.workMs, spentOn.work],
+    ];
+    return each.sort((a, b) => b[0] - a[0]).map(([ms, on]) => `${took(ms)} ${on}`);
+  }
 </script>
 
 <svelte:head><title>API traffic — Wegweiser</title></svelte:head>
@@ -121,7 +131,10 @@
       <td class="px-3 py-1.5">
         <Chip tone={r.status >= 500 ? "crit" : r.status >= 400 ? "warn" : "neutral"}>{r.status}</Chip>
       </td>
-      <td class="num py-1.5 pr-5 pl-3 text-right text-sm whitespace-nowrap">{took(r.ms)}</td>
+      <td class="num py-1.5 pr-5 pl-3 text-right text-sm whitespace-nowrap" title={r.spent && parts(r.spent).join(", ")}>
+        {took(r.ms)}
+        {#if r.spent}<span class="block text-xs text-ink-mute">{parts(r.spent)[0]}</span>{/if}
+      </td>
     {/snippet}
   </Table>
 {/snippet}

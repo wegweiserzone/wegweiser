@@ -29,6 +29,7 @@ export type TopQueries = components["schemas"]["TopQueries"];
 export type QueryFlow = components["schemas"]["QueryFlow"];
 export type TopRequests = components["schemas"]["TopRequests"];
 export type ApiRequest = components["schemas"]["ApiRequest"];
+export type WriteSpent = components["schemas"]["WriteSpent"];
 export type CallerVia = components["schemas"]["CallerVia"];
 export type Conflict = components["schemas"]["Conflict"];
 export type MissingZone = components["schemas"]["MissingZone"];

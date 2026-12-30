@@ -76,6 +76,9 @@ const charts = [
   "CPU",
   "Memory",
   "Storage",
+  "Write latency",
+  "Where a write's time goes",
+  "Oldest write under way",
 ];
 
 test("the trends draw what the server did, over the range asked", async ({ page, server }) => {
@@ -85,7 +88,7 @@ test("the trends draw what the server did, over the range asked", async ({ page,
   for (const title of charts) {
     await expect(page.getByRole("slider", { name: `${title} over the last 1h` })).toBeVisible();
   }
-  for (const name of ["DNS", "API", "Resources"]) {
+  for (const name of ["DNS", "API", "Writes", "Resources"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
   await expect(page.getByText("one value every 10 s, kept by this server")).toBeVisible();
@@ -225,4 +228,5 @@ test("the cluster is drawn only where there is one", async ({ page, server }) =>
   await expect(
     page.getByRole("slider", { name: "Entries not yet applied over the last 1d" }),
   ).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Cluster log on disk over the last 1d" })).toBeVisible();
 });

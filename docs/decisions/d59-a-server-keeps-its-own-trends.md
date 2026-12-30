@@ -43,7 +43,9 @@ Built. The signals and the rounds are `internal/trends`, the table is migration 
 answer with any of the signals. *Trends* in the interface draws eight charts from them: DNS
 queries, the answers that failed, DNS and API latency, API requests, CPU, memory and storage.
 Where the server is in a cluster it draws two more, the leader contact and the entries not yet
-applied of [D61](d61-every-member-says-how-closely-it-follows.md). The overview draws the
+applied of [D61](d61-every-member-says-how-closely-it-follows.md).
+[D64](d64-a-write-says-where-its-time-went.md) adds three for the writes, and the disk under the
+cluster's log beside those two. The overview draws the
 first three over the last day and leads there for the rest. The secondaries, the certificate
 and the snapshot are recorded and answered but not drawn yet.
 

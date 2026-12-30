@@ -55,8 +55,8 @@ export function spacing(step: number): string {
 /** Chart is one chart of a server's trends: what it draws, and in which group. */
 export interface Chart {
   title: string;
-  group: "DNS" | "API" | "Resources" | "Cluster";
-  lines: { name: string; label: string; tone: "ink" | "mute" | "crit" }[];
+  group: "DNS" | "API" | "Writes" | "Resources" | "Cluster";
+  lines: { name: string; label: string; tone: "ink" | "mute" | "faint" | "crit" }[];
   /**
    * quiet is the signal whose zero is a step with nothing to measure, such as
    * a latency where nothing was asked. The line is carried across such steps,
@@ -68,6 +68,9 @@ export interface Chart {
   /** leads is a signal a leader records too, so a step it holds and the line does not is one led in. */
   leads?: string;
 }
+
+/** spentOn is what the parts of a write's time are called (D64). */
+export const spentOn = { queue: "in line", log: "cluster log", work: "the change" };
 
 /**
  * charts are what the trends are drawn as: each line is a signal, and the
@@ -120,6 +123,30 @@ export const charts: Chart[] = [
       { name: "api.p50", label: "median", tone: "mute" },
     ],
   },
+  {
+    title: "Write latency",
+    group: "Writes",
+    quiet: "write.rate",
+    lines: [
+      { name: "write.p99", label: "p99", tone: "ink" },
+      { name: "write.p50", label: "median", tone: "mute" },
+    ],
+  },
+  {
+    title: "Where a write's time goes",
+    group: "Writes",
+    quiet: "write.rate",
+    lines: [
+      { name: "write.queue", label: spentOn.queue, tone: "ink" },
+      { name: "write.log", label: spentOn.log, tone: "mute" },
+      { name: "write.work", label: spentOn.work, tone: "faint" },
+    ],
+  },
+  {
+    title: "Oldest write under way",
+    group: "Writes",
+    lines: [{ name: "write.oldest", label: "so far", tone: "ink" }],
+  },
   { title: "CPU", group: "Resources", lines: [{ name: "process.cpu", label: "of one core", tone: "ink" }] },
   {
     title: "Memory",
@@ -148,11 +175,17 @@ export const charts: Chart[] = [
     group: "Cluster",
     lines: [{ name: "cluster.unapplied", label: "entries", tone: "ink" }],
   },
+  {
+    title: "Cluster log on disk",
+    group: "Cluster",
+    quiet: "write.rate",
+    lines: [{ name: "write.disk", label: "p99", tone: "ink" }],
+  },
 ];
 
 /** holds says whether any line of the charts has a value to draw over the range. */
 export function holds(t: Trends | null, drawn: Chart[]): boolean {
-  const names = new Set(signalsOf(drawn));
+  const names = new Set(drawn.flatMap((c) => c.lines.map((l) => l.name)));
   return (t?.series ?? []).some((s) => names.has(s.name) && latest(s) >= 0);
 }
 
