@@ -2,6 +2,7 @@ package apply
 
 import (
 	"context"
+	"slices"
 
 	"github.com/wegweiserzone/wegweiser/internal/journal"
 	"github.com/wegweiserzone/wegweiser/internal/store"
@@ -41,6 +42,21 @@ func (cs *changeSet) in(z *zone.Zone) *changes {
 
 // pending returns the changes already queued for a zone, or nil.
 func (cs *changeSet) pending(zid zone.ZoneID) *changes { return cs.byZone[zid] }
+
+// withdraw takes back a generated record this command queued, together with the
+// delegation hanging off it, and reports whether there was one.
+func (cs *changeSet) withdraw(rid zone.RecordID) bool {
+	found := false
+	for _, c := range cs.byZone {
+		for i := len(c.inserts) - 1; i >= 0; i-- {
+			if c.inserts[i].ID == rid || c.inserts[i].ManagedBy == rid {
+				c.inserts = slices.Delete(c.inserts, i, i+1)
+				found = true
+			}
+		}
+	}
+	return found
+}
 
 func (cs *changeSet) empty() bool {
 	for _, c := range cs.byZone {

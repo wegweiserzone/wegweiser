@@ -65,6 +65,15 @@ func (a *Applier) PlanReconcile(
 		}
 
 		cs := &changeSet{}
+		pol, perr := a.effectivePolicy(ctx, tx)
+		if perr != nil {
+			return nil, perr
+		}
+		if pol == PolicyLastWins {
+			// No name arrives here, so none is the last one: taking an entry from
+			// the name holding it would change an answer nobody asked to change.
+			cs.policy = PolicyFirstWins
+		}
 		if rerr := a.reconcileInto(ctx, tx, cs, z, res); rerr != nil {
 			return nil, rerr
 		}

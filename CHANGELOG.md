@@ -62,6 +62,10 @@ public API is unstable and may change without a deprecation period.
   arrive, and a member that forwarded it said that the leader could not be reached.
 - On a server that is asked very little, three wrong names within half a minute no longer make a
   finding. The shares of NXDOMAIN and REFUSED are judged from one answer a second on.
+- With the reverse conflict policy `last-wins`, creating a reverse zone answered 404 when two names
+  shared an address, and left the zone behind without entries. Filling one in, checking it with
+  `--reverse` and adding two such names in one change or import failed the same way. Filling a zone
+  in also no longer takes an entry from the name that has it.
 
 #### Web
 

@@ -873,6 +873,37 @@ func TestReverseDelegationYieldsToWhatIsThere(t *testing.T) {
 	}
 }
 
+// Names that arrive in one change see each other before any of them is stored,
+// and the last of them has the entry.
+func TestReverseLastWinsWithinOneChange(t *testing.T) {
+	t.Parallel()
+	f := newFixtureWith(t, apply.Options{Policy: apply.PolicyLastWins})
+	parent := f.reverseZone("2.0.192.in-addr.arpa.")
+	child := f.reverseZone("0/25.2.0.192.in-addr.arpa.")
+
+	var ops []apply.RecordOp
+	for _, name := range []string{"first.example.com.", "second.example.com.", "third.example.com."} {
+		ops = append(ops, apply.RecordOp{
+			Action: apply.ActionAdd, Record: f.record(name, zone.TypeA, 3600, "192.0.2.10"),
+		})
+	}
+	res, err := f.a.Apply(t.Context(), f.command(ops...))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if len(res.Conflicts) != 2 {
+		t.Errorf("the change reported %d conflicts, want one for each name that was replaced", len(res.Conflicts))
+	}
+	if got := f.ptrs(child); !slices.Equal(got,
+		[]string{"10.0/25.2.0.192.in-addr.arpa. -> third.example.com."}) {
+		t.Errorf("the child holds %v", got)
+	}
+	if got := f.recordsOfType(parent, zone.TypeCNAME); !slices.Equal(got,
+		[]string{"10.2.0.192.in-addr.arpa. -> 10.0/25.2.0.192.in-addr.arpa."}) {
+		t.Errorf("the parent holds %v", got)
+	}
+}
+
 // Reverse automation reacts to changes, so a zone that arrives after the
 // records has no change to react to. Creating it and then filling it is the
 // answer; D6 forbids only creating it unasked.
@@ -1036,6 +1067,36 @@ func TestReconcile(t *testing.T) {
 		if got := f.recordsOfType(parent, zone.TypeCNAME); !slices.Equal(got,
 			[]string{"10.2.0.192.in-addr.arpa. -> 10.0/25.2.0.192.in-addr.arpa."}) {
 			t.Errorf("the parent holds %v", got)
+		}
+	})
+
+	// Nothing arrives when a zone is filled in, so last-wins has no last name
+	// to hand an entry to, and whatever answers already goes on answering.
+	t.Run("last-wins fills what is missing and moves nothing", func(t *testing.T) {
+		t.Parallel()
+		f := newFixtureWith(t, apply.Options{Policy: apply.PolicyLastWins})
+		f.addA("a.example.com.", "192.0.2.10")
+		f.addA("b.example.com.", "192.0.2.10")
+
+		rev := f.reverseZone("2.0.192.in-addr.arpa.")
+		if got := f.ptrs(rev); !slices.Equal(got, []string{"10.2.0.192.in-addr.arpa. -> a.example.com."}) {
+			t.Fatalf("the reverse zone holds %v, want one entry for the address", got)
+		}
+
+		for _, name := range []string{"b.example.com.", "a.example.com."} {
+			f.mustApply(f.command(apply.RecordOp{
+				Action: apply.ActionMakeCanonical, RecordID: f.recordID(name, zone.TypeA),
+			}))
+			again, err := f.a.Reconcile(t.Context(), rev.ID, testMeta())
+			if err != nil {
+				t.Fatalf("Reconcile with %s answering: %v", name, err)
+			}
+			if again.Changed() {
+				t.Errorf("filling in with %s answering produced %d commits", name, len(again.Commits))
+			}
+			if len(again.Conflicts) != 1 {
+				t.Errorf("filling in reported %d conflicts, want the other name", len(again.Conflicts))
+			}
 		}
 	})
 }

@@ -415,9 +415,12 @@ func (a *Applier) resolveConflict(
 			return nil
 		}
 		for i := range existing {
-			if existing[i].IsManaged() {
-				cs.in(rev).remove(&existing[i])
+			// One this command queued itself is not stored, so there is nothing
+			// to remove: it is no longer added.
+			if !existing[i].IsManaged() || cs.withdraw(existing[i].ID) {
+				continue
 			}
+			cs.in(rev).remove(&existing[i])
 		}
 		res.Conflicts = append(res.Conflicts, conflict)
 		ptr, err := a.queueGenerated(cs, rev, source, key)
