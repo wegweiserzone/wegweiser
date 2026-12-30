@@ -81,6 +81,8 @@ public API is unstable and may change without a deprecation period.
   secondaries drop them as well.
 - A write that leaves a hand-written reverse entry in place under `last-wins` says so: the conflict
   carries `first-wins` as its policy. `weg` reported that the address now answered with the new name.
+- Stopping the server no longer waits for a TCP connection that has nothing more to ask. When the
+  stop came just after an answer on one, it could take five seconds and end with an error.
 
 #### Web
 

@@ -188,7 +188,7 @@ type Server struct {
 	// conns are the open connections, kept so that a shutdown can wake their
 	// readers instead of waiting out the idle timeout on each.
 	mu    sync.Mutex
-	conns map[*net.TCPConn]struct{}
+	conns map[net.Conn]struct{}
 
 	wg sync.WaitGroup
 }
@@ -212,7 +212,7 @@ func NewServer(cfg Config) *Server {
 		cfg.MaxTransfers = defaultTransfers
 	}
 
-	s := &Server{cfg: cfg, conns: make(map[*net.TCPConn]struct{})}
+	s := &Server{cfg: cfg, conns: make(map[net.Conn]struct{})}
 	if cfg.MaxTCPClients > 0 {
 		s.slots = make(chan struct{}, cfg.MaxTCPClients)
 	}
@@ -550,7 +550,7 @@ func (s *Server) freeSlot() {
 // nanoseconds, so nothing is long enough to be worth overtaking, and a
 // goroutine per question would let one connection spawn an unbounded number of
 // them. Throughput across connections is unaffected: each has its own reader.
-func (s *Server) serveConn(conn *net.TCPConn) {
+func (s *Server) serveConn(conn net.Conn) {
 	defer s.wg.Done()
 	defer s.freeSlot()
 	defer conn.Close()
@@ -571,8 +571,13 @@ func (s *Server) serveConn(conn *net.TCPConn) {
 		frame  []byte
 	)
 
-	for !s.closing.Load() {
+	for {
 		if err := conn.SetReadDeadline(time.Now().Add(s.cfg.TCPIdleTimeout)); err != nil {
+			return
+		}
+		// Asked after the deadline is set and not before: a shutdown sets one as
+		// well, to wake this read, and the line above may just have replaced it.
+		if s.closing.Load() {
 			return
 		}
 		if _, err := io.ReadFull(conn, length[:]); err != nil {
@@ -649,7 +654,7 @@ func (s *Server) serveConn(conn *net.TCPConn) {
 }
 
 // remoteAddrPort is who a connection is with, in the form an event carries.
-func remoteAddrPort(conn *net.TCPConn) netip.AddrPort {
+func remoteAddrPort(conn net.Conn) netip.AddrPort {
 	if a, ok := conn.RemoteAddr().(*net.TCPAddr); ok {
 		return a.AddrPort()
 	}
@@ -668,7 +673,7 @@ func growTo(b []byte, n int) []byte {
 
 // trackConn registers a connection so a shutdown can wake it, and reports
 // whether the server is still open for business.
-func (s *Server) trackConn(conn *net.TCPConn) bool {
+func (s *Server) trackConn(conn net.Conn) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closing.Load() {
@@ -679,7 +684,7 @@ func (s *Server) trackConn(conn *net.TCPConn) bool {
 }
 
 // forgetConn removes a connection that has closed.
-func (s *Server) forgetConn(conn *net.TCPConn) {
+func (s *Server) forgetConn(conn net.Conn) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.conns, conn)

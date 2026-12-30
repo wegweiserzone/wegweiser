@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -323,6 +324,55 @@ func TestServerShutdownDrains(t *testing.T) {
 	}
 	if _, err := net.Dial("tcp", s.Addr().String()); err == nil {
 		t.Error("the listener still accepts connections after shutdown")
+	}
+}
+
+// overtakenConn holds the first read deadline set on it back until a second one
+// is in place, so that the first is the one that stays.
+type overtakenConn struct {
+	net.Conn
+	first    atomic.Bool
+	overtake func()
+	second   chan struct{}
+}
+
+func (c *overtakenConn) SetReadDeadline(t time.Time) error {
+	if !c.first.Swap(true) {
+		c.overtake()
+		<-c.second
+		return c.Conn.SetReadDeadline(t)
+	}
+	defer close(c.second)
+	return c.Conn.SetReadDeadline(t)
+}
+
+// TestServerShutdownMeetsNewDeadline stops the server just as a connection sets
+// the deadline for its next query. That one replaces the deadline which was to
+// wake the connection, and the shutdown must not wait for it.
+func TestServerShutdownMeetsNewDeadline(t *testing.T) {
+	t.Parallel()
+
+	s := NewServer(Config{TCPIdleTimeout: time.Hour})
+	s.started.Store(true)
+
+	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+	defer cancel()
+	stopped := make(chan error, 1)
+
+	client, server := net.Pipe()
+	defer client.Close()
+	conn := &overtakenConn{
+		Conn:     server,
+		overtake: func() { go func() { stopped <- s.Shutdown(ctx) }() },
+		second:   make(chan struct{}),
+	}
+
+	s.takeSlot()
+	s.wg.Add(1)
+	go s.serveConn(conn)
+
+	if err := <-stopped; err != nil {
+		t.Errorf("shutdown: %v", err)
 	}
 }
 

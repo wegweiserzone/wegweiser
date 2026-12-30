@@ -192,7 +192,7 @@ func (t *zoneTree) axfr(w *transferWriter) error {
 // A transfer is one question and many messages, which is why it is here rather
 // than in [Responder.Respond]: that answers one with one.
 func (s *Server) transfer(
-	conn *net.TCPConn, query []byte, from netip.AddrPort,
+	conn net.Conn, query []byte, from netip.AddrPort,
 	apex zone.Name, qtype zone.RRType, start time.Time,
 ) error {
 	var req wire.Msg
