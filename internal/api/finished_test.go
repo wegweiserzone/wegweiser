@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
 	"github.com/wegweiserzone/wegweiser/internal/apply"
@@ -81,5 +82,22 @@ func TestAWriteThatWentThroughIsAnsweredAsOne(t *testing.T) {
 	filled, err := h.api.allRecords(t.Context(), reverse.ID)
 	if err != nil || len(filled) < 2 {
 		t.Errorf("the reverse zone holds %d records (%v), want the entries its records imply too", len(filled), err)
+	}
+}
+
+func TestAnImportMayTakeLongerThanAnyOtherRequest(t *testing.T) {
+	t.Parallel()
+	for path, want := range map[string]time.Duration{
+		importPath: importTimeout, basePath + "/zones": requestTimeout, streamPath: 0,
+	} {
+		var got time.Duration
+		boundedTime(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			if until, ok := r.Context().Deadline(); ok {
+				got = time.Until(until)
+			}
+		})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, path, http.NoBody))
+		if got > want || got < want-10*time.Second {
+			t.Errorf("%s may take %v, want %v", path, got, want)
+		}
 	}
 }

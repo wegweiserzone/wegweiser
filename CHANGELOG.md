@@ -45,6 +45,9 @@ public API is unstable and may change without a deprecation period.
   30 seconds a request may take was answered with a 500 although it was made. On a single server
   it could also be missing from the DNS answers until the next change to its zone, and so could
   one whose client hung up just after it was stored.
+- An import may take five minutes, which is how long `weg zone import` waits for it. After 30
+  seconds the server gave up, so a zone of a hundred thousand records could not be relied on to
+  arrive, and a member that forwarded it said that the leader could not be reached.
 
 ## [0.15.0] - 2026-12-30
 

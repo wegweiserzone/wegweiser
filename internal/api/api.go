@@ -51,6 +51,11 @@ const HealthPath = basePath + healthPath
 // something pathological rather than something slow.
 const requestTimeout = 30 * time.Second
 
+// importTimeout is what an import gets instead. It writes a whole zone, and
+// one of a hundred thousand records keeps a cluster busy for longer than any
+// other request may take. `weg` waits as long.
+const importTimeout = 5 * time.Minute
+
 // maxRequestBody is the largest body accepted. A record is a line of text and a
 // zone is a handful of fields; anything larger is a mistake or an attempt to
 // make the server hold something for a while.
@@ -410,12 +415,16 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 // boundedTime caps how long a request may occupy a handler.
 func boundedTime(next http.Handler) http.Handler {
 	bounded := middleware.Timeout(requestTimeout)(next)
+	importing := middleware.Timeout(importTimeout)(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == streamPath {
+		switch r.URL.Path {
+		case streamPath:
 			next.ServeHTTP(w, r)
-			return
+		case importPath:
+			importing.ServeHTTP(w, r)
+		default:
+			bounded.ServeHTTP(w, r)
 		}
-		bounded.ServeHTTP(w, r)
 	})
 }
 

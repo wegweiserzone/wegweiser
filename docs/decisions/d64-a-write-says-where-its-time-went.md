@@ -45,7 +45,7 @@ everybody behind it hangs too. A leader that cannot apply an entry tries for abo
 
 **Why 10 and 30 seconds.** An import of 20,000 records took 4 seconds and one of 100,000 took
 39, so only very large ones reach the warning. They hold up every other write as long, so it is
-true of them as well. After 30 seconds the API has given up on the request.
+true of them as well. After 30 seconds the API gives up on any request but an import.
 
 **Why every member measures its disk.** The leader sees only how long the majority took. Which
 disk is the slow one is something each member knows about itself
