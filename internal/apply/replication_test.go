@@ -285,3 +285,24 @@ func TestNothingIsWrittenWhileExclusiveRuns(t *testing.T) {
 		t.Errorf("the store holds %d zones, want both", got)
 	}
 }
+
+// A change is served from the copies the hook brings up to it, so whoever
+// asked for it going away must not end that halfway.
+func TestTheHookOutlivesTheRequest(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var after error
+	a := newReplicatedApplier(t, &fakeLog{})
+	a.onApplied = func(ctx context.Context, _ Applied) {
+		cancel()
+		after = ctx.Err()
+	}
+	z, rr := replZone(t, "example.com.")
+	if _, err := a.CreateZone(ctx, z, rr, replMeta); err != nil {
+		t.Fatalf("CreateZone: %v", err)
+	}
+	if ctx.Err() == nil || after != nil {
+		t.Errorf("the request is over: %v, and the hook with it: %v", ctx.Err(), after)
+	}
+}

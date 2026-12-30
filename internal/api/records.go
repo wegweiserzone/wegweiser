@@ -344,6 +344,7 @@ func (s *Server) recordByID(ctx context.Context, rid zone.RecordID) (*zone.Recor
 func (s *Server) recordWritten(
 	ctx context.Context, rid zone.RecordID, res *apply.Result,
 ) (gen.RecordWritten, error) {
+	ctx = context.WithoutCancel(ctx) // it is written, whatever is left of the request's time
 	stored, err := s.recordByID(ctx, rid)
 	if err != nil {
 		return gen.RecordWritten{}, err
@@ -524,6 +525,7 @@ func (s *Server) ReplaceRRsets(
 	}
 	s.tellSecondaries(res)
 
+	ctx = context.WithoutCancel(ctx) // it is written, whatever is left of the request's time
 	records, err := s.readRRsets(ctx, z.ID, keys)
 	if err != nil {
 		return nil, err

@@ -48,6 +48,7 @@ func (s *Server) UpdateSettings(
 		if serr := s.applier.SetSettings(ctx, changes); serr != nil {
 			return nil, serr
 		}
+		ctx = context.WithoutCancel(ctx) // it is written, whatever is left of the request's time
 	}
 
 	// Read back rather than echo what was sent: the response then says what

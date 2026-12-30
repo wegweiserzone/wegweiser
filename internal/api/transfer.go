@@ -45,7 +45,8 @@ func (s *Server) ImportZone(
 	}
 	s.tellSecondaries(res)
 
-	z, err := s.zoneNamed(ctx, content.Origin)
+	// It is written, whatever is left of the request's time.
+	z, err := s.zoneNamed(context.WithoutCancel(ctx), content.Origin)
 	if err != nil {
 		return nil, err
 	}

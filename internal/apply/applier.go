@@ -394,7 +394,9 @@ func (a *Applier) ApplyBatchAt(ctx context.Context, b *Batch, at Index) error {
 	}
 
 	if wrote && a.onApplied != nil {
-		a.onApplied(ctx, b.touched())
+		// What is committed has to be answered from, also where whoever asked
+		// for it has run out of time or gone away.
+		a.onApplied(context.WithoutCancel(ctx), b.touched())
 	}
 	return nil
 }

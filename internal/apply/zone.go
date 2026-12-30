@@ -97,7 +97,9 @@ func (a *Applier) CreateZone(
 // the entries it implies, which is the failure this automation exists to
 // remove. [Applier.Reconcile] is the way back from it.
 func (a *Applier) fill(ctx context.Context, res *Result, zid zone.ZoneID, meta Meta) error {
-	filled, err := a.Reconcile(ctx, zid, Meta{
+	// The zone is written, so its entries are too, however little of the
+	// request's time is left.
+	filled, err := a.Reconcile(context.WithoutCancel(ctx), zid, Meta{
 		Source: meta.Source, Actor: meta.Actor,
 		Comment: "fill in the reverse entries this zone's records imply",
 	})

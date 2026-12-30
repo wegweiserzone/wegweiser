@@ -37,6 +37,15 @@ public API is unstable and may change without a deprecation period.
   the *API* tab of *Traffic* says what most of a write's time went on, and a finding about
   writes leads there.
 
+### Fixed
+
+#### Server and API
+
+- A write that went through is answered as one, however long it took. One that ended after the
+  30 seconds a request may take was answered with a 500 although it was made. On a single server
+  it could also be missing from the DNS answers until the next change to its zone, and so could
+  one whose client hung up just after it was stored.
+
 ## [0.15.0] - 2026-12-30
 
 ### Added
