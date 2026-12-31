@@ -1,6 +1,6 @@
 # D5 — Named tokens with scopes; the GUI uses a session cookie
 
-- Amended by: [D51](d51-accounts-come-from-an-identity-provider.md)
+- Amended by: [D51](d51-accounts-come-from-an-identity-provider.md), [D68](d68-a-proxy-is-believed-when-it-is-named.md)
 
 **Tokens.** Named API tokens with `read`, `write` and `admin` scopes. One bootstrap `admin`
 token is generated on first start and printed to stdout exactly once. Tokens are 256 bits

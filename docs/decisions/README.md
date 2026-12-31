@@ -95,6 +95,7 @@ before it gets a commit; see [CONTRIBUTING.md](../../CONTRIBUTING.md). Keep one 
 | **D65** | [A leader waits for the log once, and a plan lasts as long as its term](d65-a-leader-waits-for-the-log-once.md) |
 | **D66** | [A report looks back over whole days](d66-a-report-looks-back-over-whole-days.md) |
 | **D67** | [A year is compared with the one before](d67-a-year-is-compared-with-the-one-before.md) |
+| **D68** | [A proxy is believed when it is named](d68-a-proxy-is-believed-when-it-is-named.md) |
 
 D18 through D28 were written as architecture decision records in a directory of their own.
 They are the same kind of document and were folded into one series, keeping the dates they
