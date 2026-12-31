@@ -1,6 +1,7 @@
 # D66 — A report looks back over whole days
 
 - Decided: 2026-12-31
+- Amended by: [D67](d67-a-year-is-compared-with-the-one-before.md)
 
 A report sums up the last 7, 30 or 365 whole days and sets them beside as many before: how much
 was asked and how it was answered, which zones it was asked for, what went wrong and for how long,

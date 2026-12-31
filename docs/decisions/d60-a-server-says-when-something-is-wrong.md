@@ -1,6 +1,7 @@
 # D60 — A server says when something is wrong
 
 - Decided: 2026-12-18
+- Amended by: [D67](d67-a-year-is-compared-with-the-one-before.md)
 
 Every member watches the trends it records ([D59](d59-a-server-keeps-its-own-trends.md)) and
 says by itself when something is wrong. What it says is a finding: what is off, since when,

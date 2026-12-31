@@ -1,6 +1,7 @@
 # D59 — A server keeps its own trends
 
 - Decided: 2026-12-17
+- Amended by: [D67](d67-a-year-is-compared-with-the-one-before.md)
 
 Every server records what it did, every ten seconds, and keeps it for a year in fixed rounds:
 an hour at ten seconds, a day at one minute, a week at fifteen minutes, a month at one hour and
