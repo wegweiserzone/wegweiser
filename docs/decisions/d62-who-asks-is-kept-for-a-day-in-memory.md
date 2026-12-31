@@ -17,7 +17,9 @@ watching at the time.
 database it would travel into every backup and stay there long after the day was over. A
 restart empties the lists, in the middle of an attack too, and that is accepted: they fill
 again within minutes, while the trends and the findings, which hold no address, stay. A
-finding never names a client for the same reason, since it is kept for 30 days.
+finding never names a client for the same reason, since it is kept far longer than a day. How
+often each zone was asked for is no such thing, and is kept by the day for a year
+([D66](d66-a-report-looks-back-over-whole-days.md)).
 
 **Why the zones have a list.** A random subdomain attack asks for each name once, so no name
 stands out, and neither does a client when the queries come through public resolvers. Every

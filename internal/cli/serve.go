@@ -491,7 +491,8 @@ func runServe(
 	}
 	var recorded sync.WaitGroup
 	recorded.Go(func() {
-		recorder.Run(recording, trendEvery, met.Cumulative, trends.Files(cfg.Database.Value, raftDir), observe, report)
+		recorder.Run(recording, trendEvery, met.Cumulative, trends.Files(cfg.Database.Value, raftDir),
+			asked.TakeZones, observe, report)
 	})
 	recorded.Go(func() { asked.Run(recording) })
 	defer func() {

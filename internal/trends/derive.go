@@ -28,6 +28,20 @@ var shares = map[string]string{
 	"dns.refused":  "dns.rcode.REFUSED",
 }
 
+// quantiles are the signals read off what a histogram gained, in milliseconds.
+var quantiles = map[string]struct {
+	from string
+	q    float64
+}{
+	"dns.p50":    {"dns.latency", 0.5},
+	"dns.p99":    {"dns.latency", 0.99},
+	"api.p50":    {"api.latency", 0.5},
+	"api.p99":    {"api.latency", 0.99},
+	"write.p50":  {"write.latency", 0.5},
+	"write.p99":  {"write.latency", 0.99},
+	"write.disk": {"write.disk", 0.99},
+}
+
 // gauges are read as they are, times a factor into the signal's unit.
 var gauges = map[string]struct {
 	from   string
@@ -100,13 +114,11 @@ func Derive(prev, cur metrics.Cumulative, files map[string]float64) (Point, bool
 		}
 	}
 
-	quantiles(p, "dns", prev.Histograms["dns.latency"], cur.Histograms["dns.latency"])
-	quantiles(p, "api", prev.Histograms["api.latency"], cur.Histograms["api.latency"])
-	quantiles(p, "write", prev.Histograms["write.latency"], cur.Histograms["write.latency"])
-	disk := Point{}
-	quantiles(disk, "log", prev.Histograms["write.disk"], cur.Histograms["write.disk"])
-	if v, ok := disk["log.p99"]; ok {
-		p["write.disk"] = v
+	// An interval nothing was observed in has no quantile.
+	for signal, of := range quantiles {
+		if v, ok := cur.Histograms[of.from].Since(prev.Histograms[of.from]).Quantile(of.q); ok {
+			p[signal] = v * 1000
+		}
 	}
 	size, ok := cur.Histograms["dns.size"]
 	if was, wasOK := prev.Histograms["dns.size"]; ok && wasOK {
@@ -127,46 +139,4 @@ func Derive(prev, cur metrics.Cumulative, files map[string]float64) (Point, bool
 		}
 	}
 	return p, true
-}
-
-// quantiles puts the median and the 99th percentile of what a histogram
-// gained between two readings into p, in milliseconds. An interval nothing
-// was observed in has neither.
-func quantiles(p Point, prefix string, prev, cur metrics.Histogram) {
-	if len(cur.Counts) != len(cur.Bounds)+1 || len(cur.Bounds) == 0 {
-		return
-	}
-	gained := make([]float64, len(cur.Counts))
-	var total float64
-	for i, n := range cur.Counts {
-		var was uint64
-		if len(prev.Counts) == len(cur.Counts) {
-			was = prev.Counts[i]
-		}
-		if n > was {
-			gained[i] = float64(n - was)
-			total += gained[i]
-		}
-	}
-	if total == 0 {
-		return
-	}
-	p[prefix+".p50"] = quantile(0.5, cur.Bounds, gained, total) * 1000
-	p[prefix+".p99"] = quantile(0.99, cur.Bounds, gained, total) * 1000
-}
-
-// quantile interpolates linearly inside the bucket the rank falls in, as
-// Prometheus's histogram_quantile does. Above the widest bound there is no
-// edge to interpolate to, and the widest bound is returned.
-func quantile(q float64, bounds, counts []float64, total float64) float64 {
-	rank := q * total
-	var below, lower float64
-	for i, upper := range bounds {
-		if below+counts[i] >= rank {
-			return lower + (upper-lower)*(rank-below)/counts[i]
-		}
-		below += counts[i]
-		lower = upper
-	}
-	return bounds[len(bounds)-1]
 }

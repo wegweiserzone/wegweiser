@@ -2,7 +2,9 @@ package metrics
 
 import (
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -29,11 +31,76 @@ type Cumulative struct {
 type Histogram struct {
 	// Bounds are the upper edges in seconds or octets, ascending, without the
 	// unbounded last one.
-	Bounds []float64
+	Bounds []float64 `json:"bounds"`
 	// Counts has one more entry than Bounds: the last holds what lay above
 	// the widest bound.
-	Counts []uint64
-	Sum    float64
+	Counts []uint64 `json:"counts"`
+	Sum    float64  `json:"sum"`
+}
+
+// Total is how many values were observed.
+func (h Histogram) Total() uint64 {
+	var n uint64
+	for _, c := range h.Counts {
+		n += c
+	}
+	return n
+}
+
+// Since is what h gained after earlier, a reading of the same histogram.
+func (h Histogram) Since(earlier Histogram) Histogram {
+	out := Histogram{Bounds: h.Bounds, Counts: slices.Clone(h.Counts), Sum: math.Max(0, h.Sum-earlier.Sum)}
+	if len(earlier.Counts) == len(h.Counts) {
+		for i, was := range earlier.Counts {
+			out.Counts[i] -= min(was, out.Counts[i])
+		}
+	}
+	return out
+}
+
+// Plus is both histograms together. A bound only one of them has stays, so
+// two releases with different buckets still add up.
+func (h Histogram) Plus(o Histogram) Histogram {
+	at := map[float64]uint64{}
+	var above uint64
+	out := Histogram{}
+	for _, part := range []Histogram{h, o} {
+		if len(part.Counts) != len(part.Bounds)+1 {
+			continue
+		}
+		for i, b := range part.Bounds {
+			at[b] += part.Counts[i]
+		}
+		above += part.Counts[len(part.Bounds)]
+		out.Sum += part.Sum
+	}
+	out.Bounds = slices.Sorted(maps.Keys(at))
+	for _, b := range out.Bounds {
+		out.Counts = append(out.Counts, at[b])
+	}
+	out.Counts = append(out.Counts, above)
+	return out
+}
+
+// Quantile is the value a share q of the observations lie at or below,
+// interpolated linearly inside its bucket as Prometheus's histogram_quantile
+// does. Above the widest bound there is no edge to interpolate to, and the
+// widest bound is returned. It is false where nothing was observed.
+func (h Histogram) Quantile(q float64) (float64, bool) {
+	if len(h.Bounds) == 0 || len(h.Counts) != len(h.Bounds)+1 || h.Total() == 0 {
+		return 0, false
+	}
+	rank := q * float64(h.Total())
+	var below, lower float64
+	for i, upper := range h.Bounds {
+		n := float64(h.Counts[i])
+		if below+n >= rank {
+			return lower + (upper-lower)*(rank-below)/n, true
+		}
+		below += n
+		lower = upper
+	}
+	return h.Bounds[len(h.Bounds)-1], true
 }
 
 // Cumulative reads every value the trends are derived from.

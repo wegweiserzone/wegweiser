@@ -102,6 +102,10 @@ type Tally struct {
 	// mu is never taken on the query path, which only offers to the hub.
 	mu    sync.Mutex
 	slots []*slot // oldest first, the last one being counted into
+	// untaken is what [Tally.TakeZones] has not handed over yet. There are no
+	// more entries than zones here, so it is not cut like the lists.
+	untaken map[string]float64
+	sampled bool
 }
 
 // New returns a tally that begins counting with the first exchange offered to
@@ -112,7 +116,9 @@ func New(covering func(zone.Name) (zone.Name, bool), now func() time.Time) (*Tal
 	if err != nil {
 		return nil, err
 	}
-	return &Tally{hub: hub, sub: sub, covering: covering, now: now, started: now()}, nil
+	return &Tally{
+		hub: hub, sub: sub, covering: covering, now: now, started: now(), untaken: map[string]float64{},
+	}, nil
 }
 
 // Observe offers one exchange. It is called on the query path and never waits.
@@ -156,9 +162,20 @@ func (t *Tally) count(batch []dns.Event, matched uint64) {
 	s := t.current()
 	s.total += float64(matched)
 	s.estimated = s.estimated || matched > uint64(len(batch))
+	t.sampled = t.sampled || matched > uint64(len(batch))
 	for i := range batch {
 		t.add(s, &batch[i], weight)
 	}
+}
+
+// TakeZones is how many queries each zone was asked since the last call, and
+// whether that is an estimate. Names in no zone here are under the empty one.
+func (t *Tally) TakeZones() (zones map[string]float64, estimated bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	zones, estimated = t.untaken, t.sampled
+	t.untaken, t.sampled = map[string]float64{}, false
+	return zones, estimated
 }
 
 func (t *Tally) add(s *slot, ev *dns.Event, weight float64) {
@@ -184,6 +201,7 @@ func (t *Tally) add(s *slot, ev *dns.Event, weight float64) {
 	}
 	s.names.add(name, weight)
 	s.zones.add(apex, weight)
+	t.untaken[apex] += weight
 	s.flows.add(Flow{Client: client, Zone: apex, Type: ev.Type.String(), Outcome: outcome}, weight)
 }
 

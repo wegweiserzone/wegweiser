@@ -92,13 +92,14 @@ type Recorder struct {
 
 	mu     sync.Mutex
 	rings  [len(rounds)][]interval
+	days   []Total // one a slot of the one-day round
 	dirty  map[slotKey]bool
 	minute time.Time // the interval of the minute round last added to
 }
 
 // Open reads back what the store kept of this node's trends.
 func Open(ctx context.Context, st store.Store) (*Recorder, error) {
-	r := &Recorder{st: st, dirty: map[slotKey]bool{}}
+	r := &Recorder{st: st, dirty: map[slotKey]bool{}, days: make([]Total, rounds[dayRound].slots)}
 	for k, rd := range rounds {
 		r.rings[k] = make([]interval, rd.slots)
 	}
@@ -121,6 +122,16 @@ func Open(ctx context.Context, st store.Store) (*Recorder, error) {
 				iv.values[name] = folded{avg: v[0], max: v[1], weight: v[2]}
 			}
 			r.rings[k][row.Slot] = iv
+		}
+	}
+	rows, err := st.Trends(ctx, dayTier)
+	if err != nil {
+		return nil, fmt.Errorf("trends: read the days: %w", err)
+	}
+	for _, row := range rows {
+		d := Total{Start: start(row.At, dayRound)}
+		if d.Start.Equal(row.At) && slotOf(d.Start, dayRound) == int64(row.Slot) && json.Unmarshal(row.Data, &d) == nil {
+			r.days[row.Slot] = d
 		}
 	}
 	return r, nil
@@ -191,6 +202,14 @@ func (r *Recorder) Flush(ctx context.Context) error {
 func (r *Recorder) takeDirty() []store.TrendRow {
 	rows := make([]store.TrendRow, 0, len(r.dirty))
 	for key := range r.dirty {
+		if key.round == dayTier {
+			d := r.days[key.slot]
+			d.Zones = most(d.Zones)
+			if b, err := json.Marshal(d); err == nil {
+				rows = append(rows, store.TrendRow{Tier: dayTier, Slot: int(key.slot), At: d.Start, Data: b})
+			}
+			continue
+		}
 		iv := r.rings[key.round][key.slot]
 		data := encoded{V: make(map[string][3]float64, len(iv.values))}
 		for name, f := range iv.values {
@@ -309,12 +328,13 @@ func (r *Recorder) View(now time.Time, rng Range, names []string) (View, error) 
 }
 
 // Run reads the registry every interval and adds what changed, until ctx is
-// done; then it writes what is still open. Every point it derives is handed
-// to observed as well, before it is added. A failed read or write is reported
-// and the next tick goes on.
+// done; then it writes what is still open. zones is asked for the queries of
+// each zone since it was last asked, and whether they are an estimate. Every
+// point Run derives is handed to observed as well, before it is added. A failed
+// read or write is reported and the next tick goes on.
 func (r *Recorder) Run(ctx context.Context, every time.Duration,
 	read func(time.Time) (metrics.Cumulative, error), files func() map[string]float64,
-	observed func(time.Time, Point), report func(error),
+	zones func() (map[string]float64, bool), observed func(time.Time, Point), report func(error),
 ) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
@@ -337,10 +357,13 @@ func (r *Recorder) Run(ctx context.Context, every time.Duration,
 				continue
 			}
 			p, ok := Derive(prev, cur, files())
+			last := prev
 			prev = cur
+			asked, estimated := zones()
 			if !ok {
 				continue
 			}
+			r.Count(last, cur, asked, estimated)
 			observed(cur.At, p)
 			// A write that failed for the stop is not a fault: the slots
 			// stay changed, and the flush above writes them.

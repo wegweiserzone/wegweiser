@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"reflect"
 	"runtime"
 	"testing"
 	"time"
@@ -119,5 +120,29 @@ func TestCumulativeLeavesOutWhatIsNotPublished(t *testing.T) {
 	}
 	if _, ok := c.Histograms["api.latency"]; ok {
 		t.Error("api.latency is there before any API request")
+	}
+}
+
+func TestHistogramsAddUp(t *testing.T) {
+	t.Parallel()
+	old := Histogram{Bounds: []float64{1, 4}, Counts: []uint64{10, 10, 0}, Sum: 30}
+	finer := Histogram{Bounds: []float64{1, 2, 4}, Counts: []uint64{0, 10, 0, 2}, Sum: 50}
+
+	got := old.Plus(finer)
+	want := Histogram{Bounds: []float64{1, 2, 4}, Counts: []uint64{10, 10, 10, 2}, Sum: 80}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the sum is %+v, want %+v", got, want)
+	}
+	if none := (Histogram{}).Plus(old); !reflect.DeepEqual(none, old) {
+		t.Errorf("nothing and %+v gave %+v", old, none)
+	}
+	if median, ok := got.Quantile(0.5); !ok || median != 1.6 {
+		t.Errorf("the median is %v (%v), want 1.6", median, ok)
+	}
+	if highest, _ := got.Quantile(0.99); highest != 4 {
+		t.Errorf("a rank above every bound gave %v, want the widest one", highest)
+	}
+	if _, ok := got.Since(got).Quantile(0.5); ok {
+		t.Error("a histogram that gained nothing has a median")
 	}
 }

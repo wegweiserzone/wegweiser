@@ -100,6 +100,21 @@ func TestTheListsSayWhoAskedForWhat(t *testing.T) {
 
 // The day is a promise about how long an address is held, so it has to go
 // whether or not anybody asks anything afterwards.
+func TestTheZonesAreHandedOverOnce(t *testing.T) {
+	t.Parallel()
+	ta, _ := tally(t)
+	ta.count([]dns.Event{asked("192.0.2.1", "a.example.com.", 0), asked("192.0.2.1", "elsewhere.invalid.", 5)}, 2)
+	ta.count([]dns.Event{asked("192.0.2.1", "b.example.com.", 0)}, 10)
+
+	zones, estimated := ta.TakeZones()
+	if len(zones) != 2 || zones["example.com."] != 11 || zones[""] != 1 || !estimated {
+		t.Errorf("got %v, estimated %v, want 11 for example.com and 1 for no zone, estimated", zones, estimated)
+	}
+	if zones, estimated = ta.TakeZones(); len(zones) != 0 || estimated {
+		t.Errorf("the second time gave %v, estimated %v, want nothing", zones, estimated)
+	}
+}
+
 func TestAClientIsForgottenAfterADay(t *testing.T) {
 	t.Parallel()
 	ta, c := tally(t)

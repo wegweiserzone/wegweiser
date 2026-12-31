@@ -7,7 +7,8 @@ an hour at ten seconds, a day at one minute, a week at fifteen minutes, a month 
 400 days at one day. The finest round lives in memory. The other four are a node-local table,
 `trends`, beside `node_settings`: no log snapshot carries it and no restore replaces it. It has
 3256 rows and never more, because each round has a fixed number of slots and a new interval
-takes the slot of the one that fell out of it. The API answers it at `GET /trends`, `weg trends`
+takes the slot of the one that fell out of it. What each day added up to is beside them, in at
+most 400 rows of the same kind ([D66](d66-a-report-looks-back-over-whole-days.md)). The API answers it at `GET /trends`, `weg trends`
 prints it, and the overview draws it.
 
 What is recorded is a fixed list: for DNS and the API, how much was asked, how much of it

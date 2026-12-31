@@ -253,6 +253,7 @@ func TestRunRecordsUntilStopped(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		r.Run(ctx, time.Millisecond, read, func() map[string]float64 { return nil },
+			func() (map[string]float64, bool) { return map[string]float64{"example.com.": 50}, false },
 			func(at time.Time, p Point) {
 				if !at.Equal(t0.Add(time.Duration(len(observed)+2) * time.Second)) {
 					t.Errorf("observed a point at %v, out of step", at)
@@ -275,6 +276,11 @@ func TestRunRecordsUntilStopped(t *testing.T) {
 	got := last(view(t, r, t0.Add(time.Duration(reads.Load())*time.Second), Hour, "dns.queries"))
 	if got.Avg == nil || *got.Avg != 50 {
 		t.Errorf("the last ten seconds read %+v, want 50 queries a second", got)
+	}
+	// The day counts the same queries, and takes the zones with the counters.
+	day := r.Days(t0, t0.Add(time.Second))[0]
+	if n := float64(len(observed) * 50); day.Counts["dns.queries"] != n || day.Zones["example.com."] != n {
+		t.Errorf("the day holds %v and %v, want %v queries in each", day.Counts, day.Zones, n)
 	}
 	// Stopping wrote what was still open.
 	if rows, err := st.Trends(t.Context(), 4); err != nil || len(rows) != 1 {
