@@ -246,6 +246,22 @@ jobs:
             echo "::endgroup::"
           done
 
+      # The deb's part of this is in scripts/systemd-test.sh. Podman, because it
+      # is made to run a container's own systemd, and a shared root because
+      # Rocky's cannot hand a service its credential without.
+      - name: weg setup from the rpm, under systemd
+        run: |
+          for image in docker.io/rockylinux/rockylinux:9 docker.io/library/fedora:latest; do
+            echo "::group::$image"
+            printf 'FROM %s\nRUN dnf -qy install systemd shadow-utils util-linux\n' "$image" | podman build -q -t with-systemd -
+            podman run -d --rm --privileged --systemd=always --name setup -v "$PWD:/src:ro" -w /src with-systemd \
+              sh -c 'mount --make-rshared / && exec /sbin/init'
+            until podman exec setup systemctl is-active --quiet multi-user.target; do sleep 1; done
+            podman exec setup sh -c 'rpm -i --nosignature dist/wegweiser-0.0.2-1.x86_64.rpm && sh scripts/setup-test.sh'
+            podman stop setup
+            echo "::endgroup::"
+          done
+
       # Ubuntu's container and cloud images have dpkg leave out /usr/share/doc,
       # and the package must not depend on anything there.
       - name: The deb where dpkg leaves out the documentation

@@ -4,8 +4,9 @@
 # 1 on a first installation and 2 or more on an upgrade.
 #
 # The service is never started from here. On Ubuntu and Fedora the default
-# ":53" cannot be bound beside systemd-resolved, and the configuration is the
-# administrator's to write first (docs/decisions/d54-installed-from-packages.md).
+# ":53" cannot be bound beside systemd-resolved, and what to do about it is a
+# question for weg setup to ask, not for a package script
+# (docs/decisions/d54-installed-from-packages.md).
 set -e
 
 case "$1" in
@@ -42,5 +43,6 @@ fi
 
 # A first installation, or one over a removal that left the unit disabled.
 if ! { [ -d /run/systemd/system ] && systemctl is-enabled --quiet wegweiser.service; }; then
-	echo "Edit $config, then start the server: systemctl enable --now wegweiser"
+	echo "Set the server up by answering a few questions: sudo weg setup"
+	echo "Or edit $config and start it: systemctl enable --now wegweiser"
 fi

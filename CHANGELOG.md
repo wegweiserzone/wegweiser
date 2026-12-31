@@ -65,6 +65,11 @@ public API is unstable and may change without a deprecation period.
 - `weg login --fingerprint` keeps the fingerprint with the login, so the commands that follow reach a
   server with a self-signed certificate without it.
 
+#### Packaging
+
+- The package points at `sudo weg setup` once it is installed, and purging the deb also removes the copy
+  of the old configuration that `weg setup` keeps.
+
 #### Web
 
 - In a year's *Report* each week has the same week of the year before marked across it.

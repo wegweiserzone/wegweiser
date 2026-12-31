@@ -120,8 +120,9 @@ echo ok
 
 echo "--- purging takes the configuration and keeps the database"
 dpkg -i "$new" >/tmp/systemd-test-dpkg.log 2>&1
-grep -q "enable --now" /tmp/systemd-test-dpkg.log ||
+grep -q "sudo weg setup" /tmp/systemd-test-dpkg.log ||
 	fail "installing again after a removal does not say how to start it"
+touch "$config.old"
 dpkg --purge wegweiser >/dev/null
 [ ! -e /etc/wegweiser ] || fail "purging left /etc/wegweiser"
 [ -f "$state/wegweiser.db" ] || fail "purging took the database"
@@ -132,6 +133,10 @@ dpkg -i "$new" >/dev/null
 cmp -s "$config" /usr/share/wegweiser/wegweiser.example.yaml || fail "$config is not the example"
 [ "$(stat -c '%a %U' "$config")" = "600 root" ] || fail "$config is $(stat -c '%a %U' "$config")"
 echo ok
+
+echo "--- weg setup"
+rm -rf /var/lib/wegweiser "$state"
+sh "$(dirname "$0")/setup-test.sh"
 
 echo "--- exposure"
 score=$(systemd-analyze security --offline=true "$unit" | tail -1 |
