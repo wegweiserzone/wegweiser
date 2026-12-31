@@ -49,6 +49,9 @@ type options struct {
 	// openBrowser sends a browser to an address. Nil runs $BROWSER or
 	// xdg-open; a test plays the browser itself.
 	openBrowser func(ctx context.Context, address string) error
+	// machine is the one weg setup works on. Nil is this one; a test hands in
+	// one of its own.
+	machine *machine
 	// ctx is the running command's, which an interrupt cancels. It is set
 	// before the command runs, for the work done before its first request,
 	// such as looking at a server's certificate (D55).
@@ -263,7 +266,7 @@ func newRootCommand(opts *options) *cobra.Command {
 			newTokenCommand(opts), newTSIGCommand(opts), newIDPCommand(opts), newSettingsCommand(opts),
 		}},
 		{"run", "Run a server:", []*cobra.Command{
-			newServeCommand(opts), newClusterCommand(opts), newCertificateCommand(opts), newConfigCommand(opts),
+			newSetupCommand(opts), newServeCommand(opts), newClusterCommand(opts), newCertificateCommand(opts), newConfigCommand(opts),
 		}},
 	}
 	for _, g := range groups {

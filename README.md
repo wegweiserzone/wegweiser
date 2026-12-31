@@ -79,6 +79,11 @@ $ podman run --rm --cap-add=NET_BIND_SERVICE -p 53:53/udp -p 53:53/tcp -p 8053:8
 
 `--cap-add=NET_BIND_SERVICE` is what binding port 53 needs; the server never wants root.
 
+There are [packages](https://wegweiser.zone/docs/deployment/) for Debian, Ubuntu, Fedora and RHEL as
+well, with a service for systemd. `sudo weg setup` then asks what it has to know, from the address to
+answer on to the first zone, and ends with a running server. On further machines it joins them to a
+cluster.
+
 ### First start
 
 Run it somewhere writable, on ports that need no capability at all:

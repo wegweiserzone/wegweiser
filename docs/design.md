@@ -119,7 +119,9 @@ mistake on the command line exits 2, a failure 1, an interrupt 130.
 ### Asking
 
 A command that destroys asks first and takes `--yes` to skip the question. With no terminal to
-ask on, it refuses and names `--yes`.
+ask on, it refuses and names `--yes`. `weg setup` asks for everything it needs, with the answer Enter
+takes in brackets, and changes nothing before a last yes
+([D69](decisions/d69-a-server-is-set-up-by-answering.md)).
 
 ### Secrets
 

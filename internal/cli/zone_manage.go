@@ -420,28 +420,8 @@ func runZoneCreate(
 		Mailbox:   z.Soa.Mailbox,
 	}
 
-	// The address records are a second commit rather than part of the first.
-	// Creating a zone and putting a record in it are two changes, and the
-	// journal saying so is what makes either of them revertible on its own.
-	for _, addr := range addrs {
-		typ := "A"
-		if strings.Contains(addr, ":") {
-			typ = "AAAA"
-		}
-		rec, rerr := client.CreateRecordWithResponse(ctx, z.Id, nil, gen.CreateRecord{
-			Name: z.Soa.PrimaryNs,
-			Type: typ,
-			Data: addr,
-		})
-		if rerr != nil {
-			return rerr
-		}
-		if rec.JSON201 == nil {
-			return apiError(rec.HTTPResponse.StatusCode, rec.Body)
-		}
-		created.NameServer = append(created.NameServer,
-			fmt.Sprintf("%s %s %s", rec.JSON201.Record.Name, rec.JSON201.Record.Type,
-				rec.JSON201.Record.Data))
+	if created.NameServer, err = addNameServer(ctx, client, z, addrs); err != nil {
+		return err
 	}
 
 	return opts.Printer().Print(created, func(w io.Writer) error {
@@ -467,6 +447,35 @@ func runZoneCreate(
 		_, werr := fmt.Fprintf(w, "it is answering now; `weg record add` puts something in it\n")
 		return werr
 	})
+}
+
+// addNameServer writes the address records of a new zone's primary name server.
+//
+// They are a second commit rather than part of the first. Creating a zone and
+// putting a record in it are two changes, and the journal saying so is what
+// makes either of them revertible on its own.
+func addNameServer(ctx context.Context, client *gen.ClientWithResponses, z *gen.Zone, addrs []string) ([]string, error) {
+	var written []string
+	for _, addr := range addrs {
+		typ := "A"
+		if strings.Contains(addr, ":") {
+			typ = "AAAA"
+		}
+		rec, err := client.CreateRecordWithResponse(ctx, z.Id, nil, gen.CreateRecord{
+			Name: z.Soa.PrimaryNs,
+			Type: typ,
+			Data: addr,
+		})
+		if err != nil {
+			return written, err
+		}
+		if rec.JSON201 == nil {
+			return written, apiError(rec.HTTPResponse.StatusCode, rec.Body)
+		}
+		written = append(written, fmt.Sprintf("%s %s %s",
+			rec.JSON201.Record.Name, rec.JSON201.Record.Type, rec.JSON201.Record.Data))
+	}
+	return written, nil
 }
 
 // mailbox turns what a person types into the RNAME of RFC 1035 §3.3.13.

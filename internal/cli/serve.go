@@ -668,7 +668,7 @@ func apiURLFor(addr string) string {
 	if err != nil {
 		return "https://" + addr
 	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
 		return "http://" + net.JoinHostPort("127.0.0.1", port)
 	}
 	if isLoopback(host) {

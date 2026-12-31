@@ -145,7 +145,8 @@ SQLite persistence with journal; DNS cookies, with a query carrying none refused
 server is under load ([D35](decisions/d35-cookieless-under-load.md),
 [D38](decisions/d38-under-load-is-what-the-kernel-says.md)); REST API with token auth, and
 accounts signed in through OpenID Connect and LDAP providers
-([D51](decisions/d51-accounts-come-from-an-identity-provider.md)); CLI core commands; GUI with zone overview, record editor and live query stream; Prometheus
+([D51](decisions/d51-accounts-come-from-an-identity-provider.md)); CLI core commands, and a guided setup
+of the server on its own machine ([D69](decisions/d69-a-server-is-set-up-by-answering.md)); GUI with zone overview, record editor and live query stream; Prometheus
 metrics and `/healthz`; trends of what the server did, kept by every member for a year
 ([D59](decisions/d59-a-server-keeps-its-own-trends.md)), and findings of what in them is wrong
 ([D60](decisions/d60-a-server-says-when-something-is-wrong.md)); who asked for what, kept for a

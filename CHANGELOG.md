@@ -26,6 +26,12 @@ public API is unstable and may change without a deprecation period.
 
 #### CLI
 
+- `sudo weg setup` leads from an installed package to a server that answers. It asks where to answer
+  and for whom, for the first zone and the networks whose reverse entries belong here, and for the
+  servers around it. It shows what it will change, asks once, writes the configuration, starts the
+  service, signs `weg` in and creates the zones. The first server of a cluster ends with a code that
+  the others join with. Run again, it starts from what is set now, and a start that fails puts the old
+  configuration back.
 - `weg login --token` keeps an API token until `weg logout`, in the file only you can read that
   sessions are kept in. The commands that follow need neither `--token` nor `WEG_TOKEN`.
 - `weg settings set --proxies` names them, and `weg settings show` lists them.
