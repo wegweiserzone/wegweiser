@@ -142,6 +142,45 @@ func TestALeaderWaitsForTheLogOnce(t *testing.T) {
 	}
 }
 
+// A leader that loses the lead while a batch is on its way to the others cannot
+// know whether the next one will commit it, and says so.
+func TestAWriteTheLeadIsLostInIsUnconfirmed(t *testing.T) {
+	t.Parallel()
+	a, b := startAlone(t, "a"), startMember(t, "b")
+	if err := a.node.AddVoter(b.id, b.addr); err != nil {
+		t.Fatalf("AddVoter: %v", err)
+	}
+	propose(t, a, "example.com.")
+
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		b.stop(t)
+	}()
+	// One write after the other, so that one is under way when b goes.
+	var err error
+	for i := 0; err == nil; i++ {
+		err = a.node.Propose(t.Context(), zoneBatch(t, a.applier, fmt.Sprintf("z%d.example.", i)))
+	}
+	<-stopped
+	if !errors.Is(err, ErrUnconfirmed) {
+		t.Errorf("a write the lead was lost in = %v, want it said to be unconfirmed", err)
+	}
+}
+
+// A lead lost before anything was planned leaves nothing in doubt.
+func TestAWaitTheLeadIsLostInIsNotFromTheLeader(t *testing.T) {
+	t.Parallel()
+	a, b := startAlone(t, "a"), startMember(t, "b")
+	if err := a.node.AddVoter(b.id, b.addr); err != nil {
+		t.Fatalf("AddVoter: %v", err)
+	}
+	b.stop(t)
+	if err := a.node.Settle(t.Context()); !errors.Is(err, ErrNotLeader) {
+		t.Errorf("Settle while the lead is lost = %v, want it refused as not from the leader", err)
+	}
+}
+
 // handedOver is how soon after its leader stops another member has to lead.
 // Without a hand-over nobody stands for election before a heartbeat timeout
 // has passed, so half of one tells the two apart.

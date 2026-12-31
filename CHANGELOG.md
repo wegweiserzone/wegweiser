@@ -24,6 +24,9 @@ public API is unstable and may change without a deprecation period.
   written no longer puts its outdated change into the cluster's log. That change could be applied
   nowhere, so one member after another left the cluster until no majority was left to write. Such a
   write is now answered with a 503, and nothing is written.
+- A write that is under way when the leader loses the lead is answered with a 503 rather than a 500.
+  If the change was already on its way to the other members, the answer says that it may have been
+  made all the same: the next leader decides that.
 
 ## [0.16.0] - 2026-12-31
 

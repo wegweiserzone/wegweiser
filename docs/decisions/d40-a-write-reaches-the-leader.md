@@ -67,4 +67,6 @@ other. A member that is not leading hands such a request to the leader whole, bo
 with its credential taken out and the caller it authenticated put in a header that only the
 cluster port reads. A member that has left the cluster the way
 [D29](d29-a-node-that-cannot-apply.md) describes refuses the write rather than forwarding it,
-because what it answers afterwards would not show the change.
+because what it answers afterwards would not show the change. A leader that loses the lead before
+the others have confirmed a change answers with 503 too, and says that the change may have been
+made or not, because the next leader decides that.

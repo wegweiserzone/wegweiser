@@ -37,6 +37,10 @@ const (
 // cue to forward the write (docs/decisions/d40-a-write-reaches-the-leader.md).
 var ErrNotLeader = errors.New("cluster: this member is not the leader")
 
+// ErrUnconfirmed is a change that was in the log when this member lost the
+// lead. The next leader commits it or drops it, and this one cannot tell.
+var ErrUnconfirmed = errors.New("cluster: this member lost the lead before the change was confirmed")
+
 // ErrMember is a cluster started on a node that is in one already. A cluster
 // is started once, by one node (docs/decisions/d44-starting-and-joining.md).
 var ErrMember = errors.New("cluster: this node is a cluster member already")
@@ -331,7 +335,8 @@ func (n *Node) Settle(ctx context.Context) error {
 		timeout = time.Until(deadline)
 	}
 	if err := n.raft.Barrier(timeout).Error(); err != nil {
-		if errors.Is(err, raft.ErrNotLeader) {
+		// Lost during the wait or before it: nothing has been planned yet.
+		if errors.Is(err, raft.ErrNotLeader) || errors.Is(err, raft.ErrLeadershipLost) {
 			return ErrNotLeader
 		}
 		return fmt.Errorf("cluster: wait for the log to be applied here: %w", err)
@@ -480,10 +485,7 @@ func (n *Node) membership(change func() raft.IndexFuture) error {
 		return err
 	}
 	if err := change().Error(); err != nil {
-		if errors.Is(err, raft.ErrNotLeader) {
-			return ErrNotLeader
-		}
-		return fmt.Errorf("cluster: change the membership: %w", err)
+		return fmt.Errorf("cluster: change the membership: %w", whileLeading(err))
 	}
 	return nil
 }
@@ -521,10 +523,7 @@ func (n *Node) Propose(ctx context.Context, b *apply.Batch) error {
 		if s, ok := n.Stalled(); ok {
 			return s.Err()
 		}
-		if errors.Is(err, raft.ErrNotLeader) {
-			return ErrNotLeader
-		}
-		return fmt.Errorf("cluster: propose the batch: %w", err)
+		return fmt.Errorf("cluster: propose the batch: %w", whileLeading(err))
 	}
 	switch r := f.Response().(type) {
 	case error:
@@ -533,6 +532,18 @@ func (n *Node) Propose(ctx context.Context, b *apply.Batch) error {
 		apply.CarriedOut(ctx, time.Duration(r))
 	}
 	return nil
+}
+
+// whileLeading tells a change that never reached the log from one that was in
+// it when this member lost the lead.
+func whileLeading(err error) error {
+	switch {
+	case errors.Is(err, raft.ErrNotLeader):
+		return ErrNotLeader
+	case errors.Is(err, raft.ErrLeadershipLost):
+		return ErrUnconfirmed
+	}
+	return err
 }
 
 // Member is the identifier this node is a member by, and the address the

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -58,6 +59,8 @@ func (m *member) Remove(id string) error {
 	case "ns2":
 		m.removed = append(m.removed, id)
 		return nil
+	case "ns3":
+		return fmt.Errorf("cluster: change the membership: %w", cluster.ErrUnconfirmed)
 	}
 	return cluster.ErrNoMember
 }
@@ -206,7 +209,8 @@ func TestRemoveClusterMember(t *testing.T) {
 		want int
 	}{
 		{"nobody", http.StatusNotFound},
-		{"ns1", http.StatusConflict}, // the only voter
+		{"ns1", http.StatusConflict},           // the only voter
+		{"ns3", http.StatusServiceUnavailable}, // the lead was lost meanwhile
 	} {
 		if resp := h.do(http.MethodDelete, "/cluster/members/"+tc.id, nil); resp.StatusCode != tc.want {
 			t.Errorf("removing %s is %d, want %d", tc.id, resp.StatusCode, tc.want)
