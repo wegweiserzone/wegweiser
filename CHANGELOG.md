@@ -8,7 +8,14 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+#### Server and API
+
+- A leader that lost the lead in the middle of a write and won it back after another member had
+  written no longer puts its outdated change into the cluster's log. That change could be applied
+  nowhere, so one member after another left the cluster until no majority was left to write. Such a
+  write is now answered with a 503, and nothing is written.
 
 ## [0.16.0] - 2026-12-31
 

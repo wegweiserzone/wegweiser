@@ -138,9 +138,7 @@ func TestAMemberThatStartsAClusterLeadsIt(t *testing.T) {
 	}
 	waitFor(t, "a to lead", a.node.IsLeader)
 
-	if err := a.node.Propose(t.Context(), zoneBatch(t, a.applier, "example.com.")); err != nil {
-		t.Fatalf("Propose: %v", err)
-	}
+	propose(t, a, "example.com.")
 	if got := zonesIn(t, a.store); got != 1 {
 		t.Errorf("the leader holds %d zones after the proposal, want 1", got)
 	}
@@ -165,9 +163,7 @@ func TestAChangeReachesEveryMember(t *testing.T) {
 		}
 	}
 
-	if err := a.node.Propose(t.Context(), zoneBatch(t, a.applier, "example.com.")); err != nil {
-		t.Fatalf("Propose: %v", err)
-	}
+	propose(t, a, "example.com.")
 	for _, m := range []*member{b, c} {
 		waitFor(t, fmt.Sprintf("the zone to reach %s", m.id), func() bool { return zonesIn(t, m.store) == 1 })
 		waitFor(t, fmt.Sprintf("%s to know who leads", m.id), func() bool {
@@ -207,9 +203,7 @@ func TestAMemberThatCannotApplyLeavesAndTheRestGoOn(t *testing.T) {
 	waitFor(t, "c to catch up", func() bool { return appliedIn(t, c.store) >= appliedIn(t, a.store) })
 	flaky.failures.Store(1_000_000)
 
-	if err := a.node.Propose(t.Context(), zoneBatch(t, a.applier, "one.example.")); err != nil {
-		t.Fatalf("Propose while c is failing: %v", err)
-	}
+	propose(t, a, "one.example.")
 	waitFor(t, "c to stall", func() bool { _, ok := c.node.Stalled(); return ok })
 
 	// Leaving is Raft stopping on c, not merely c refusing to apply.
@@ -228,9 +222,7 @@ func TestAMemberThatCannotApplyLeavesAndTheRestGoOn(t *testing.T) {
 	}
 
 	// Two of three is still a quorum, and the cluster does not wait for c.
-	if err := a.node.Propose(t.Context(), zoneBatch(t, a.applier, "two.example.")); err != nil {
-		t.Fatalf("Propose after c left: %v", err)
-	}
+	propose(t, a, "two.example.")
 	waitFor(t, "both zones to reach b", func() bool { return zonesIn(t, b.store) == 2 })
 	if got := zonesIn(t, c.store); got != 0 {
 		t.Errorf("c holds %d zones, want none past the entry it stopped at", got)

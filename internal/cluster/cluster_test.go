@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -12,8 +13,12 @@ import (
 // cluster does over time: losing its leader, taking on a member late, and a
 // member coming back from a restart.
 
+// propose waits for the log, plans and proposes, as the applier does.
 func propose(t *testing.T, m *member, apex string) {
 	t.Helper()
+	if err := m.node.Settle(t.Context()); err != nil {
+		t.Fatalf("Settle on %s: %v", m.id, err)
+	}
 	if err := m.node.Propose(t.Context(), zoneBatch(t, m.applier, apex)); err != nil {
 		t.Fatalf("Propose %s on %s: %v", apex, m.id, err)
 	}
@@ -88,6 +93,40 @@ func TestTheClusterOutlivesItsLeader(t *testing.T) {
 	propose(t, next, "two.example.")
 	holds(t, b, 2)
 	holds(t, c, 2)
+}
+
+// handOver makes to the leader in place of from.
+func handOver(t *testing.T, from, to *member) {
+	t.Helper()
+	waitFor(t, to.id+" to take the lead", func() bool {
+		// Refused while to is a few entries behind, so asked again.
+		err := from.node.raft.LeadershipTransferToServer(raft.ServerID(to.id), raft.ServerAddress(to.addr)).Error()
+		return err == nil || to.node.IsLeader()
+	})
+	waitFor(t, to.id+" to lead", to.node.IsLeader)
+}
+
+// D65: a member that loses the lead while it plans may win it back after
+// another one has written. Its plan would then fail on every member at once,
+// and a member that cannot apply an entry leaves the cluster (D29).
+func TestAPlanFromBeforeTheLeadWasLostIsRefused(t *testing.T) {
+	t.Parallel()
+	a, b, c := threeVoters(t)
+	if err := a.node.Settle(t.Context()); err != nil {
+		t.Fatalf("Settle: %v", err)
+	}
+	stale := zoneBatch(t, a.applier, "two.example.")
+	handOver(t, a, b)
+	propose(t, b, "two.example.")
+	handOver(t, b, a)
+
+	if err := a.node.Propose(t.Context(), stale); !errors.Is(err, ErrNotLeader) {
+		t.Errorf("a plan from an earlier term = %v, want it refused as not from the leader", err)
+	}
+	propose(t, a, "three.example.")
+	for _, m := range []*member{a, b, c} {
+		holds(t, m, 3)
+	}
 }
 
 // handedOver is how soon after its leader stops another member has to lead.

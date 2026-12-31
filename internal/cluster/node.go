@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hashicorp/raft"
@@ -113,6 +114,8 @@ type Node struct {
 	// started is when this member came up, the silence a member counts until it
 	// first hears from a leader.
 	started time.Time
+	// settled is the last term [Node.Settle] has waited in.
+	settled atomic.Uint64
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -317,12 +320,16 @@ func (n *Node) Settle(ctx context.Context) error {
 	if deadline, ok := ctx.Deadline(); ok {
 		timeout = time.Until(deadline)
 	}
+	// Read before the wait, so that a term which begins during it counts as one
+	// nobody has waited in.
+	term := n.raft.CurrentTerm()
 	if err := n.raft.Barrier(timeout).Error(); err != nil {
 		if errors.Is(err, raft.ErrNotLeader) {
 			return ErrNotLeader
 		}
 		return fmt.Errorf("cluster: wait for the log to be applied here: %w", err)
 	}
+	n.settled.Store(term)
 	return nil
 }
 
@@ -476,6 +483,10 @@ func (n *Node) membership(change func() raft.IndexFuture) error {
 
 // Propose puts a batch into the log and waits until this member has applied
 // it. Only the leader takes one; anywhere else it fails with [ErrNotLeader].
+// So does a batch planned before this member lost the lead, though it leads
+// again: another member may have written in between, and the batch would then
+// fail on every member at once
+// (docs/decisions/d65-a-leader-waits-for-the-log-once.md).
 //
 // A member that has stalled refuses it with an error saying that this member
 // is behind, rather than that the cluster is.
@@ -495,6 +506,9 @@ func (n *Node) Propose(ctx context.Context, b *apply.Batch) error {
 		timeout = time.Until(deadline)
 	}
 
+	if n.raft.CurrentTerm() != n.settled.Load() {
+		return ErrNotLeader
+	}
 	f := n.raft.Apply(data, timeout)
 	if err := f.Error(); err != nil {
 		if s, ok := n.Stalled(); ok {
