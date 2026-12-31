@@ -8,7 +8,20 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+#### Server and API
+
+- A year's report is compared with the year before. For that every server keeps what each day added
+  up to for 800 days instead of 400, and its findings as long, 2000 at most. The first comparison is
+  there once both years were recorded.
+- A report leaves out the comparison where one in thirty of the days before or more was not
+  recorded. For a year that leaves room for twelve, and for 7 and 30 days it stays at none.
+- `GET /findings` and `weg findings --since` reach back 800 days.
+
+#### Web
+
+- In a year's *Report* each week has the same week of the year before marked across it.
 
 ## [0.17.0] - 2026-12-31
 

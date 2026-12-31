@@ -67,6 +67,11 @@ test("a year is drawn by the week, at the mean of the days that were recorded", 
   const month = report("30d", 30, () => 1000);
   month.before = period(30, 30, (i) => (i % 2 ? 100 : 300));
   expect(new Set(queriesADay(month).series[1]!.avg)).toEqual(new Set([200]));
+
+  // A week of the year before has every weekday, so it is the mark on its own.
+  const years = report("1y", 365, () => 1000);
+  years.before = period(365, 365, (i) => (i < 8 ? 100 : 300));
+  expect(queriesADay(years).series[1]!.avg.slice(0, 3)).toEqual([100, 300, 300]);
 });
 
 test("a change and a time are said the way a person would", () => {

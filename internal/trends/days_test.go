@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wegweiserzone/wegweiser/internal/metrics"
+	"github.com/wegweiserzone/wegweiser/internal/store"
 )
 
 // counted is a reading at a moment, after n queries of which bad were wrong
@@ -85,16 +86,76 @@ func TestAFinishedDayKeepsItsHundredLargestZones(t *testing.T) {
 		t.Errorf("a finished day holds %d zones, want the 100 largest", len(got))
 	}
 
-	// A year on, the day's slot belongs to another one.
-	year := at.Add(400 * 24 * time.Hour)
-	r.Count(counted(year, 0, 0), counted(year.Add(10*time.Second), 5, 0), nil, false)
-	if d := r.Days(at, at.Add(time.Second))[0]; d.Seconds != 0 {
-		t.Errorf("a day whose slot was taken over still reads %+v", d)
+	// Two years on the day is still there, and then its slot is another's.
+	for _, on := range []struct {
+		days  int
+		there bool
+	}{{2 * 365, true}, {800, false}} {
+		later := at.AddDate(0, 0, on.days)
+		r.Count(counted(later, 0, 0), counted(later.Add(10*time.Second), 5, 0), nil, false)
+		if d := r.Days(at, at.Add(time.Second))[0]; (d.Seconds > 0) != on.there {
+			t.Errorf("%d days on, the day reads %v s, there: %v", on.days, d.Seconds, on.there)
+		}
 	}
 	if err := r.Flush(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if rows, err := st.Trends(t.Context(), dayTier); err != nil || len(rows) != 2 {
-		t.Errorf("%d days are stored (%v), want the two that hold something", len(rows), err)
+	if rows, err := st.Trends(t.Context(), dayTier); err != nil || len(rows) != 3 {
+		t.Errorf("%d days are stored (%v), want the three that hold something", len(rows), err)
+	}
+}
+
+// 0.17.0 kept 400 days in as many slots (D67).
+func TestTheDaysOfAnOlderVersionAreMoved(t *testing.T) {
+	t.Parallel()
+	_, st := newRecorder(t)
+	first := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	const kept = 400
+	want := 0.0
+	if err := st.Update(t.Context(), func(tx store.Tx) error {
+		for i := range kept {
+			at := first.AddDate(0, 0, i)
+			want += float64(i + 1)
+			if err := tx.PutTrend(t.Context(), store.TrendRow{
+				Tier: dayTier, Slot: int(at.Unix() / 86400 % kept), At: at,
+				Data: fmt.Appendf(nil, `{"seconds":86400,"counts":{"dns.queries":%d},"times":{},"zones":{}}`, i+1),
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	last := first.AddDate(0, 0, kept-1)
+	for _, start := range []string{"the first start", "the next one"} {
+		r, err := Open(t.Context(), st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := 0.0
+		for i, d := range r.Days(first, last.AddDate(0, 0, 1)) {
+			if d.Seconds == 0 {
+				t.Errorf("%s has lost day %d", start, i)
+			}
+			got += d.Counts["dns.queries"]
+		}
+		if got != want {
+			t.Errorf("%s reads %v queries, want %v", start, got, want)
+		}
+		// The last day goes on, and what the older version left of it is not
+		// what the next start reads. The days after it take the slots the older
+		// ones were moved from.
+		at := last.Add(12 * time.Hour)
+		r.Count(counted(at, 0, 0), counted(at.Add(10*time.Second), 1000, 0), nil, false)
+		want += 1000
+		for i := range kept {
+			at := last.AddDate(0, 0, i+1)
+			r.Count(counted(at, 0, 0), counted(at.Add(10*time.Second), 1, 0), nil, false)
+		}
+		if err := r.Flush(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

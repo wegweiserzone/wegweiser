@@ -75,16 +75,26 @@ func (s *Server) GetReport(
 		}
 		addReports(&report, theirs)
 	}
-	// Days nobody was there to count would make any other look busy.
-	if slices.ContainsFunc(report.Before.Days, func(d gen.ReportDay) bool {
-		return d.Recorded < int(aDay.Seconds()/2)
-	}) {
+	if !wellRecorded(report.Before.Days) {
 		report.Before = nil
 	}
 	if report.Changes, err = s.changesOver(ctx, from, to); err != nil {
 		return nil, internal(err)
 	}
 	return gen.GetReport200JSONResponse(report), nil
+}
+
+// wellRecorded says whether enough was recorded of days to set others beside
+// them. One nobody was there to count makes the others look busy, so fewer than
+// one in thirty may be missing.
+func wellRecorded(days []gen.ReportDay) bool {
+	missing := 0
+	for _, d := range days {
+		if d.Recorded < int(aDay.Seconds()/2) {
+			missing++
+		}
+	}
+	return missing*30 < len(days)
 }
 
 // ownReport is what this member alone did from from on and before to, and in as

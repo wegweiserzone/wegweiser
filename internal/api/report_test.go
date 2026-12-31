@@ -159,6 +159,56 @@ func TestAReportComparesWithNothingItHasNotSeen(t *testing.T) {
 	}
 }
 
+// docs/decisions/d67-a-year-is-compared-with-the-one-before.md
+func TestAYearIsComparedThoughSomeOfItsDaysAreMissing(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		missing int
+		before  int
+	}{{12, 353}, {13, -1}} {
+		h := newHarness(t, func(cfg *Config) {
+			rec, err := trends.Open(t.Context(), cfg.Store)
+			if err != nil {
+				t.Fatalf("open the trends: %v", err)
+			}
+			cfg.Trends = rec
+			cfg.Now = func() time.Time { return newYearsEve }
+			reading := func(at time.Time, n float64) metrics.Cumulative {
+				return metrics.Cumulative{At: at, Counters: map[string]float64{"dns.queries": n}}
+			}
+			for ago := 2 * 365; ago >= 1; ago-- {
+				// One day in twenty of the year before, until there are enough.
+				if back := 2*365 - ago; back%20 == 0 && back/20 < c.missing {
+					continue
+				}
+				start := newYearsEve.Truncate(24*time.Hour).AddDate(0, 0, -ago)
+				rec.Count(reading(start, 0), reading(start.Add(24*time.Hour-time.Second), 1), nil, false)
+			}
+			w, err := findings.Open(t.Context(), cfg.Store)
+			if err != nil {
+				t.Fatalf("open the findings: %v", err)
+			}
+			cfg.Findings = w
+			old := newYearsEve.AddDate(0, 0, -500)
+			f := &findings.Finding{Rule: "storage.low", Severity: "warn", Started: old, Seen: old.Add(time.Hour), Ended: new(old.Add(time.Hour))}
+			if err := cfg.Store.Update(t.Context(), func(tx store.Tx) error { return tx.PutFinding(t.Context(), f) }); err != nil {
+				t.Fatalf("put a finding: %v", err)
+			}
+		})
+		var got gen.Report
+		h.decode(h.do(http.MethodGet, "/report?range=1y", nil), http.StatusOK, &got)
+		if got.Period.Queries != 365 {
+			t.Errorf("%d queries in the year, want one a day", got.Period.Queries)
+		}
+		switch {
+		case c.before < 0 && got.Before != nil:
+			t.Errorf("with %d days missing there are %d queries before, want no comparison", c.missing, got.Before.Queries)
+		case c.before >= 0 && (got.Before == nil || got.Before.Queries != c.before || got.Before.Findings != 1):
+			t.Errorf("with %d days missing before is %+v, want %d queries and a finding", c.missing, got.Before, c.before)
+		}
+	}
+}
+
 func TestAReportIsTheClustersSum(t *testing.T) {
 	t.Parallel()
 	leader := newLeading(t, worked(t, func(int) int { return 100 }), found(t))

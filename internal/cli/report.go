@@ -32,8 +32,7 @@ func newReportCommand(opts *options) *cobra.Command {
 			"and for how long, who changed how much, and how each member got through it.\n\n" +
 			"The days are those of UTC and today is not one of them, so a report reads\n" +
 			"the same all day. In a cluster it is the sum over every member. BEFORE is\n" +
-			"left out where one of those days was not recorded, and for a year, because\n" +
-			"days are kept for 400.\n\n" +
+			"left out where one in thirty of those days or more was not recorded.\n\n" +
 			"Nothing is sent anywhere. A cron job can mail what this prints.",
 		Args: usageArgs(cobra.NoArgs),
 		Example: "  weg report\n" +

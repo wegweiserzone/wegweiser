@@ -132,13 +132,13 @@ export interface paths {
          *     ends with the last whole day of UTC, so it reads the same until the
          *     next one is over.
          *
-         *     `before` is as many days before those. It is left out where one of them
-         *     was recorded for less than half its length, on every member, and for a
-         *     year, because the days are kept for 400.
+         *     `before` is as many days before those. It is left out where one in
+         *     thirty of them or more was recorded for less than half its length, on
+         *     every member.
          *
          *     In a cluster the member asked asks every other one, witnesses aside,
          *     and answers with the sum; `members` says which did not answer. Each
-         *     member keeps its own days, for 400 of them, from the first time it ran
+         *     member keeps its own days, for 800 of them, from the first time it ran
          *     a version that does.
          */
         get: operations["getReport"];
@@ -3444,7 +3444,7 @@ export interface operations {
             query?: {
                 /**
                  * @description How far back to list findings that have ended. Open ones are
-                 *     always listed. At most 400 days back; the default is a day.
+                 *     always listed. At most 800 days back; the default is a day.
                  */
                 since?: string;
             };

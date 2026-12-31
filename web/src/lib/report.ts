@@ -21,10 +21,10 @@ export function loadReport(range: ReportRange): Promise<Report> {
 
 /**
  * queriesADay is the queries of a report as a chart draws them: a point a day,
- * and in a year one a week, at the mean of its days. Beside a week each point
- * before is the same weekday; thirty days shift the weekdays, so beside those
- * it is the mean. The report's days are those of UTC, and start at midnight
- * here so that they keep their dates.
+ * and in a year one a week, at the mean of its days. Each point before is
+ * the same weekday, and in a year the same week; thirty days shift the
+ * weekdays, so beside those it is the mean. The report's days are those of
+ * UTC, and start at midnight here so that they keep their dates.
  */
 export function queriesADay(r: Report): Trends {
   const span = r.range === "1y" ? 7 : 1;
@@ -39,7 +39,7 @@ export function queriesADay(r: Report): Trends {
     return { name, unit: "", peak: false, avg: means, max: means };
   };
   const before = r.before && series("before", r.before);
-  if (before && r.range !== "7d") before.avg = before.max = before.avg.map(() => summarise(before).avg);
+  if (before && r.range === "30d") before.avg = before.max = before.avg.map(() => summarise(before).avg);
   const step = span * 86_400;
   const from = new Date(`${r.period.days[spare]!.day}T00:00`);
   return {

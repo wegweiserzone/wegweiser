@@ -14,10 +14,10 @@ import (
 )
 
 // How long findings are kept, and how many at most (D60). KeepFor is as long as
-// the days of a report are (D66), and also how far back GET /findings reaches.
+// the days of a report are (D67), and also how far back GET /findings reaches.
 const (
-	KeepFor    = 400 * 24 * time.Hour
-	keepAtMost = 1000
+	KeepFor    = 800 * 24 * time.Hour
+	keepAtMost = 2000
 )
 
 // window is a signal's last hour, for the rules that compare with it.

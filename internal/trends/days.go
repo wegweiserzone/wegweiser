@@ -10,13 +10,21 @@ import (
 )
 
 // The days are kept in the table of the rounds, under the index after the
-// last one, in the slots of the one-day round.
+// last one, for as long as a year needs to have the one before beside it
+// (docs/decisions/d67-a-year-is-compared-with-the-one-before.md).
 const (
 	dayRound = len(rounds) - 1
 	dayTier  = len(rounds)
+	daysKept = 800
 	// zonesKept is how many zones a finished day holds.
 	zonesKept = 100
 )
+
+// daySlot is where the day starting at s is kept.
+func daySlot(s time.Time) int64 {
+	n := s.Unix() / int64(rounds[dayRound].step/time.Second)
+	return ((n % daysKept) + daysKept) % daysKept
+}
 
 // Total is what a day of UTC added up to
 // (docs/decisions/d66-a-report-looks-back-over-whole-days.md). A round holds
@@ -76,7 +84,7 @@ func (r *Recorder) Count(prev, cur metrics.Cumulative, zones map[string]float64,
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s := start(cur.At, dayRound)
-	i := slotOf(s, dayRound)
+	i := daySlot(s)
 	if !r.days[i].Start.Equal(s) {
 		// The day before is over, and keeps only what is stored of it.
 		for j := range r.days {
@@ -96,7 +104,7 @@ func (r *Recorder) Days(from, to time.Time) []Total {
 	var out []Total
 	for at := start(from, dayRound); at.Before(to); at = at.Add(rounds[dayRound].step) {
 		d := Total{Start: at}
-		if kept := &r.days[slotOf(at, dayRound)]; kept.Start.Equal(at) {
+		if kept := &r.days[daySlot(at)]; kept.Start.Equal(at) {
 			d.Add(kept)
 		}
 		out = append(out, d)

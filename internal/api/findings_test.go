@@ -101,7 +101,7 @@ func TestFindingsSayWhatIsWrong(t *testing.T) {
 		t.Errorf("since after the disk recovered: %+v, want only the certificate", later.Findings)
 	}
 
-	tooFar := url.QueryEscape(now.Add(-401 * 24 * time.Hour).Format(time.RFC3339))
+	tooFar := url.QueryEscape(now.Add(-801 * 24 * time.Hour).Format(time.RFC3339))
 	h.decode(h.do(http.MethodGet, "/findings?since="+tooFar, nil), http.StatusBadRequest, nil)
 }
 

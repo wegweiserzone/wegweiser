@@ -255,9 +255,7 @@
       {#if recorded < now.days.length}
         Recorded on {recorded} of the {now.days.length}.
       {/if}
-      {#if report.range === "1y"}
-        A year has nothing beside it, because days are kept for 400.
-      {:else if !before}
+      {#if !before}
         There is no comparison, because the {long[report.range]} before were not recorded throughout.
       {/if}
     </p>

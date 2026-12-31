@@ -92,14 +92,14 @@ type Recorder struct {
 
 	mu     sync.Mutex
 	rings  [len(rounds)][]interval
-	days   []Total // one a slot of the one-day round
+	days   [daysKept]Total
 	dirty  map[slotKey]bool
 	minute time.Time // the interval of the minute round last added to
 }
 
 // Open reads back what the store kept of this node's trends.
 func Open(ctx context.Context, st store.Store) (*Recorder, error) {
-	r := &Recorder{st: st, dirty: map[slotKey]bool{}, days: make([]Total, rounds[dayRound].slots)}
+	r := &Recorder{st: st, dirty: map[slotKey]bool{}}
 	for k, rd := range rounds {
 		r.rings[k] = make([]interval, rd.slots)
 	}
@@ -130,8 +130,15 @@ func Open(ctx context.Context, st store.Store) (*Recorder, error) {
 	}
 	for _, row := range rows {
 		d := Total{Start: start(row.At, dayRound)}
-		if d.Start.Equal(row.At) && slotOf(d.Start, dayRound) == int64(row.Slot) && json.Unmarshal(row.Data, &d) == nil {
-			r.days[row.Slot] = d
+		i := daySlot(d.Start)
+		if !d.Start.Equal(row.At) || r.days[i].Start.After(d.Start) || json.Unmarshal(row.Data, &d) != nil {
+			continue
+		}
+		r.days[i] = d
+		if i != int64(row.Slot) {
+			// 0.17.0 had 400 slots, and the day that takes this one next is
+			// not the one that takes the day's own.
+			r.dirty[slotKey{dayTier, i}] = true
 		}
 	}
 	return r, nil
