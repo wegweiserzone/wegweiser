@@ -435,17 +435,6 @@ func runServe(
 	}
 	defer func() { err = errors.Join(err, shutdown(srv)) }()
 
-	// The first start mints an administrator token and shows it once. What is
-	// stored is its hash, so this is the only moment it exists in readable
-	// form (docs/decisions/ D5). A member never does: a token it minted would
-	// be one the cluster never issued (docs/decisions/ D32).
-	var secret string
-	if !replicating {
-		if secret, err = api.EnsureBootstrapToken(ctx, st, applier, time.Now()); err != nil {
-			return err
-		}
-	}
-
 	// An interface holding a nil node is not a nil interface, and the API
 	// tells "no cluster section" from "a member" by exactly that.
 	var member api.Cluster
@@ -548,6 +537,19 @@ func runServe(
 	if lerr != nil {
 		return fmt.Errorf("listen on %s for the API: %w", cfg.APIListen.Value, lerr)
 	}
+	// The first start mints an administrator token and shows it once. What is
+	// stored is its hash, so this is the only moment it exists in readable
+	// form (docs/decisions/ D5), and it comes after everything that can still
+	// fail: a start that ends here would take the token with it. A member never
+	// does: a token it minted would be one the cluster never issued
+	// (docs/decisions/ D32).
+	var secret string
+	if !replicating {
+		if secret, err = api.EnsureBootstrapToken(ctx, st, applier, time.Now()); err != nil {
+			return errors.Join(err, apiListener.Close())
+		}
+	}
+
 	httpSrv := &http.Server{
 		Handler: certs.Redirecting(handler, proxies, api.HealthPath),
 		// A header that never finishes arriving is how a connection is held

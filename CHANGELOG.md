@@ -21,6 +21,7 @@ public API is unstable and may change without a deprecation period.
 - `GET /auth/session` says in `via` which proxy the request came through, whether it is named, and
   what it says about the client.
 
+
 #### CLI
 
 - `weg settings set --proxies` names them, and `weg settings show` lists them.
@@ -59,6 +60,8 @@ public API is unstable and may change without a deprecation period.
   the same address. Behind a proxy on the same host that address is everybody's, so ten wrong
   tokens shut the interface for all who were signed in, and one more every six seconds kept it
   shut.
+- A first start that fails because the port for the API is taken no longer uses up the administrator
+  token. It was stored and never shown, and the next start printed none.
 
 #### Web
 

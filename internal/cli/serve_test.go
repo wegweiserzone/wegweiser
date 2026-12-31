@@ -337,6 +337,29 @@ func TestServeReportsAnUnusableDatabase(t *testing.T) {
 	}
 }
 
+// The token of a first start is shown once, so a start that fails before it gets
+// that far must not have made one: nobody would ever have seen it.
+func TestAFailedFirstStartLeavesTheTokenToTheNext(t *testing.T) {
+	t.Parallel()
+
+	held, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	path := filepath.Join(t.TempDir(), "weg.db")
+
+	var stdout, stderr syncBuffer
+	if code := Execute(t.Context(), []string{
+		"serve", "--listen", "127.0.0.1:0", "--api-listen", held.Addr().String(), "--db", path,
+	}, &stdout, &stderr); code != ExitError {
+		t.Fatalf("exit code = %d, want %d; stderr: %s", code, ExitError, stderr.String())
+	}
+
+	_, second := serving(t, "--db", path)
+	awaitStderr(t, second, api.TokenPrefix)
+}
+
 // TestServeRejectsAnUnusableAddress checks that a listen address which cannot
 // be bound is a failure and not a server that quietly answers nothing.
 func TestServeRejectsAnUnusableAddress(t *testing.T) {
