@@ -96,6 +96,10 @@ type Reader interface {
 	// events. The events of one commit are fetched by identifier.
 	ListCommits(ctx context.Context, f CommitFilter) (Page[*journal.Commit], error)
 
+	// CountCommits is how many commits were made from since on and before until,
+	// by zone, actor and source, in no particular order.
+	CountCommits(ctx context.Context, since, until time.Time) ([]CommitCount, error)
+
 	// TokenByHash resolves an API token by the SHA-256 of its secret. Unknown,
 	// revoked and expired tokens all return [ErrNotFound], so a caller cannot
 	// tell which of the three it hit.

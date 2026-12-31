@@ -8,6 +8,17 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
+### Added
+
+#### Server and API
+
+- `GET /report` reports on the last 7 or 30 whole days beside as many before, or on the last 365:
+  the queries and how they were answered, the zones asked for most, the API and the writes, what
+  went wrong and for how long, who changed how much, and how each member got through it. In a
+  cluster it is the sum over the members, and names those that did not answer. For it every server
+  keeps what each day added up to, for 400 days, with the queries of its hundred most asked zones
+  and no address or name. The first report covers the day of the upgrade, once that day is over.
+
 ### Changed
 
 #### Server and API

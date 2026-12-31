@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/wegweiserzone/wegweiser/internal/journal"
 	"github.com/wegweiserzone/wegweiser/internal/store"
@@ -117,6 +118,34 @@ func (r reader) ListCommits(ctx context.Context, f store.CommitFilter) (store.Pa
 	}
 	page.Items = commits
 	return page, nil
+}
+
+// CountCommits counts the commits of a time by zone, actor and source.
+func (r reader) CountCommits(ctx context.Context, since, until time.Time) (_ []store.CommitCount, err error) {
+	rows, err := r.q.QueryContext(ctx,
+		`SELECT zone_name, actor, source, count(*) FROM journal_commits
+		 WHERE created_at >= ? AND created_at < ? GROUP BY zone_name, actor, source`,
+		since.UnixMilli(), until.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+
+	var out []store.CommitCount
+	for rows.Next() {
+		var name, source string
+		var c store.CommitCount
+		err = rows.Scan(&name, &c.Actor, &source, &c.N)
+		if err != nil {
+			return nil, err
+		}
+		if c.Zone, err = zone.ParseName(name); err != nil {
+			return nil, err
+		}
+		c.Source = journal.Source(source)
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 // events reads one commit's events in their recorded order.

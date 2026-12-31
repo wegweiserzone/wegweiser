@@ -84,6 +84,14 @@ type RecordFilter struct {
 	Managed *bool
 }
 
+// CommitCount is how many commits one actor made in one zone through one source.
+type CommitCount struct {
+	Zone   zone.Name
+	Actor  string
+	Source journal.Source
+	N      int
+}
+
 // CommitFilter selects journal commits. A zero field is not a constraint.
 type CommitFilter struct {
 	Paging

@@ -320,6 +320,25 @@ func testJournal(t *testing.T, open Open) {
 			}
 		})
 
+		t.Run("counted over a time", func(t *testing.T) {
+			got, err := s.CountCommits(ctxOf(t), base.Add(time.Minute), base.Add(time.Hour))
+			if err != nil {
+				t.Fatalf("CountCommits: %v", err)
+			}
+			// The three after the first, each by its own actor, and not the
+			// one the time ends at.
+			n := 0
+			for _, c := range got {
+				if c.Zone != one.Name || c.Actor == "token-a" || c.Source == "" {
+					t.Errorf("counted %+v, which is outside the time or incomplete", c)
+				}
+				n += c.N
+			}
+			if len(got) != 3 || n != 3 {
+				t.Errorf("%d commits in %d groups, want three in three", n, len(got))
+			}
+		})
+
 		t.Run("one commit per page reaches the same list", func(t *testing.T) {
 			var paged []journal.CommitID
 			f := store.CommitFilter{ZoneID: one.ID, Paging: store.Paging{Limit: 1}}

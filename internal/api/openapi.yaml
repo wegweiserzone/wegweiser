@@ -208,6 +208,43 @@ paths:
               schema: { $ref: "#/components/schemas/ServerFindings" }
         default: { $ref: "#/components/responses/Problem" }
 
+  /report:
+    get:
+      operationId: getReport
+      tags: [metrics]
+      summary: Read a report on the last 7, 30 or 365 whole days
+      description: |
+        What the servers were asked and how they answered, the zones asked for
+        most, what went wrong, how much was changed and by whom, and how each
+        member got through it
+        (docs/decisions/d66-a-report-looks-back-over-whole-days.md). A report
+        ends with the last whole day of UTC, so it reads the same until the
+        next one is over.
+
+        `before` is as many days before those. It is left out where one of them
+        was recorded for less than half its length, on every member, and for a
+        year, because the days are kept for 400.
+
+        In a cluster the member asked asks every other one, witnesses aside,
+        and answers with the sum; `members` says which did not answer. Each
+        member keeps its own days, for 400 of them, from the first time it ran
+        a version that does.
+      parameters:
+        - name: range
+          in: query
+          description: How many days to report on.
+          schema:
+            type: string
+            enum: ["7d", "30d", "1y"]
+            default: "7d"
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+        default: { $ref: "#/components/responses/Problem" }
+
   /queries/top:
     get:
       operationId: getTopQueries
@@ -2241,6 +2278,151 @@ components:
           description: |
             What the stream is sampling at now. 1 is everything; 50 means one
             exchange in fifty is being sent.
+
+    Report:
+      type: object
+      description: What the servers did over a number of whole days.
+      required: [range, from, to, period, findings, changes, members]
+      properties:
+        range: { type: string, enum: ["7d", "30d", "1y"] }
+        from: { type: string, format: date-time, description: Where the first day begins. }
+        to: { type: string, format: date-time, description: Where the last day ends. }
+        period: { $ref: "#/components/schemas/ReportPeriod" }
+        before: { $ref: "#/components/schemas/ReportPeriod" }
+        findings:
+          type: array
+          description: What went wrong, one entry a rule and member, the critical first and then the longest.
+          items: { $ref: "#/components/schemas/ReportFinding" }
+        changes: { $ref: "#/components/schemas/ReportChanges" }
+        members:
+          type: array
+          description: What each member contributed. A single server is the only one, and has no name.
+          items: { $ref: "#/components/schemas/ReportMember" }
+
+    ReportPeriod:
+      type: object
+      description: What a number of days added up to, over every member.
+      required:
+        [days, queries, nxdomain, refused, servfail, dropped, requests, failed, signInsRefused, writes,
+         zones, estimated, findings, findingSeconds]
+      properties:
+        days:
+          type: array
+          description: Every day, the oldest first.
+          items: { $ref: "#/components/schemas/ReportDay" }
+        queries: { type: integer, description: The DNS queries answered. }
+        nxdomain: { type: integer, description: The answers that were NXDOMAIN. }
+        refused: { type: integer, description: The answers that were REFUSED. }
+        servfail: { type: integer, description: The answers that were SERVFAIL. }
+        dropped: { type: integer, description: The queries nothing was sent for. }
+        dnsLatency: { $ref: "#/components/schemas/ReportLatency" }
+        requests: { type: integer, description: The requests the API answered. }
+        failed: { type: integer, description: The requests answered with a 5xx. }
+        apiLatency: { $ref: "#/components/schemas/ReportLatency" }
+        signInsRefused:
+          type: integer
+          description: The requests whose token or password did not fit, or whose address had failed too often.
+        writes: { type: integer, description: The writes carried out. }
+        writeLatency: { $ref: "#/components/schemas/ReportLatency" }
+        zones:
+          type: array
+          description: |
+            The zones asked for most, a hundred at most. A member keeps the
+            hundred largest of each day, so a zone further down may read low.
+          items: { $ref: "#/components/schemas/ZoneQueryCount" }
+        estimated:
+          type: boolean
+          description: Whether the zones were partly scaled up from a share of the queries.
+        findings: { type: integer, description: How many findings there were. }
+        findingSeconds: { type: integer, description: 'How long they lasted, added up.' }
+
+    ReportDay:
+      type: object
+      required: [day, queries, recorded]
+      properties:
+        day: { type: string, format: date, description: 'The day, in UTC.' }
+        queries: { type: integer }
+        recorded:
+          type: integer
+          description: How many seconds of it the member that was there longest recorded.
+
+    ReportLatency:
+      type: object
+      description: |
+        How long answers took, in milliseconds, left out where there were none.
+        `counts` says how many lay up to each of the `bounds` and above the one
+        before, and has one entry more for those above the last. Added up over
+        members they give the percentiles of all of them.
+      required: [p50, p99, bounds, counts]
+      properties:
+        p50: { type: number, format: double }
+        p99: { type: number, format: double }
+        bounds: { type: array, items: { type: number, format: double } }
+        counts: { type: array, items: { type: integer } }
+
+    ReportFinding:
+      type: object
+      description: What one member found under one rule, however often.
+      required: [member, rule, severity, times, seconds, summary, last]
+      properties:
+        member:
+          type: [string, "null"]
+          description: The member that found it, null on a single server.
+          example: ns2
+        rule: { type: string, example: unusual.dns.nxdomain }
+        severity: { type: string, enum: [warn, crit], description: The worst it was. }
+        times: { type: integer }
+        seconds: { type: integer, description: How long it lasted within the period. }
+        summary: { type: string, description: What the longest of them said. }
+        last: { type: string, format: date-time, description: When the last of them started. }
+
+    ReportChanges:
+      type: object
+      description: The commits of the period.
+      required: [made, automatic, before, actors, zones]
+      properties:
+        made: { type: integer, description: What people and programs changed. }
+        automatic: { type: integer, description: 'What the server wrote on its own, such as the reverse entries that followed.' }
+        before: { type: integer, description: What was made in as many days before. }
+        actors:
+          type: array
+          description: Who made the most, ten at most.
+          items: { $ref: "#/components/schemas/ReportCount" }
+        zones:
+          type: array
+          description: Where the most were made, ten at most.
+          items: { $ref: "#/components/schemas/ReportCount" }
+
+    ReportCount:
+      type: object
+      required: [value, count]
+      properties:
+        value: { type: string, example: ci }
+        count: { type: integer }
+
+    ReportMember:
+      type: object
+      description: How one member got through the period. A value it did not record is left out.
+      required: [member, recorded, queries]
+      properties:
+        member: { type: [string, "null"], example: ns1 }
+        trouble: { type: string, description: 'Why it is not in the report, where it is not.' }
+        recorded: { type: number, format: double, description: 'How much of the period it recorded, in percent.' }
+        queries: { type: integer }
+        peak: { type: number, format: double, description: 'The most queries a second, over ten seconds.' }
+        peakDay: { type: string, format: date, description: The day of the peak. }
+        cpu: { type: number, format: double, description: 'The most of one core it used, in percent.' }
+        memory: { type: number, format: double, description: 'The most memory it held, in bytes.' }
+        database: { $ref: "#/components/schemas/ReportSpan" }
+        free: { $ref: "#/components/schemas/ReportSpan" }
+
+    ReportSpan:
+      type: object
+      description: A size in bytes, on the first day it was recorded and on the last.
+      required: [first, last]
+      properties:
+        first: { type: number, format: double }
+        last: { type: number, format: double }
 
     TopQueries:
       type: object

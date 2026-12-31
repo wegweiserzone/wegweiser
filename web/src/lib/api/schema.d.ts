@@ -116,6 +116,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a report on the last 7, 30 or 365 whole days
+         * @description What the servers were asked and how they answered, the zones asked for
+         *     most, what went wrong, how much was changed and by whom, and how each
+         *     member got through it
+         *     (docs/decisions/d66-a-report-looks-back-over-whole-days.md). A report
+         *     ends with the last whole day of UTC, so it reads the same until the
+         *     next one is over.
+         *
+         *     `before` is as many days before those. It is left out where one of them
+         *     was recorded for less than half its length, on every member, and for a
+         *     year, because the days are kept for 400.
+         *
+         *     In a cluster the member asked asks every other one, witnesses aside,
+         *     and answers with the sum; `members` says which did not answer. Each
+         *     member keeps its own days, for 400 of them, from the first time it ran
+         *     a version that does.
+         */
+        get: operations["getReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/queries/top": {
         parameters: {
             query?: never;
@@ -1625,6 +1659,174 @@ export interface components {
              *     exchange in fifty is being sent.
              */
             ratio: number;
+        };
+        /** @description What the servers did over a number of whole days. */
+        Report: {
+            /** @enum {string} */
+            range: "7d" | "30d" | "1y";
+            /**
+             * Format: date-time
+             * @description Where the first day begins.
+             */
+            from: string;
+            /**
+             * Format: date-time
+             * @description Where the last day ends.
+             */
+            to: string;
+            period: components["schemas"]["ReportPeriod"];
+            before?: components["schemas"]["ReportPeriod"];
+            /** @description What went wrong, one entry a rule and member, the critical first and then the longest. */
+            findings: components["schemas"]["ReportFinding"][];
+            changes: components["schemas"]["ReportChanges"];
+            /** @description What each member contributed. A single server is the only one, and has no name. */
+            members: components["schemas"]["ReportMember"][];
+        };
+        /** @description What a number of days added up to, over every member. */
+        ReportPeriod: {
+            /** @description Every day, the oldest first. */
+            days: components["schemas"]["ReportDay"][];
+            /** @description The DNS queries answered. */
+            queries: number;
+            /** @description The answers that were NXDOMAIN. */
+            nxdomain: number;
+            /** @description The answers that were REFUSED. */
+            refused: number;
+            /** @description The answers that were SERVFAIL. */
+            servfail: number;
+            /** @description The queries nothing was sent for. */
+            dropped: number;
+            dnsLatency?: components["schemas"]["ReportLatency"];
+            /** @description The requests the API answered. */
+            requests: number;
+            /** @description The requests answered with a 5xx. */
+            failed: number;
+            apiLatency?: components["schemas"]["ReportLatency"];
+            /** @description The requests whose token or password did not fit, or whose address had failed too often. */
+            signInsRefused: number;
+            /** @description The writes carried out. */
+            writes: number;
+            writeLatency?: components["schemas"]["ReportLatency"];
+            /**
+             * @description The zones asked for most, a hundred at most. A member keeps the
+             *     hundred largest of each day, so a zone further down may read low.
+             */
+            zones: components["schemas"]["ZoneQueryCount"][];
+            /** @description Whether the zones were partly scaled up from a share of the queries. */
+            estimated: boolean;
+            /** @description How many findings there were. */
+            findings: number;
+            /** @description How long they lasted, added up. */
+            findingSeconds: number;
+        };
+        ReportDay: {
+            /**
+             * Format: date
+             * @description The day, in UTC.
+             */
+            day: string;
+            queries: number;
+            /** @description How many seconds of it the member that was there longest recorded. */
+            recorded: number;
+        };
+        /**
+         * @description How long answers took, in milliseconds, left out where there were none.
+         *     `counts` says how many lay up to each of the `bounds` and above the one
+         *     before, and has one entry more for those above the last. Added up over
+         *     members they give the percentiles of all of them.
+         */
+        ReportLatency: {
+            /** Format: double */
+            p50: number;
+            /** Format: double */
+            p99: number;
+            bounds: number[];
+            counts: number[];
+        };
+        /** @description What one member found under one rule, however often. */
+        ReportFinding: {
+            /**
+             * @description The member that found it, null on a single server.
+             * @example ns2
+             */
+            member: string | null;
+            /** @example unusual.dns.nxdomain */
+            rule: string;
+            /**
+             * @description The worst it was.
+             * @enum {string}
+             */
+            severity: "warn" | "crit";
+            times: number;
+            /** @description How long it lasted within the period. */
+            seconds: number;
+            /** @description What the longest of them said. */
+            summary: string;
+            /**
+             * Format: date-time
+             * @description When the last of them started.
+             */
+            last: string;
+        };
+        /** @description The commits of the period. */
+        ReportChanges: {
+            /** @description What people and programs changed. */
+            made: number;
+            /** @description What the server wrote on its own, such as the reverse entries that followed. */
+            automatic: number;
+            /** @description What was made in as many days before. */
+            before: number;
+            /** @description Who made the most, ten at most. */
+            actors: components["schemas"]["ReportCount"][];
+            /** @description Where the most were made, ten at most. */
+            zones: components["schemas"]["ReportCount"][];
+        };
+        ReportCount: {
+            /** @example ci */
+            value: string;
+            count: number;
+        };
+        /** @description How one member got through the period. A value it did not record is left out. */
+        ReportMember: {
+            /** @example ns1 */
+            member: string | null;
+            /** @description Why it is not in the report, where it is not. */
+            trouble?: string;
+            /**
+             * Format: double
+             * @description How much of the period it recorded, in percent.
+             */
+            recorded: number;
+            queries: number;
+            /**
+             * Format: double
+             * @description The most queries a second, over ten seconds.
+             */
+            peak?: number;
+            /**
+             * Format: date
+             * @description The day of the peak.
+             */
+            peakDay?: string;
+            /**
+             * Format: double
+             * @description The most of one core it used, in percent.
+             */
+            cpu?: number;
+            /**
+             * Format: double
+             * @description The most memory it held, in bytes.
+             */
+            memory?: number;
+            database?: components["schemas"]["ReportSpan"];
+            free?: components["schemas"]["ReportSpan"];
+        };
+        /** @description A size in bytes, on the first day it was recorded and on the last. */
+        ReportSpan: {
+            /** Format: double */
+            first: number;
+            /** Format: double */
+            last: number;
         };
         /** @description Who asked for what over a range. */
         TopQueries: {
@@ -3259,6 +3461,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerFindings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getReport: {
+        parameters: {
+            query?: {
+                /** @description How many days to report on. */
+                range?: "7d" | "30d" | "1y";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
                 };
             };
             default: components["responses"]["Problem"];
