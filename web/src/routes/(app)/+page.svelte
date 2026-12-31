@@ -21,6 +21,8 @@
   import { at, charts, loadTrends, moment, rangeFor, signalsOf } from "#lib/trends.ts";
   import type { Trends } from "#lib/trends.ts";
   import { loadFindings, open, said } from "#lib/findings.ts";
+  import { missing } from "#lib/proxy.ts";
+  import { session } from "#lib/session.svelte.ts";
   import { whoAround } from "#lib/traffic.ts";
   import type { ServerFinding, ServerFindings } from "#lib/findings.ts";
 
@@ -167,8 +169,9 @@
 
   /**
    * facts answer "is everything all right" before any number below does:
-   * whether this server answers, whether its cluster takes writes, and whether
-   * the secondaries have what it has. A fact with nothing to say is left out.
+   * whether this server answers, whether its cluster takes writes, whether the
+   * secondaries have what it has, and what a proxy in front leaves out. A fact
+   * with nothing to say is left out.
    */
   const facts = $derived.by(() => {
     const out: Fact[] = [];
@@ -198,6 +201,9 @@
             },
       );
     }
+    // Only for somebody who can do something about it.
+    const proxy = session.can("write") ? missing(session.who?.via) : null;
+    if (proxy) out.push({ tone: "warn", text: proxy.title, href: "/settings#proxies", title: proxy.detail });
     if (findings) {
       const now = open(findings.findings);
       if (now.length === 0) out.push({ tone: "ok", text: "Nothing unusual" });

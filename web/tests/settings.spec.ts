@@ -184,6 +184,42 @@ test("a transfer key is created, revealed and withdrawn", async ({ page, server 
   await expect(row.getByRole("button", { name: "Show secret" })).toBeHidden();
 });
 
+// D68: a proxy in front says who it asks for, and counts once it is named. The
+// headers are what one on this machine would send.
+test("a proxy in front is pointed out, and named with one click", async ({ page, server }) => {
+  const passed = { "X-Forwarded-For": "192.0.2.31", "X-Forwarded-Proto": "https" };
+  await page.setExtraHTTPHeaders(passed);
+  await signIn(page, server);
+
+  await page.getByRole("link", { name: "The proxy in front is not named" }).click();
+  const section = page.getByRole("region", { name: "A proxy in front" });
+  await expect(section).toBeInViewport();
+  const notice = section.getByRole("alert");
+  await expect(notice).toContainText("through 127.0.0.1, which says you are 192.0.2.31");
+
+  await section.getByRole("button", { name: "Name 127.0.0.1" }).click();
+  await expect(section.getByText("127.0.0.1/32")).toBeVisible();
+  await expect(notice).toBeHidden();
+  await expect(section.getByText("count as 192.0.2.31")).toBeVisible();
+
+  await page.goto(`${server.url}/certificate`);
+  await expect(page.getByText("your browser shows the proxy's certificate")).toBeVisible();
+
+  // Named, and leaving one of the two out.
+  await page.setExtraHTTPHeaders({ "X-Forwarded-For": "192.0.2.31" });
+  await page.goto(server.url);
+  await expect(
+    page.getByRole("link", { name: "The proxy in front does not say how it was reached" }),
+  ).toBeVisible();
+
+  await page.setExtraHTTPHeaders(passed);
+  await page.goto(`${server.url}/settings`);
+  await section.getByLabel("Proxies").fill("");
+  await section.getByRole("button", { name: "Save" }).click();
+  await expect(section.getByText("nobody", { exact: true })).toBeVisible();
+  await expect(notice).toBeVisible();
+});
+
 // D50: behind a resolver every query comes from the resolver, and only one
 // named here is believed about the client it asks for.
 test("the resolvers believed about a client start at nobody and can be named", async ({

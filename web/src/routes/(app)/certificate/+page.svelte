@@ -209,6 +209,10 @@
     {#snippet blurb()}
       {#if current?.member}This is member <span class="num">{current.member}</span>.{/if}
       Each member of a cluster has a certificate of its own, and so does a change made here.
+      {#if session.who?.via?.proto === "https"}
+        You reach this server through a proxy at <span class="num">{session.who.via.address}</span>,
+        and your browser shows the proxy's certificate.
+      {/if}
     {/snippet}
 
     {#if current}

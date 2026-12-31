@@ -9,10 +9,14 @@
    * is a tool rather than a setting, and it lives under Secondaries, where
    * `weg secondary config` puts it too.
    */
+  import { tick } from "svelte";
   import { api, ApiError } from "#lib/api/index.ts";
   import type { ReverseConflictPolicy, Settings } from "#lib/api/index.ts";
+  import { missing } from "#lib/proxy.ts";
+  import { session } from "#lib/session.svelte.ts";
   import { standing } from "#lib/standing.svelte.ts";
   import Bar from "#lib/components/Bar.svelte";
+  import Button from "#lib/components/Button.svelte";
   import ListSetting from "#lib/components/ListSetting.svelte";
   import Notice from "#lib/components/Notice.svelte";
   import Row from "#lib/components/Row.svelte";
@@ -29,11 +33,20 @@
   let savingNotify = $state(false);
   let resolvers = $state("");
   let savingResolvers = $state(false);
+  let proxies = $state("");
+  let savingProxies = $state(false);
+
+  const via = $derived(session.who?.via);
+  const amiss = $derived(missing(via));
 
   const writable = $derived(standing.writes.allowed);
 
   $effect(() => {
-    void load();
+    void load().then(async () => {
+      // A link to one section was followed while they all still stood empty.
+      await tick();
+      if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    });
   });
 
   async function load() {
@@ -42,6 +55,7 @@
       allow = settings.transferAllow.join(", ");
       notify = settings.notifyTargets.join(", ");
       resolvers = settings.resolvers.join(", ");
+      proxies = settings.proxies.join(", ");
       failed = null;
     } catch (err) {
       failed = err instanceof ApiError ? (err.detail ?? err.title) : "The settings could not be read.";
@@ -111,6 +125,22 @@
     }
   }
 
+  async function saveProxies(list = split(proxies)) {
+    if (!writable) return;
+    savingProxies = true;
+    refused = null;
+    try {
+      settings = await api.patch("/settings", { body: { proxies: list } });
+      proxies = settings.proxies.join(", ");
+      // How this browser gets here is judged anew.
+      await session.check();
+    } catch (err) {
+      refused = err instanceof ApiError ? (err.detail ?? err.title) : "The change was not saved.";
+    } finally {
+      savingProxies = false;
+    }
+  }
+
   /**
    * split takes a list the way somebody types one. Commas only: an entry may
    * hold a space, because a notify target names its key after the address.
@@ -166,6 +196,7 @@
     { id: "reverse", label: "Reverse entries" },
     { id: "transfer", label: "Zone transfer" },
     { id: "resolvers", label: "A resolver in front" },
+    { id: "proxies", label: "A proxy in front" },
   ]}
 >
   <!-- Only when there is something to say: :empty does not see through the
@@ -303,6 +334,54 @@
         />
         <p class="text-sm text-ink-faint">
           Addresses or CIDR prefixes, separated by commas. Unbound on this machine is 127.0.0.1.
+        </p>
+      {/if}
+    </Row>
+  </Section>
+
+  <Section id="proxies" heading="A proxy in front">
+    <Row title="Whose word on a request is believed">
+      {#snippet about()}
+        Behind Caddy, nginx or Traefik every request comes from the proxy. Its headers
+        X-Forwarded-For and X-Forwarded-Proto say who sent it and whether that was over HTTPS.
+        They count only for a proxy named here, since anybody can write them.
+      {/snippet}
+
+      {#if settings}
+        {#if amiss}
+          <Notice title={amiss.title}>
+            <p>{amiss.detail}</p>
+            {#if via && !via.named}
+              <Button
+                class="mt-3"
+                disabled={!writable || savingProxies}
+                onclick={() => saveProxies([...(settings?.proxies ?? []), via.address])}
+              >
+                Name {via.address}
+              </Button>
+            {/if}
+          </Notice>
+        {:else if via}
+          <p class="text-base text-ink">
+            You reach this server through <span class="num">{via.address}</span> and count as
+            <span class="num">{via.for}</span>.
+          </p>
+        {/if}
+        <ListSetting
+          label="Proxies"
+          placeholder="10.0.0.5, 2001:db8::5"
+          bind:value={proxies}
+          stored={settings.proxies}
+          reads="Requests are passed on by"
+          empty="nobody"
+          disabled={!writable}
+          saving={savingProxies}
+          onsave={() => saveProxies()}
+        />
+        <p class="text-sm text-ink-faint">
+          Addresses or CIDR prefixes, separated by commas. A proxy named here may use plain HTTP
+          to reach this server from another host or a container. Passwords and tokens then cross
+          that stretch unencrypted.
         </p>
       {/if}
     </Row>

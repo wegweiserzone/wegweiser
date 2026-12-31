@@ -25,6 +25,9 @@ export type Scope = components["schemas"]["Scope"];
 /** Session is who a request is authenticated as. */
 export type Session = components["schemas"]["Session"];
 
+/** Via is the reverse proxy a request came through, as far as it says so. */
+export type Via = components["schemas"]["Via"];
+
 /**
  * ApiError is a failure the server described.
  */

@@ -25,6 +25,12 @@ public API is unstable and may change without a deprecation period.
 
 - `weg settings set --proxies` names them, and `weg settings show` lists them.
 
+#### Web
+
+- *Settings* has a section for the proxy in front. It says when the one you came through is not
+  named, names it with one click, and points out what a named one leaves out. The *Overview* says so
+  too, and *Certificate* says when the browser shows the proxy's certificate instead of this one.
+
 ### Changed
 
 #### Server and API

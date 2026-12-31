@@ -6,7 +6,7 @@ import { ApiError, Client, NetworkError, basePath } from "./client";
 import type { components } from "./schema";
 
 export { ApiError, NetworkError, basePath } from "./client";
-export type { Problem, Scope, Session } from "./client";
+export type { Problem, Scope, Session, Via } from "./client";
 
 /** The shapes the interface works with, named without the generated wrapping. */
 export type Zone = components["schemas"]["Zone"];
