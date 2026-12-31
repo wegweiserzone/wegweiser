@@ -69,4 +69,6 @@ cluster port reads. A member that has left the cluster the way
 [D29](d29-a-node-that-cannot-apply.md) describes refuses the write rather than forwarding it,
 because what it answers afterwards would not show the change. A leader that loses the lead before
 the others have confirmed a change answers with 503 too, and says that the change may have been
-made or not, because the next leader decides that.
+made or not, because the next leader decides that. So does a member that has forwarded a write
+and got no answer. Only where no connection to the leader came about is it certain that nothing
+was sent, and the answer then says that the leader could not be reached.

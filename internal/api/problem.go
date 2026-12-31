@@ -122,13 +122,7 @@ func asProblem(err error) *apiError {
 		// it was being made. Every other member forwards rather than tries.
 		return noLeader()
 	case errors.Is(err, cluster.ErrUnconfirmed):
-		return &apiError{
-			status: http.StatusServiceUnavailable,
-			kind:   typeUnavailable,
-			title:  "The change was not confirmed",
-			detail: "this member lost the lead while the change was on its way to the others, so it may " +
-				"have been made or not; look at what is there before trying again",
-		}
+		return unconfirmed("this member lost the lead before the others had confirmed the write")
 	case errors.Is(err, cluster.ErrBehind):
 		// Written for whoever reads it: where the member stopped, and why.
 		return &apiError{

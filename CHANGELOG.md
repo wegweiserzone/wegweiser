@@ -27,6 +27,8 @@ public API is unstable and may change without a deprecation period.
 - A write that is under way when the leader loses the lead is answered with a 503 rather than a 500.
   If the change was already on its way to the other members, the answer says that it may have been
   made all the same: the next leader decides that.
+- A member that has passed a write on and gets no answer says that the change may have been made. It
+  said that the leader could not be reached, as if nothing had been sent.
 
 ## [0.16.0] - 2026-12-31
 

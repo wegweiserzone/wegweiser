@@ -203,7 +203,8 @@ func TestAWriteWithNoLeaderToTakeIt(t *testing.T) {
 		want   string
 	}{
 		{"no member leads", &follower{}, "no leader"},
-		{"the leader cannot be reached", &follower{leader: hangupAddr(t)}, "could not be reached"},
+		{"the leader cannot be reached", &follower{leader: "127.0.0.1:0"}, "could not be reached"},
+		{"the leader goes before it answers", &follower{leader: hangupAddr(t)}, "not confirmed"},
 		{"this member has left the cluster", &follower{leader: hangupAddr(t), stall: &cluster.Stall{
 			Entry: 7, Reason: errors.New("disk full"), At: time.Now(),
 		}}, "behind"},
@@ -318,7 +319,7 @@ func unreachableAddr(t *testing.T) string {
 }
 
 // hangupAddr is a loopback address that hangs up on whatever connects, for a
-// leader that cannot be reached. Its port is held until the test ends: one
+// leader that is gone before it answers. Its port is held until the test ends: one
 // from unreachableAddr is free for a server a parallel test starts, and the
 // write meant to fail would be answered by that server instead.
 func hangupAddr(t *testing.T) string {

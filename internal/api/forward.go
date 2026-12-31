@@ -140,6 +140,12 @@ func (s *Server) forwarding(next http.Handler) http.Handler {
 				pr.Out.Header.Set(forwardedHeader, identity)
 			},
 			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+				var unsent dialError
+				if !errors.As(err, &unsent) {
+					writeProblem(w, r, unconfirmed(fmt.Sprintf("this member forwarded the write to the "+
+						"leader at %s and got no answer (%v)", leader, err)))
+					return
+				}
 				writeProblem(w, r, &apiError{
 					status: http.StatusServiceUnavailable,
 					kind:   typeUnavailable,
@@ -153,13 +159,22 @@ func (s *Server) forwarding(next http.Handler) http.Handler {
 	})
 }
 
+// dialError is a leader no connection came about to, so that nothing was sent.
+type dialError struct{ error }
+
+func (e dialError) Unwrap() error { return e.error }
+
 // newForwardTransport carries forwarded writes over the cluster port. Each
 // connection proves the secret before anything is sent on it, so it is kept
 // for the next write rather than made again.
 func newForwardTransport(c Cluster) *http.Transport {
 	return &http.Transport{
 		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
-			return c.DialForward(ctx, addr)
+			conn, err := c.DialForward(ctx, addr)
+			if err != nil {
+				return nil, dialError{err}
+			}
+			return conn, nil
 		},
 		IdleConnTimeout: time.Minute,
 	}
@@ -229,6 +244,17 @@ func (s *Server) forwardEnding(ctx context.Context, e *ending) error {
 		return fmt.Errorf("the leader at %s answered %s to an ended session", leader, resp.Status)
 	}
 	return nil
+}
+
+// unconfirmed is a write that went out and that nobody has answered for: the
+// change is made or it is not, and why says what kept this member from knowing.
+func unconfirmed(why string) *apiError {
+	return &apiError{
+		status: http.StatusServiceUnavailable,
+		kind:   typeUnavailable,
+		title:  "The change was not confirmed",
+		detail: why + ", so the change may have been made or not; look at what is there before trying again",
+	}
 }
 
 // witnessLeads is a write while a witness leads, for the moment it takes to
