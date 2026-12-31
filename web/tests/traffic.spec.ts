@@ -112,6 +112,7 @@ const calls: TopRequests = {
   blocked: 199,
   routes: [
     { method: "GET", path: "/metrics", count: 1800, refused: 0, failed: 0, timed: 1800, meanMs: 2.4, slowestMs: 31 },
+    { method: "GET", path: "/zones/{zoneId}/records", count: 397, refused: 0, failed: 0, timed: 397, meanMs: 12.4, slowestMs: 4210 },
     { method: "GET", path: "/queries/stream", count: 3, refused: 0, failed: 0, timed: 0, meanMs: 0, slowestMs: 0 },
   ],
   callers: [
@@ -120,6 +121,7 @@ const calls: TopRequests = {
   ],
   slowest: [
     { at: back(4).toISOString(), member: "ns2", method: "POST", path: "/zones/import", caller: "ci", via: "weg", status: 201, ms: 4210, spent: { queueMs: 3900, logMs: 14, workMs: 296 } },
+    { at: back(5).toISOString(), member: "ns1", method: "PUT", path: "/zones/{zoneId}/rrsets", caller: "external-dns", via: "other", status: 200, ms: 214.7, spent: { queueMs: 2, logMs: 210.4, workMs: 2.3 } },
   ],
   failures: [
     { at: back(2).toISOString(), member: "ns1", method: "PATCH", path: "/records/{recordId}", caller: "ci", via: "other", status: 503, ms: 12 },
@@ -148,6 +150,12 @@ test("the API's page says what is slow, what failed and who fails to sign in", a
   await expect(row("Callers", "No credential")).toContainText("210");
   await expect(row("Slowest requests", "/zones/import")).toContainText("4.21 s");
   await expect(row("Slowest requests", "/zones/import")).toContainText("3.9 s in line");
+  // Beside the callers they have half the page, and end with the times they are read for.
+  await page.setViewportSize({ width: 1300, height: 800 });
+  for (const name of ["Routes", "Slowest requests"]) {
+    const table = page.getByRole("region", { name }).locator("div").first();
+    expect.soft(await table.evaluate((t) => t.scrollWidth - t.clientWidth), name).toBe(0);
+  }
   await expect(row("Last failures", "/records/{recordId}")).toContainText("503");
   await expect(row("Failed sign-ins", "198.51.100.66")).toContainText("199");
 });

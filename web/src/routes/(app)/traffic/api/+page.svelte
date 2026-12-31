@@ -86,6 +86,9 @@
   /** took is a duration in a column, where "under 1 ms" would be the widest thing in it. */
   const took = (ms: number) => (ms < 1 ? "<1 ms" : millis(ms));
 
+  /** rest has a route take what the other columns leave, so that the last one is never cut off. */
+  const rest = "w-full max-w-0 min-w-[18ch] truncate";
+
   /** parts are what the time of a write went on, the largest first. */
   function parts(s: WriteSpent): string[] {
     const each: [number, string][] = [
@@ -123,18 +126,18 @@
   <Table columns={requestColumns} items={list} key={(r) => `${r.at} ${r.member} ${r.method} ${r.path}`}>
     {#snippet row(r)}
       {@render moment(r.at, "py-1.5 pr-3 pl-5")}
-      <td class="num max-w-[20ch] sm:max-w-[26ch] truncate px-3 py-1.5 text-sm" title="{r.method} {r.path}">
+      <td class="num {rest} px-3 py-1.5 text-sm" title="{r.method} {r.path}">
         {@render route(r.method, r.path)}
+        {#if r.spent}
+          <span class="block text-xs text-ink-mute" title={parts(r.spent).join(", ")}>{parts(r.spent)[0]}</span>
+        {/if}
       </td>
       <td class="max-w-[18ch] truncate px-3 py-1.5 text-sm" title={r.caller}>{@render caller(r.caller)}</td>
       {#if clustered}<td class="num px-3 py-1.5 text-sm">{r.member}</td>{/if}
       <td class="px-3 py-1.5">
         <Chip tone={r.status >= 500 ? "crit" : r.status >= 400 ? "warn" : "neutral"}>{r.status}</Chip>
       </td>
-      <td class="num py-1.5 pr-5 pl-3 text-right text-sm whitespace-nowrap" title={r.spent && parts(r.spent).join(", ")}>
-        {took(r.ms)}
-        {#if r.spent}<span class="block text-xs text-ink-mute">{parts(r.spent)[0]}</span>{/if}
-      </td>
+      <td class="num py-1.5 pr-5 pl-3 text-right text-sm whitespace-nowrap">{took(r.ms)}</td>
     {/snippet}
   </Table>
 {/snippet}
@@ -191,7 +194,7 @@
           <div class="-mx-5 overflow-x-auto">
             <Table columns={routeColumns} items={top.routes} key={(r) => `${r.method} ${r.path}`}>
               {#snippet row(r)}
-                <td class="num max-w-[20ch] truncate py-1.5 sm:max-w-[28ch] pr-3 pl-5 text-sm" title="{r.method} {r.path}">
+                <td class="num {rest} py-1.5 pr-3 pl-5 text-sm" title="{r.method} {r.path}">
                   {@render route(r.method, r.path)}
                 </td>
                 {@render amount(r.count, "text-ink")}

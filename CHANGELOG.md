@@ -95,6 +95,8 @@ public API is unstable and may change without a deprecation period.
   said *Something went wrong*.
 - A name that takes an address over under `last-wins` is shown as *Taken over*. The zone's page said
   that nothing was overwritten.
+- *Routes* and *Slowest requests* on the *API* tab of *Traffic* fit beside the other lists. In a
+  window 1300 pixels wide the times at their end were cut off.
 
 ## [0.15.0] - 2026-12-30
 
