@@ -84,7 +84,7 @@ func newServer(t *testing.T, tweak ...func(*api.Config)) server {
 	if err != nil {
 		t.Fatalf("build the applier: %v", err)
 	}
-	token, err := api.EnsureBootstrapToken(t.Context(), st, applier, time.Now())
+	token, err := api.EnsureBootstrapToken(t.Context(), st, applier, time.Now(), nil)
 	if err != nil {
 		t.Fatalf("mint a token: %v", err)
 	}

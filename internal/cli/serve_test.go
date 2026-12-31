@@ -599,3 +599,39 @@ func TestTheAPIAddressIsHTTPSUnlessLoopback(t *testing.T) {
 		}
 	}
 }
+
+// A first start given the hash of a token made elsewhere takes that token and
+// prints none; a server that has one already ignores the hash (D69).
+func TestServeTakesTheHashOfTheFirstToken(t *testing.T) {
+	t.Parallel()
+	db := filepath.Join(t.TempDir(), "weg.db")
+	secret := api.TokenPrefix + strings.Repeat("a1", 21)
+
+	accepted := func(status serveStatus, token string) bool {
+		var out, errOut syncBuffer
+		return Execute(t.Context(), []string{"token", "list", "--server", status.APIAddress, "--token", token}, &out, &errOut) == ExitOK
+	}
+	t.Run("the first start", func(t *testing.T) {
+		status, stderr := serving(t, "--db", db, "--first-token-hash", api.HashToken(secret).String())
+		if !accepted(status, secret) {
+			t.Error("the token whose hash was given does not sign in")
+		}
+		if strings.Contains(stderr.String(), api.TokenPrefix) {
+			t.Errorf("a token was printed:\n%s", stderr.String())
+		}
+	})
+	t.Run("a later one", func(t *testing.T) {
+		other := api.TokenPrefix + strings.Repeat("b2", 21)
+		status, _ := serving(t, "--db", db, "--first-token-hash", api.HashToken(other).String())
+		if accepted(status, other) || !accepted(status, secret) {
+			t.Error("a server that has a token took another one")
+		}
+	})
+	t.Run("the token itself", func(t *testing.T) {
+		var out, errOut syncBuffer
+		code := Execute(t.Context(), []string{"serve", "--db", db, "--first-token-hash", secret}, &out, &errOut)
+		if code == ExitOK || strings.Contains(errOut.String(), secret) {
+			t.Errorf("exit code %d, stderr %q; want it refused and not repeated", code, errOut.String())
+		}
+	})
+}

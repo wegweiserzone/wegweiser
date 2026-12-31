@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"mime"
@@ -83,12 +84,12 @@ func MintToken(name string, scopes []Scope, now time.Time) (secret string, tok s
 		granted = append(granted, string(s))
 	}
 
-	sum := sha256.Sum256([]byte(secret))
+	h := HashToken(secret)
 	return secret, store.Token{
 		ID:        store.TokenID(id.New()),
 		Name:      name,
-		Prefix:    secret[:prefixLen],
-		Hash:      sum[:],
+		Prefix:    h.Prefix,
+		Hash:      h.Hash,
 		Scopes:    granted,
 		CreatedAt: now,
 	}, nil
@@ -713,14 +714,44 @@ func (l *authLimiter) forget(now time.Time) {
 // person.
 const BootstrapName = "bootstrap"
 
+// TokenHash is what the database holds of a token: the beginning that tells two
+// apart, and the hash. Neither signs in, so it can be named where a token cannot
+// (docs/decisions/ D69).
+type TokenHash struct {
+	Prefix string
+	Hash   []byte
+}
+
+// HashToken is the TokenHash of a secret.
+func HashToken(secret string) TokenHash {
+	sum := sha256.Sum256([]byte(secret))
+	return TokenHash{Prefix: secret[:min(prefixLen, len(secret))], Hash: sum[:]}
+}
+
+// String is how a TokenHash is written down.
+func (h TokenHash) String() string { return h.Prefix + ":" + hex.EncodeToString(h.Hash) }
+
+// ParseTokenHash reads what [TokenHash.String] wrote. What it refuses it does
+// not repeat, because it may be the token itself.
+func ParseTokenHash(s string) (TokenHash, error) {
+	prefix, digits, _ := strings.Cut(strings.TrimSpace(s), ":")
+	hash, err := hex.DecodeString(digits)
+	if err != nil || len(hash) != sha256.Size || len(prefix) != prefixLen || !strings.HasPrefix(prefix, TokenPrefix) {
+		return TokenHash{}, fmt.Errorf("not the hash of a token: it is the token's first %d characters, a colon, "+
+			"and the SHA-256 of the whole token as 64 hexadecimal digits", prefixLen)
+	}
+	return TokenHash{Prefix: prefix, Hash: hash}, nil
+}
+
 // EnsureBootstrapToken creates the first admin token if the database has none,
-// and returns the secret exactly once.
+// and returns the secret exactly once. With given, the token was made elsewhere:
+// it is stored, and there is no secret to return.
 //
-// An empty secret means tokens already existed and nothing was created. There
+// Otherwise an empty secret means tokens already existed and nothing was created. There
 // is no way to ask for the secret again: what is stored is a hash, so a lost
 // bootstrap token is replaced rather than recovered (docs/decisions/ D5).
 func EnsureBootstrapToken(
-	ctx context.Context, s store.Store, a *apply.Applier, now time.Time,
+	ctx context.Context, s store.Store, a *apply.Applier, now time.Time, given *TokenHash,
 ) (secret string, err error) {
 	var existing []*store.Token
 	if verr := s.View(ctx, func(r store.Reader) error {
@@ -737,6 +768,9 @@ func EnsureBootstrapToken(
 	secret, tok, err := MintToken(BootstrapName, []Scope{ScopeAdmin}, now)
 	if err != nil {
 		return "", err
+	}
+	if given != nil {
+		secret, tok.Prefix, tok.Hash = "", given.Prefix, given.Hash
 	}
 	if err := a.CreateToken(ctx, &tok); err != nil {
 		return "", fmt.Errorf("api: store the bootstrap token: %w", err)

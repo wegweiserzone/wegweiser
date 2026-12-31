@@ -122,6 +122,7 @@ func newServeCommand(opts *options) *cobra.Command {
 	var f serveFlags
 	var join joinFlags
 	var resetCertificate bool
+	var firstToken string
 
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -151,7 +152,18 @@ func newServeCommand(opts *options) *cobra.Command {
 					return fmt.Errorf("$%s: %w", resetCertificateEnv, err)
 				}
 			}
-			return runServe(c.Context(), opts, cfg, join, resetCertificate)
+			if raw := os.Getenv(firstTokenEnv); raw != "" && !c.Flags().Changed("first-token-hash") {
+				firstToken = raw
+			}
+			var first *api.TokenHash
+			if firstToken != "" {
+				h, herr := api.ParseTokenHash(firstToken)
+				if herr != nil {
+					return fmt.Errorf("--first-token-hash (%s): %w", firstTokenEnv, herr)
+				}
+				first = &h
+			}
+			return runServe(c.Context(), opts, cfg, join, resetCertificate, first)
 		},
 	}
 
@@ -164,12 +176,18 @@ func newServeCommand(opts *options) *cobra.Command {
 	cmd.Flags().BoolVar(&resetCertificate, "reset-certificate", false,
 		"put a new self-signed API certificate in place of stored certificate state this member "+
 			"cannot start with; kept state is left alone ("+resetCertificateEnv+")")
+	cmd.Flags().StringVar(&firstToken, "first-token-hash", "",
+		"hash of an administrator token made elsewhere, for a first start that is to print none: its first "+
+			"12 characters, a colon and its SHA-256; ignored once there is a token ("+firstTokenEnv+")")
 	return cmd
 }
 
 // resetCertificateEnv stands in for --reset-certificate, so that a service is
 // reset through its environment (docs/decisions/d58-a-member-is-changed-through-its-own-start.md).
 const resetCertificateEnv = "WEG_RESET_CERTIFICATE"
+
+// firstTokenEnv stands in for --first-token-hash, for the same reason.
+const firstTokenEnv = "WEG_FIRST_TOKEN_HASH" //nolint:gosec // G101: the name of a variable
 
 // resetCertificateState is --reset-certificate: a new self-signed certificate
 // in place of state this member cannot start with, and a refusal for a
@@ -231,6 +249,7 @@ func registerServeFlags(cmd *cobra.Command, f *serveFlags) {
 // supervisor the control plane exists when it does not.
 func runServe(
 	ctx context.Context, opts *options, cfg *config.Config, join joinFlags, resetCertificate bool,
+	firstToken *api.TokenHash,
 ) (err error) {
 	st, err := sqlite.Open(ctx, sqlite.Options{Path: cfg.Database.Value})
 	if err != nil {
@@ -537,6 +556,7 @@ func runServe(
 	if lerr != nil {
 		return fmt.Errorf("listen on %s for the API: %w", cfg.APIListen.Value, lerr)
 	}
+
 	// The first start mints an administrator token and shows it once. What is
 	// stored is its hash, so this is the only moment it exists in readable
 	// form (docs/decisions/ D5), and it comes after everything that can still
@@ -545,7 +565,7 @@ func runServe(
 	// (docs/decisions/ D32).
 	var secret string
 	if !replicating {
-		if secret, err = api.EnsureBootstrapToken(ctx, st, applier, time.Now()); err != nil {
+		if secret, err = api.EnsureBootstrapToken(ctx, st, applier, time.Now(), firstToken); err != nil {
 			return errors.Join(err, apiListener.Close())
 		}
 	}

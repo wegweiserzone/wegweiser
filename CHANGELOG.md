@@ -21,6 +21,8 @@ public API is unstable and may change without a deprecation period.
 - `GET /auth/session` says in `via` which proxy the request came through, whether it is named, and
   what it says about the client.
 
+- `weg serve --first-token-hash`, or `WEG_FIRST_TOKEN_HASH`, takes the hash of an administrator token
+  made elsewhere. A first start with it stores that token and prints none, so none is in the journal.
 
 #### CLI
 
