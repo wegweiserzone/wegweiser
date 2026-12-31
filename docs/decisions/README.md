@@ -92,6 +92,7 @@ before it gets a commit; see [CONTRIBUTING.md](../../CONTRIBUTING.md). Keep one 
 | **D62** | [Who asks is kept for a day, in memory](d62-who-asks-is-kept-for-a-day-in-memory.md) |
 | **D63** | [Who calls the API is kept for a day, in memory](d63-who-calls-the-api-is-kept-for-a-day-in-memory.md) |
 | **D64** | [A write says where its time went](d64-a-write-says-where-its-time-went.md) |
+| **D65** | [A leader waits for the log once, and a plan lasts as long as its term](d65-a-leader-waits-for-the-log-once.md) |
 
 D18 through D28 were written as architecture decision records in a directory of their own.
 They are the same kind of document and were folded into one series, keeping the dates they
