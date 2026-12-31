@@ -73,6 +73,21 @@ func TestAMinuteFoldsTheTenSecondPoints(t *testing.T) {
 	}
 }
 
+func TestAShareWeighsByTheAnswersItIsOf(t *testing.T) {
+	t.Parallel()
+	r, _ := newRecorder(t)
+
+	// A thousand good answers, then three intervals with one wrong name each.
+	add(t, r, t0, Point{"dns.queries": 100, "dns.nxdomain": 0})
+	for i := range 3 {
+		add(t, r, t0.Add(time.Duration(i+1)*10*time.Second), Point{"dns.queries": 0.1, "dns.nxdomain": 100})
+	}
+	got := last(view(t, r, t0, Year, "dns.nxdomain"))
+	if want := 100 * 3.0 / 1003; got.Avg == nil || math.Abs(*got.Avg-want) > 1e-9 || *got.Max != 100 {
+		t.Errorf("the day reads %v, want %v%% NXDOMAIN on average and 100%% at most", *got.Avg, want)
+	}
+}
+
 func TestAViewHasOneSampleForEveryStep(t *testing.T) {
 	t.Parallel()
 	r, _ := newRecorder(t)

@@ -8,7 +8,14 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+#### Server and API
+
+- The trends weigh the shares of the DNS answers, and the parts of a write's time, by how much
+  there was of each. One wrong name in a quiet ten seconds counted as much as a thousand good
+  answers in a busy one, so on a quiet server the failed answers of a week, a month or a year stood
+  far too high in *Trends* and `weg trends`. What was recorded before keeps its old value.
 
 ## [0.16.1] - 2026-12-31
 

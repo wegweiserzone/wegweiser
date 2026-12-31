@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/oapi-codegen/nullable"
 	"github.com/spf13/cobra"
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
@@ -50,8 +51,9 @@ func newTrendsCommand(opts *options) *cobra.Command {
 			"lowest and the mean of its steps, the highest value any step saw, and\n" +
 			"the latest. Without a SIGNAL, every one.\n\n" +
 			"Each member keeps its own trends, so this is the member --server names.\n" +
-			"A latency quantile has no mean, because the mean of quantiles is not a\n" +
-			"quantile. A dash is a range that holds nothing for that signal.",
+			"The mean of a share weighs each step by the answers in it. A latency\n" +
+			"quantile has no mean, because the mean of quantiles is not a quantile. A\n" +
+			"dash is a range that holds nothing for that signal.",
 		Args: usageArgs(cobra.ArbitraryArgs),
 		Example: "  weg trends\n" +
 			"  weg trends dns.queries dns.p99 --range 1d\n" +
@@ -80,7 +82,13 @@ func runTrends(ctx context.Context, opts *options, f *clientFlags, rng gen.GetTr
 	}
 	params := gen.GetTrendsParams{Range: &rng}
 	if len(names) > 0 {
-		params.Series = &names
+		asked := slices.Clone(names)
+		for _, name := range names {
+			if s, _ := trends.Lookup(name); s.Of != "" && !slices.Contains(asked, s.Of) {
+				asked = append(asked, s.Of)
+			}
+		}
+		params.Series = &asked
 	}
 	resp, err := client.GetTrendsWithResponse(ctx, &params)
 	if err != nil {
@@ -92,8 +100,15 @@ func runTrends(ctx context.Context, opts *options, f *clientFlags, rng gen.GetTr
 	got := resp.JSON200
 
 	shown := trendsShown{Range: string(got.Range), From: got.From, To: got.To, Step: got.Step}
+	series := make(map[string]gen.TrendSeries, len(got.Series))
 	for _, s := range got.Series {
-		shown.Signals = append(shown.Signals, summariseTrend(s))
+		series[s.Name] = s
+	}
+	for _, s := range got.Series {
+		if len(names) == 0 || slices.Contains(names, s.Name) {
+			signal, _ := trends.Lookup(s.Name)
+			shown.Signals = append(shown.Signals, summariseTrend(s, series[signal.Of].Avg))
+		}
 	}
 
 	p := opts.Printer()
@@ -113,16 +128,16 @@ func runTrends(ctx context.Context, opts *options, f *clientFlags, rng gen.GetTr
 }
 
 // summariseTrend reads one series as four numbers. A quantile is read by its
-// highest values, which is all a step keeps of it.
-func summariseTrend(s gen.TrendSeries) trendRow {
+// highest values, which is all a step keeps of it. Each step weighs what of
+// counts in it where the series is a share of that, and the same otherwise.
+func summariseTrend(s gen.TrendSeries, of []nullable.Nullable[float64]) trendRow {
 	row := trendRow{Name: s.Name, Unit: s.Unit}
 	values := s.Avg
 	if s.Peak {
 		values = s.Max
 	}
-	var sum float64
-	var n int
-	for _, nv := range values {
+	var sum, weight float64
+	for i, nv := range values {
 		v, err := nv.Get()
 		if err != nil {
 			continue
@@ -131,11 +146,17 @@ func summariseTrend(s gen.TrendSeries) trendRow {
 			row.Min = &v
 		}
 		row.Last = &v
-		sum += v
-		n++
+		w := 1.0
+		if i < len(of) {
+			if n, nerr := of[i].Get(); nerr == nil && n > 0 {
+				w = n
+			}
+		}
+		sum += v * w
+		weight += w
 	}
-	if n > 0 && !s.Peak {
-		mean := sum / float64(n)
+	if weight > 0 && !s.Peak {
+		mean := sum / weight
 		row.Avg = &mean
 	}
 	for _, nv := range s.Max {

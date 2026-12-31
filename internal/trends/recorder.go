@@ -68,11 +68,11 @@ func slotOf(s time.Time, k int) int64 {
 }
 
 // folded is what an interval holds for one signal: the mean and the highest
-// of the values put into it, and how many there were, which is what lets an
-// interval go on after a restart rather than start again.
+// of the values put into it, and what they weigh together, which is what lets
+// an interval go on after a restart rather than start again. A value weighs
+// one, or what [Signal.Of] says of a share.
 type folded struct {
-	avg, max float64
-	n        int
+	avg, max, weight float64
 }
 
 // interval is one slot of a round. A zero at is a slot never used.
@@ -118,7 +118,7 @@ func Open(ctx context.Context, st store.Store) (*Recorder, error) {
 			}
 			iv := interval{at: at, values: make(map[string]folded, len(data.V))}
 			for name, v := range data.V {
-				iv.values[name] = folded{avg: v[0], max: v[1], n: int(v[2])}
+				iv.values[name] = folded{avg: v[0], max: v[1], weight: v[2]}
 			}
 			r.rings[k][row.Slot] = iv
 		}
@@ -127,7 +127,7 @@ func Open(ctx context.Context, st store.Store) (*Recorder, error) {
 }
 
 // encoded is a row's data: for each signal its mean, its highest value and
-// how many values went into them.
+// what the values that went into them weigh.
 type encoded struct {
 	V map[string][3]float64 `json:"v"`
 }
@@ -159,9 +159,14 @@ func (r *Recorder) Add(ctx context.Context, at time.Time, p Point) error {
 			if !seen {
 				f = folded{max: v}
 			}
-			f.avg = (f.avg*float64(f.n) + v) / float64(f.n+1)
+			w := 1.0
+			s, _ := Lookup(name)
+			if n, ok := p[s.Of]; ok && n > 0 {
+				w = n
+			}
+			f.weight += w
+			f.avg += (v - f.avg) * w / f.weight
 			f.max = math.Max(f.max, v)
-			f.n++
 			iv.values[name] = f
 		}
 		if k > 0 {
@@ -189,7 +194,7 @@ func (r *Recorder) takeDirty() []store.TrendRow {
 		iv := r.rings[key.round][key.slot]
 		data := encoded{V: make(map[string][3]float64, len(iv.values))}
 		for name, f := range iv.values {
-			data.V[name] = [3]float64{f.avg, f.max, float64(f.n)}
+			data.V[name] = [3]float64{f.avg, f.max, f.weight}
 		}
 		b, err := json.Marshal(data)
 		if err != nil {

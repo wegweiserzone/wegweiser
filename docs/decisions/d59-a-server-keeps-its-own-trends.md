@@ -27,7 +27,9 @@ and package. A write of one row a minute costs the database nothing it would not
 **Why an average and a maximum.** An average alone hides the spike an operator is looking
 for, and a maximum alone makes a quiet day look like its worst minute. A coarser round keeps
 both from the finer one. A latency quantile is not averaged at all, because the mean of
-quantiles is not a quantile: a coarser round shows the highest one it saw, and says so.
+quantiles is not a quantile: a coarser round shows the highest one it saw, and says so. The
+average of a share weighs each value by the answers it is a share of, or the wrong name asked for
+once on a quiet night would count as much as a thousand good answers at noon.
 
 **Why always on.** It is bounded, it stays on the machine, and a switch for it would be a
 setting whose only use is to have less to look at when something goes wrong.

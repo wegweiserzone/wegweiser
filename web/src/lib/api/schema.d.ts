@@ -75,8 +75,8 @@ export interface paths {
          *
          *     Every series has one value for every step from `from` to `to`, in
          *     two arrays of the same length: the mean of the step and the highest
-         *     value in it. A null is a gap, a step nothing was recorded in. A
-         *     latency quantile has no mean, only the highest value its step saw,
+         *     value in it. A null is a gap, a step nothing was recorded in. The mean
+         *     of a share weighs by the answers it is a share of. A latency quantile has no mean, only the highest value its step saw,
          *     because the mean of quantiles is not a quantile.
          */
         get: operations["getTrends"];

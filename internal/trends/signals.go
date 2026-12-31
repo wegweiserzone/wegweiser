@@ -11,6 +11,11 @@ type Signal struct {
 	// so a round keeps only the highest one it saw, and a sample of it has
 	// no average.
 	Peak bool
+
+	// Of is the signal that counts what this one is a share or a mean of. An
+	// interval weighs by it, or one wrong name in a quiet ten seconds would
+	// count as much as a thousand answers in a busy one.
+	Of string
 }
 
 // Signals is everything a server records, in the order it is shown.
@@ -21,10 +26,10 @@ var Signals = []Signal{
 	{Name: "dns.dropped", Unit: "/s"},
 	{Name: "dns.truncated", Unit: "/s"},
 	{Name: "dns.cookie_refusals", Unit: "/s"},
-	{Name: "dns.noerror", Unit: "%"},
-	{Name: "dns.nxdomain", Unit: "%"},
-	{Name: "dns.servfail", Unit: "%"},
-	{Name: "dns.refused", Unit: "%"},
+	{Name: "dns.noerror", Unit: "%", Of: "dns.queries"},
+	{Name: "dns.nxdomain", Unit: "%", Of: "dns.queries"},
+	{Name: "dns.servfail", Unit: "%", Of: "dns.queries"},
+	{Name: "dns.refused", Unit: "%", Of: "dns.queries"},
 	{Name: "dns.p50", Unit: "ms", Peak: true},
 	{Name: "dns.p99", Unit: "ms", Peak: true},
 	{Name: "dns.bytes", Unit: "B/s"},
@@ -42,9 +47,9 @@ var Signals = []Signal{
 	{Name: "write.rate", Unit: "/s"},
 	{Name: "write.p50", Unit: "ms", Peak: true},
 	{Name: "write.p99", Unit: "ms", Peak: true},
-	{Name: "write.queue", Unit: "ms"},
-	{Name: "write.log", Unit: "ms"},
-	{Name: "write.work", Unit: "ms"},
+	{Name: "write.queue", Unit: "ms", Of: "write.rate"},
+	{Name: "write.log", Unit: "ms", Of: "write.rate"},
+	{Name: "write.work", Unit: "ms", Of: "write.rate"},
 	{Name: "write.oldest", Unit: "s"},
 	{Name: "write.disk", Unit: "ms", Peak: true},
 

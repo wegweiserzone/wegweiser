@@ -40,8 +40,8 @@ func TestTrendsCommandPrintsATable(t *testing.T) {
 	})
 	now := time.Now()
 	for i, p := range []trends.Point{
-		{"dns.queries": 4, "dns.p99": 1.5, "process.resident": 3 << 20},
-		{"dns.queries": 8, "dns.p99": 3, "process.resident": 3 << 20},
+		{"dns.queries": 4, "dns.nxdomain": 60, "dns.p99": 1.5, "process.resident": 3 << 20},
+		{"dns.queries": 8, "dns.nxdomain": 0, "dns.p99": 3, "process.resident": 3 << 20},
 	} {
 		if err := rec.Add(t.Context(), now.Add(time.Duration(i-2)*10*time.Second), p); err != nil {
 			t.Fatal(err)
@@ -66,6 +66,15 @@ func TestTrendsCommandPrintsATable(t *testing.T) {
 		t.Errorf("a signal with nothing recorded reads %q", got)
 	}
 
+	t.Run("a share weighs by the answers it is of, which are not listed unasked", func(t *testing.T) {
+		out := mustRun(t, srv, "trends", "dns.nxdomain")
+		if got := strings.Join(lineOf(t, out, "dns.nxdomain"), " "); got != "dns.nxdomain % 0 20 60 0" {
+			t.Errorf("dns.nxdomain reads %q, want an average of 20", got)
+		}
+		if strings.Contains(out, "dns.queries") {
+			t.Errorf("dns.queries is listed without being asked for:\n%s", out)
+		}
+	})
 	t.Run("a signal there is not is named, with the one meant", func(t *testing.T) {
 		code, _, errOut := run(t, srv, "trends", "dns.qeuries")
 		if code == ExitOK || !strings.Contains(errOut, "dns.queries") {
