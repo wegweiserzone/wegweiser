@@ -113,9 +113,10 @@ Built. `Plan` and `ApplyBatch` are split, the batch travels in a format of its o
 applied index is written in the transaction that applies it.
 
 What it takes for the state machine never to reject turned out to be more than planning on
-the leader. In a cluster the leader plans one write at a time, and only after a Raft barrier
-has confirmed that everything committed before it is applied locally. Two plans made side by
-side could each claim the next serial of a zone they both reach, a reverse zone most often,
-and the second would then fail inside the state machine on every member at once. Writes to
-a cluster are therefore strictly sequential. That is the price of the sentence above, and at
-the rate people edit zones not one worth designing around.
+the leader. In a cluster the leader plans one write at a time, and only once everything
+committed before it came to lead is applied locally
+([D65](d65-a-leader-waits-for-the-log-once.md)). Two plans made side by side could each claim
+the next serial of a zone they both reach, a reverse zone most often, and the second would then
+fail inside the state machine on every member at once. Writes to a cluster are therefore
+strictly sequential. That is the price of the sentence above, and at the rate people edit zones
+not one worth designing around.

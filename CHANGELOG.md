@@ -8,6 +8,14 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
+### Changed
+
+#### Server and API
+
+- A write in a cluster goes through the cluster's log once instead of twice. Three members on one
+  machine took about 125 writes a second where they took 66, and `write.log` in the trends drops
+  accordingly.
+
 ### Fixed
 
 #### Server and API

@@ -129,6 +129,19 @@ func TestAPlanFromBeforeTheLeadWasLostIsRefused(t *testing.T) {
 	}
 }
 
+// D65: the wait for the log is an entry of its own, and only the first write
+// of a term needs one.
+func TestALeaderWaitsForTheLogOnce(t *testing.T) {
+	t.Parallel()
+	a := startAlone(t, "a")
+	propose(t, a, "one.example.")
+	before := a.node.raft.LastIndex()
+	propose(t, a, "two.example.")
+	if got := a.node.raft.LastIndex() - before; got != 1 {
+		t.Errorf("a leader's second write took %d entries in the log, want 1", got)
+	}
+}
+
 // handedOver is how soon after its leader stops another member has to lead.
 // Without a hand-over nobody stands for election before a heartbeat timeout
 // has passed, so half of one tells the two apart.

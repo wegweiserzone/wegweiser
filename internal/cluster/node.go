@@ -312,17 +312,24 @@ func (n *Node) Replicating() bool {
 // committed before now is applied here. A follower fails with [ErrNotLeader]
 // before anything is planned
 // (docs/decisions/d24-what-the-cluster-replicates.md).
+//
+// It waits for the log once a term. From then on all there is to apply is what
+// this member proposed itself, and [Node.Propose] waited for that
+// (docs/decisions/d65-a-leader-waits-for-the-log-once.md).
 func (n *Node) Settle(ctx context.Context) error {
 	if err := n.Left(); err != nil {
 		return err
+	}
+	// Read before the wait, so that a term which begins during it counts as one
+	// nobody has waited in.
+	term := n.raft.CurrentTerm()
+	if term == n.settled.Load() && n.IsLeader() {
+		return nil
 	}
 	timeout := proposeTimeout
 	if deadline, ok := ctx.Deadline(); ok {
 		timeout = time.Until(deadline)
 	}
-	// Read before the wait, so that a term which begins during it counts as one
-	// nobody has waited in.
-	term := n.raft.CurrentTerm()
 	if err := n.raft.Barrier(timeout).Error(); err != nil {
 		if errors.Is(err, raft.ErrNotLeader) {
 			return ErrNotLeader
@@ -567,10 +574,10 @@ type Status struct {
 //
 // How far it has got is Raft's count, which includes the entries Raft writes
 // for itself and never hands over: one each time a leader is elected, and a
-// barrier wherever a write waits for the log. The store's own count skips
-// those, so a member at rest would read as a few entries behind for ever. A
-// member that has stopped is the exception: Raft went on counting entries it
-// refused, and the store says where it really is.
+// barrier before that leader's first write. The store's own count skips those,
+// so a member at rest would read as a few entries behind for ever. A member
+// that has stopped is the exception: Raft went on counting entries it refused,
+// and the store says where it really is.
 func (n *Node) Status(ctx context.Context) (Status, error) {
 	// Raft learns the commit index from a leader, so a member back from a
 	// snapshot with none to hear from knows of nothing committed; what it
