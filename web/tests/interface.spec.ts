@@ -66,11 +66,12 @@ test("every section in the rail leads somewhere", async ({ page, server }) => {
   await signIn(page, server);
 
   const sections = page.getByLabel("Sections").getByRole("link");
-  await expect(sections).toHaveCount(14);
+  await expect(sections).toHaveCount(15);
   for (const name of [
     "Overview",
     "Trends",
     "Traffic",
+    "Report",
     "Zones",
     "Query stream",
     "Ask",

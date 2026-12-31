@@ -268,9 +268,9 @@
 /*
  * Columns a table leaves out on a narrow screen, by position: Table.svelte
  * lists the ones marked `narrow: false` in data-hide. No table here has more
- * than ten.
+ * than ten. Paper is narrow too, but nobody can turn it to see the rest.
  */
-@media (width < 48rem) {
+@media screen and (width < 48rem) {
   table[data-hide~="1"] tr > :nth-child(1),
   table[data-hide~="2"] tr > :nth-child(2),
   table[data-hide~="3"] tr > :nth-child(3),

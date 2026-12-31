@@ -6,6 +6,8 @@
     href?: string;
     /** Whether the label is a sentence about the row rather than a name out of a query. */
     prose?: boolean;
+    /** How much more there was than before, where the list compares. */
+    change?: string;
   }
 </script>
 
@@ -18,10 +20,10 @@
 
   let {
     title,
-    about,
+    about = "",
     entries,
     total,
-  }: { title: string; about: string; entries: Entry[]; total: number } = $props();
+  }: { title: string; about?: string; entries: Entry[]; total: number } = $props();
 
   const id = $props.id();
 </script>
@@ -54,6 +56,9 @@
         {/if}
         <span class="num relative text-sm text-ink-mute">{entry.count.toLocaleString("en")}</span>
         <span class="num relative w-12 text-right text-sm text-ink">{share(entry.count, total)}</span>
+        {#if entry.change}
+          <span class="num relative w-14 text-right text-sm text-ink-mute">{entry.change}</span>
+        {/if}
       </li>
     {/each}
   </ol>

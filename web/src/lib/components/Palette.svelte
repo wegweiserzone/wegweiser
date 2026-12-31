@@ -40,6 +40,8 @@
     { key: "r", label: "Trends", href: "/trends" },
     // The f, because the t, the r and the a before it are taken.
     { key: "f", label: "Traffic", href: "/traffic" },
+    // The d of days, because the r is the trends'.
+    { key: "d", label: "Report", href: "/report" },
     { key: "z", label: "Zones", href: "/zones" },
     { key: "s", label: "Query stream", href: "/stream" },
     { key: "a", label: "Ask", href: "/ask" },

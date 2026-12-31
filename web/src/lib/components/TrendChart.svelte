@@ -154,7 +154,7 @@
 
   /** columns are one shape for all points, each from a value up to another; one above none always shows. */
   function columns(tone: Tone, from: (i: number) => number, to: (i: number) => number): string {
-    const wide = Math.max(3, pitch >= 4 ? pitch - 1 : pitch);
+    const wide = Math.max(3, Math.min(48, pitch >= 4 ? pitch - 1 : pitch));
     let out = "";
     for (let i = 0; i < points; i++) {
       const [low, up] = [from(i), to(i)];
@@ -165,6 +165,12 @@
     return out;
   }
 
+  /** levels is a mark at the value of each point, a little wider than its column. */
+  function levels(s: TrendSeries): string {
+    const wide = Math.min(64, pitch);
+    return s.max.map((v, i) => (v ? `M${x(i) - wide / 2},${y(v)}h${wide}` : "")).join("");
+  }
+
   const shapes = $derived(
     width > 0
       ? drawn.map((d) => {
@@ -172,6 +178,7 @@
           const low = (i: number) => foot(d.on, i);
           const mid = (i: number) => low(i) + (reading(d.s, i) ?? 0);
           const up = (i: number) => low(i) + (d.s.max[i] ?? 0);
+          if (d.across) return { ...d, line: levels(d.s), band: "" };
           return { ...d, line: columns(d.tone, low, mid), band: columns(d.tone, mid, up) };
         })
       : [],
@@ -182,9 +189,11 @@
     if (!trends || points < 2 || width === 0) return [];
     const from = at(trends, 0).getTime();
     const long = points * trends.step * 1000;
+    // A column that is one day has the day's name under its middle.
+    const middle = trends.step === 86_400 ? pitch / 2 : 0;
     return marks(trends, points, Math.floor(width / 64))
       .filter((d) => d.getTime() <= Date.now())
-      .map((d) => ({ x: ((d.getTime() - from) / long) * width, label: mark(d, range) }))
+      .map((d) => ({ x: ((d.getTime() - from) / long) * width + middle, label: mark(d, range) }))
       .filter((m) => m.x > 26 && m.x < width);
   });
   /** hand is where the name of the cursor's moment stands, kept inside the chart. */
@@ -192,11 +201,13 @@
 
   /**
    * readout is the point the legend reads: the cursor's, or each series'
-   * latest. Beside a signal a leader records too, the latest is the newest
-   * point of either, so a member that leads now is not read at its last contact.
+   * latest, or its mean where the chart asks for that. Beside a signal a leader
+   * records too, the latest is the newest point of either, so a member that
+   * leads now is not read at its last contact.
    */
   const readout = $derived(
     drawn.map((d) => {
+      if (chart.mean && cursor === null) return { ...d, v: summarise(d.s).avg, leading: false };
       const i = cursor ?? Math.max(latest(d.s), leader ? latest(leader) : -1);
       const ok = i >= 0 && i < points;
       return { ...d, v: ok ? reading(d.s, i) : null, leading: ok && led(d.s, leader, i) };
@@ -262,7 +273,7 @@
           {:else}
             {#if drawn.length > 1}
               <span
-                class="inline-block self-center {chart.columns
+                class="inline-block self-center {chart.columns && !r.across
                   ? `size-2 rounded-xs ${patch[r.tone]}`
                   : `h-0.5 w-3 rounded-full ${key[r.tone]}`}"
                 aria-hidden="true"
@@ -278,9 +289,10 @@
 
   <div class="relative" bind:clientWidth={full}>
     <svg
-      class="block w-full overflow-visible outline-none focus-visible:ring-2 focus-visible:ring-signal
+      class="block w-full overflow-visible outline-none print:h-auto focus-visible:ring-2 focus-visible:ring-signal
              focus-visible:ring-offset-4 focus-visible:ring-offset-surface"
       height={high + axis}
+      viewBox="0 0 {full} {high + axis}"
       role="slider"
       tabindex="0"
       aria-label="{chart.title} over the last {range}"
@@ -318,7 +330,7 @@
         {#if s.band}<path d={s.band} class={pale[s.tone]} />{/if}
       {/each}
       {#each shapes as s (s.name)}
-        {#if chart.columns}
+        {#if chart.columns && !s.across}
           <path d={s.line} class={fill[s.tone]} />
         {:else}
           <path
@@ -356,7 +368,7 @@
     {/if}
   </div>
 
-  <details class="text-sm">
+  <details class="text-sm print:hidden">
     <summary class="cursor-pointer text-ink-faint hover:text-ink">As a table</summary>
     <table class="num mt-1.5 w-full text-left">
       <thead class="text-ink-faint">

@@ -61,6 +61,8 @@ export interface Line {
   tone: Tone;
   /** on are the signals its column stands on, where columns are stacked. */
   on?: string[];
+  /** across draws it as a mark across the columns, for what they are compared with. */
+  across?: boolean;
 }
 
 /** Chart is one chart of a server's trends: what it draws, how, and in which group. */
@@ -78,6 +80,8 @@ export interface Chart {
   highest?: boolean;
   /** least is how far the axis reaches at least, so that differences too small to matter look it. */
   least?: number;
+  /** mean is what the legend reads while no point is chosen, rather than the latest. */
+  mean?: boolean;
   /** none is what the chart says where there was nothing to draw. */
   none?: string;
   /** leads is a signal a leader records too, so a step it holds and the line does not is one led in. */
@@ -496,7 +500,7 @@ const apart: Record<TrendRange, number[]> = {
   "1h": [10, 15, 30],
   "1d": [180, 360, 720],
   "7d": [1, 2],
-  "30d": [7],
+  "30d": [1, 2, 7],
   "1y": [1, 2, 3, 6],
 };
 

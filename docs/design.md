@@ -15,13 +15,16 @@ scrolls. On a narrow screen the rail waits behind a button. The rail (`Rail.svel
 command palette (`Ctrl K`, and `g` followed by a section's key, in `Palette.svelte`) list the
 same sections in the same order, so a section added to one is added to the other.
 
+On paper the shell steps aside: the pane is printed whole and in the light theme, and what is
+there to be pressed carries `print:hidden`.
+
 ### Three kinds of page
 
 | Kind | For | Built from |
 | --- | --- | --- |
 | List | Things there are many of: zones, tokens, keys, providers | `Bar`, then `Table` as the pane itself, with `Empty` for nothing yet |
 | Settings | Decisions, one per row | `Bar`, then `SettingsLayout` holding `Section`s of `Row`s |
-| Overview | Reports: the overview, the trends, the traffic, the cluster | `Bar`, then a scrolling pane of sections in a grid |
+| Overview | Reports: the overview, the trends, the traffic, the report, the cluster | `Bar`, then a scrolling pane of sections in a grid |
 
 A list's table is the pane itself, so that its header sticks to the top of what scrolls. A
 row's first cell names the thing and links to it where it has a page of its own; its last cell

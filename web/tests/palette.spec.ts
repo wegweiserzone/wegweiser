@@ -148,6 +148,10 @@ test("g then a letter goes where the palette says it does", async ({ page, serve
   await page.keyboard.press("g");
   await page.keyboard.press("r");
   await expect(page).toHaveURL(/\/trends$/);
+
+  await page.keyboard.press("g");
+  await page.keyboard.press("d");
+  await expect(page).toHaveURL(/\/report$/);
 });
 
 test("a stray g does not eat the next keystroke for ever", async ({ page, server }) => {

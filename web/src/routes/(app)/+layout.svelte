@@ -5,6 +5,7 @@
   import { page } from "$app/state";
   import { session } from "#lib/session.svelte.ts";
   import { standing } from "#lib/standing.svelte.ts";
+  import { theme } from "#lib/theme.svelte.ts";
   import Brand from "#lib/components/Brand.svelte";
   import Button from "#lib/components/Button.svelte";
   import Mark from "#lib/components/Mark.svelte";
@@ -31,7 +32,12 @@
   });
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && (menu = false)} />
+<!-- Paper is light, whatever the screen is. -->
+<svelte:window
+  onkeydown={(e) => e.key === "Escape" && (menu = false)}
+  onbeforeprint={() => (document.documentElement.dataset.theme = "light")}
+  onafterprint={() => theme.set(theme.choice)}
+/>
 
 {#if session.status === "checking"}
   <div class="grid min-h-screen place-items-center">
@@ -69,10 +75,10 @@
   -->
   <div
     class="grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden
-           md:grid-cols-[208px_minmax(0,1fr)] md:grid-rows-1"
+           md:grid-cols-[208px_minmax(0,1fr)] md:grid-rows-1 print:block print:h-auto print:overflow-visible"
   >
     <header
-      class="flex items-center gap-3 border-b border-line bg-surface px-4 py-2.5 md:hidden"
+      class="flex items-center gap-3 border-b border-line bg-surface px-4 py-2.5 md:hidden print:hidden"
     >
       <Brand />
       <button
@@ -89,7 +95,9 @@
       </button>
     </header>
 
-    <div class={menu ? "fixed inset-0 z-40 flex md:static md:z-auto md:block" : "hidden md:block"}>
+    <div
+      class="print:hidden {menu ? 'fixed inset-0 z-40 flex md:static md:z-auto md:block' : 'hidden md:block'}"
+    >
       <Rail />
       {#if menu}
         <button
@@ -101,7 +109,7 @@
       {/if}
     </div>
 
-    <main class="flex min-w-0 flex-col overflow-hidden">
+    <main class="flex min-w-0 flex-col overflow-hidden print:block print:overflow-visible">
       {#if stopped}
         <div
           role="status"

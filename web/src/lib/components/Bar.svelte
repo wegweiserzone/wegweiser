@@ -25,14 +25,14 @@
   </div>
 
   {#if actions}
-    <div class="ml-auto flex flex-wrap items-center justify-end gap-2">{@render actions()}</div>
+    <div class="ml-auto flex flex-wrap items-center justify-end gap-2 print:hidden">{@render actions()}</div>
   {/if}
 
   <!-- Discoverable without being told: a shortcut nobody knows about is a
        shortcut nobody uses. -->
   <kbd
     class="num hidden shrink-0 rounded-md border border-line border-b-2 bg-raised px-1.5 py-0.5
-           text-2xs text-ink-faint sm:block {actions ? 'ml-2' : 'ml-auto'}"
+           text-2xs text-ink-faint sm:not-print:block {actions ? 'ml-2' : 'ml-auto'}"
     title="Open the commands"
   >
     Ctrl K

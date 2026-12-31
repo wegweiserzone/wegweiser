@@ -23,6 +23,12 @@ public API is unstable and may change without a deprecation period.
 
 - `weg report` prints that report for the last 7 days, or with `--range` for 30 days or a year.
 
+#### Web
+
+- *Report* shows the same report: the queries of each day with those of the days before marked
+  across them, and under it the findings, the zones, the API, the changes and the servers. *Print*
+  puts it on paper or into a PDF, without the rest of the interface and in the light theme.
+
 ### Changed
 
 #### Server and API

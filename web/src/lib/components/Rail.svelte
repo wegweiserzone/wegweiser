@@ -29,6 +29,11 @@
       icon: "M4 6h16M4 12h10M4 18h5",
     },
     {
+      href: "/report",
+      label: "Report",
+      icon: "M5 3h14v18H5zM9 17v-4M12 17V8M15 17v-6",
+    },
+    {
       href: "/zones",
       label: "Zones",
       icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18",
