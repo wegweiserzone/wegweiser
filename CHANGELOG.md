@@ -44,6 +44,8 @@ public API is unstable and may change without a deprecation period.
 - A proxy on another host that is reached over HTTPS and speaks plain HTTP to this server gets an
   error saying what to change, where the redirect to HTTPS used to send the browser round in
   circles.
+- A sign-in through a provider that lists no redirect URI for the address asked for now says that a
+  proxy in front has to pass on the `Host` header. nginx does not do so by itself.
 
 #### Web
 

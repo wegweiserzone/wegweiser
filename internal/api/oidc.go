@@ -536,7 +536,8 @@ func redirectFor(registered []string, host string, secure bool) (string, error) 
 		return first, nil
 	}
 	return "", fmt.Errorf("%s is not the address of any redirect URI the provider lists; "+
-		"register one for it with the provider and add it here", host)
+		"register one for it with the provider and add it here. If the browser shows another address, "+
+		"the proxy in front has to pass on the Host header", host)
 }
 
 // scopeOf is the strongest scope any of the groups maps to.
