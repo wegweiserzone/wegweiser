@@ -19,6 +19,10 @@ public API is unstable and may change without a deprecation period.
   keeps what each day added up to, for 400 days, with the queries of its hundred most asked zones
   and no address or name. The first report covers the day of the upgrade, once that day is over.
 
+#### CLI
+
+- `weg report` prints that report for the last 7 days, or with `--range` for 30 days or a year.
+
 ### Changed
 
 #### Server and API
