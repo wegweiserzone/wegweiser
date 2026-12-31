@@ -1,6 +1,7 @@
 # D52 — `weg login` holds the session a browser would, and a provider's answer reaches it over loopback
 
 - Decided: 2026-10-25
+- Amended by: [D69](d69-a-server-is-set-up-by-answering.md)
 
 ## Context
 

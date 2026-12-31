@@ -1,6 +1,7 @@
 # D54 — Wegweiser is installed from packages, out of a repository of its own
 
 - Decided: 2026-11-01
+- Amended by: [D69](d69-a-server-is-set-up-by-answering.md)
 
 ## Context
 
