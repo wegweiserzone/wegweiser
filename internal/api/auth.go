@@ -312,8 +312,16 @@ func (s *Server) authenticator(next http.Handler) http.Handler {
 			return
 		}
 
+		// Only a token counts against the address, and only a token waits for
+		// it, because only a token can be guessed. A session cookie that does
+		// not open is sealed under a key this server no longer holds, has run
+		// out, or was ended; counting it locked a browser out of its own server
+		// after a restart, on nothing but reloads. One that opens is no guess
+		// either, and making it wait let anybody behind the same proxy or NAT
+		// shut out everybody who was signed in.
 		from := sourceOf(r.Context())
-		if !s.mayTry(from) {
+		_, byToken := bearer(r)
+		if byToken && !s.mayTry(from) {
 			writeProblem(w, r, tooManyAttempts())
 			return
 		}
@@ -324,15 +332,10 @@ func (s *Server) authenticator(next http.Handler) http.Handler {
 				writeProblem(w, r, err)
 				return
 			}
-			// Only a token counts against the address, because only a token
-			// can be guessed. A session cookie that does not open is sealed
-			// under a key this server no longer holds, has run out, or was
-			// ended; nobody guesses one, and counting it locked a browser out
-			// of its own server after a restart, on nothing but reloads. It is
-			// cleared instead, so that the browser stops sending it.
-			if _, byToken := bearer(r); byToken {
+			if byToken {
 				s.rejected(from)
 			} else {
+				// So that the browser stops sending it.
 				clearSessionCookies(w, secureOf(r.Context()))
 			}
 			w.Header().Set("WWW-Authenticate", `Bearer realm="wegweiser"`)

@@ -2371,28 +2371,51 @@ func TestAStaleSessionCookieDoesNotSpendTheLimiter(t *testing.T) {
 	}
 }
 
-// A token that is actually wrong still costs, which is what the limiter is for.
-func TestRejectedTokensStillSpendTheLimiter(t *testing.T) {
+// Whoever guesses from an address takes nobody's open session with it: behind
+// a proxy or a NAT that address is everybody's.
+func TestAnOpenSessionOutlastsGuessingFromItsAddress(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 
-	wrong := func() int {
+	opened := h.do(http.MethodPost, "/auth/session", map[string]string{"token": h.token},
+		func(r *http.Request) { r.Header.Del("Authorization") })
+	if opened.StatusCode != http.StatusCreated {
+		t.Fatalf("open the session: status %d, want 201", opened.StatusCode)
+	}
+	h.guessUntilRefused()
+
+	resp := h.do(http.MethodGet, "/zones", nil, func(r *http.Request) {
+		r.Header.Del("Authorization")
+		for _, c := range opened.Cookies() {
+			r.AddCookie(c)
+		}
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("reading with the open session: status %d, want 200", resp.StatusCode)
+	}
+	if resp := h.do(http.MethodGet, "/zones", nil); resp.StatusCode != http.StatusTooManyRequests {
+		t.Errorf("reading with a token: status %d, want 429", resp.StatusCode)
+	}
+}
+
+// guessUntilRefused spends what the limiter allows the test's address.
+func (h *harness) guessUntilRefused() {
+	h.t.Helper()
+	for range authBurst * 2 {
 		resp := h.do(http.MethodGet, "/zones", nil, func(r *http.Request) {
 			r.Header.Set("Authorization", "Bearer "+TokenPrefix+"nope")
 		})
-		return resp.StatusCode
-	}
-
-	var limited bool
-	for range authBurst * 2 {
-		if wrong() == http.StatusTooManyRequests {
-			limited = true
-			break
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return
 		}
 	}
-	if !limited {
-		t.Fatalf("guessing %d times was never refused", authBurst*2)
-	}
+	h.t.Fatalf("guessing %d times was never refused", authBurst*2)
+}
+
+// A token that is actually wrong still costs, which is what the limiter is for.
+func TestRejectedTokensStillSpendTheLimiter(t *testing.T) {
+	t.Parallel()
+	newHarness(t).guessUntilRefused()
 }
 
 // A network is a zone name a person should never have to work out.

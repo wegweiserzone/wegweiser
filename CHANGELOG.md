@@ -23,6 +23,15 @@ public API is unstable and may change without a deprecation period.
 
 - In a year's *Report* each week has the same week of the year before marked across it.
 
+### Fixed
+
+#### Server and API
+
+- An open session is no longer turned away with 429 because somebody else tried wrong tokens from
+  the same address. Behind a proxy on the same host that address is everybody's, so ten wrong
+  tokens shut the interface for all who were signed in, and one more every six seconds kept it
+  shut.
+
 ## [0.17.0] - 2026-12-31
 
 ### Added
