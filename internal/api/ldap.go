@@ -93,8 +93,8 @@ func dialDirectory(ctx context.Context, p *apply.IdentityProvider) (directory, e
 func (s *Server) CreateDirectorySession(
 	ctx context.Context, req gen.CreateDirectorySessionRequestObject,
 ) (gen.CreateDirectorySessionResponseObject, error) {
-	from, secure := sourceOf(ctx), secureOf(ctx)
-	if err := checkTransport(secure, from); err != nil {
+	from := sourceOf(ctx)
+	if err := checkTransport(ctx); err != nil {
 		return nil, err
 	}
 	if !s.mayTry(from) {
@@ -149,7 +149,7 @@ func (s *Server) CreateDirectorySession(
 		return nil, err
 	}
 	sub := &subject{name: personName(person.name, p.Name), scopes: []Scope{person.scope}}
-	return &sessionOpened{value: value, sess: sess, sub: sub, secure: secure}, nil
+	return &sessionOpened{value: value, sess: sess, sub: sub, secure: secureOf(ctx), via: viaOf(ctx)}, nil
 }
 
 // VisitCreateDirectorySessionResponse writes the session the way a token's

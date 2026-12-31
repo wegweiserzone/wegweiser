@@ -15,6 +15,7 @@ type settings struct {
 	allow     apply.TransferAllow
 	notify    []apply.NotifyTarget
 	resolvers []netip.Prefix
+	proxies   []netip.Prefix
 }
 
 // GetSettings reports the defaults a zone that says nothing inherits.
@@ -83,7 +84,11 @@ func (s *Server) settings(ctx context.Context, r store.Reader) (settings, error)
 	if err != nil {
 		return settings{}, err
 	}
-	return settings{policy: pol, allow: allow, notify: notify, resolvers: resolvers}, nil
+	proxies, err := apply.StoredProxies(ctx, r)
+	if err != nil {
+		return settings{}, err
+	}
+	return settings{policy: pol, allow: allow, notify: notify, resolvers: resolvers, proxies: proxies}, nil
 }
 
 // settingsToAPI renders the settings in force.
@@ -94,7 +99,8 @@ func settingsToAPI(cur settings) gen.Settings {
 		// transfers" from "this server did not say".
 		TransferAllow: apply.TransferAllowText(cur.allow),
 		NotifyTargets: apply.NotifyTargetsText(cur.notify),
-		Resolvers:     apply.ResolversText(cur.resolvers),
+		Resolvers:     apply.AddressesText(cur.resolvers),
+		Proxies:       apply.AddressesText(cur.proxies),
 	}
 }
 
@@ -136,11 +142,22 @@ func settingChanges(body *gen.UpdateSettings) ([]apply.SettingChange, error) {
 		out = append(out, c)
 	}
 	if body.Resolvers != nil {
-		resolvers, err := apply.ParseResolvers(*body.Resolvers)
+		resolvers, err := apply.ParseAddresses(*body.Resolvers)
 		if err != nil {
 			return nil, err
 		}
 		c, cerr := apply.ResolversChange(resolvers)
+		if cerr != nil {
+			return nil, cerr
+		}
+		out = append(out, c)
+	}
+	if body.Proxies != nil {
+		proxies, err := apply.ParseAddresses(*body.Proxies)
+		if err != nil {
+			return nil, err
+		}
+		c, cerr := apply.ProxiesChange(proxies)
 		if cerr != nil {
 			return nil, cerr
 		}

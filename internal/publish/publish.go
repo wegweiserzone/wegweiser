@@ -53,6 +53,13 @@ type ResolverList interface {
 	SetResolvers([]netip.Prefix)
 }
 
+// ProxyList holds the reverse proxies whose word on a request is believed
+// (docs/decisions/d68-a-proxy-is-believed-when-it-is-named.md). A *proxy.List
+// is one.
+type ProxyList interface {
+	SetProxies([]netip.Prefix)
+}
+
 // CookieSecrets holds what the server computes its cookies under. A
 // *dns.Server is one.
 type CookieSecrets interface {
@@ -71,6 +78,7 @@ type Config struct {
 	Notify    NotifyList
 	Cookies   CookieSecrets
 	Resolvers ResolverList
+	Proxies   ProxyList
 
 	// OnError hears about a copy that could not be rebuilt after a batch. The
 	// batch is committed by then and stays so; the copy answers from before
@@ -119,7 +127,7 @@ func (p *Publisher) Load(ctx context.Context) error {
 	}
 	p.cfg.Snapshots.SetSnapshot(snap)
 
-	return errors.Join(p.keys(ctx), p.transfers(ctx), p.notify(ctx), p.cookies(ctx), p.resolvers(ctx))
+	return errors.Join(p.keys(ctx), p.transfers(ctx), p.notify(ctx), p.cookies(ctx), p.resolvers(ctx), p.proxies(ctx))
 }
 
 // Applied copies what one batch changed. It is the applier's hook
@@ -147,6 +155,8 @@ func (p *Publisher) Applied(ctx context.Context, a apply.Applied) {
 			p.report(p.cookies(ctx))
 		case apply.ResolverSetting:
 			p.report(p.resolvers(ctx))
+		case apply.ProxySetting:
+			p.report(p.proxies(ctx))
 		default:
 			// Read while a change is planned, and copied nowhere.
 		}
@@ -247,6 +257,21 @@ func (p *Publisher) resolvers(ctx context.Context) error {
 		return fmt.Errorf("read which resolvers are believed: %w", err)
 	}
 	p.cfg.Resolvers.SetResolvers(list)
+	return nil
+}
+
+// proxies copies which proxies are believed.
+func (p *Publisher) proxies(ctx context.Context) error {
+	if p.cfg.Proxies == nil {
+		return nil
+	}
+	list, err := read(ctx, p.cfg.Store, func(r store.Reader) ([]netip.Prefix, error) {
+		return apply.StoredProxies(ctx, r)
+	})
+	if err != nil {
+		return fmt.Errorf("read which proxies are believed: %w", err)
+	}
+	p.cfg.Proxies.SetProxies(list)
 	return nil
 }
 

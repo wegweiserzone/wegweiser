@@ -174,7 +174,9 @@ The API listens on loopback by default, because it can change every zone this se
 for. It speaks TLS itself: a self-signed certificate from the first start, until an upload, a
 request the server writes or ACME replaces it. Plain HTTP is served only to the machine
 itself, and [D55](docs/decisions/d55-the-api-speaks-tls.md) says why. A reverse proxy in front
-is optional. A sandboxed systemd unit is in [packaging/systemd](packaging/systemd/wegweiser.service).
+is optional. `weg settings set --proxies` names it, so that the clients behind it are told apart
+([D68](docs/decisions/d68-a-proxy-is-believed-when-it-is-named.md)). A sandboxed systemd unit is
+in [packaging/systemd](packaging/systemd/wegweiser.service).
 
 ### Running a cluster
 

@@ -4,13 +4,15 @@ import (
 	"bufio"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/wegweiserzone/wegweiser/internal/proxy"
 )
 
 // tlsHandshake is the first byte of a TLS record carrying a handshake, which is
@@ -181,18 +183,34 @@ func (p *peeked) Read(b []byte) (int, error) { return p.r.Read(b) }
 // the wire in the clear. A GET or HEAD of one of the open paths is served to
 // anyone: they need no credential, and a health check that took the redirect
 // for an answer would call every member up.
-func Redirecting(next http.Handler, open ...string) http.Handler {
+//
+// A named proxy that was itself reached over HTTPS is served from anywhere, and
+// where a redirect would send the browser back to the proxy it came from, an
+// error says what to change instead
+// (docs/decisions/d68-a-proxy-is-believed-when-it-is-named.md).
+func Redirecting(next http.Handler, proxies *proxy.List, open ...string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.TLS == nil && !fromLoopback(r.RemoteAddr) && !readsOpen(r, open) {
-			if r.Host == "" {
-				http.Error(w, "a request over plain HTTP needs a Host header", http.StatusBadRequest)
-				return
-			}
-			to := url.URL{Scheme: "https", Host: r.Host, Path: r.URL.Path, RawPath: r.URL.RawPath, RawQuery: r.URL.RawQuery}
-			http.Redirect(w, r, to.String(), http.StatusPermanentRedirect)
+		if r.TLS != nil || readsOpen(r, open) {
+			next.ServeHTTP(w, r)
 			return
 		}
-		next.ServeHTTP(w, r)
+		came := proxies.Read(r)
+		switch {
+		case came.Peer.IsLoopback(), came.Named && came.Proto == "https":
+			next.ServeHTTP(w, r)
+		case came.Proto == "https":
+			http.Error(w, fmt.Sprintf("%s passes requests on to this server over plain HTTP, and this server does not "+
+				"know it as a proxy.\nAdd %[1]s to its proxies, on the settings page or with weg settings set --proxies, "+
+				"or have the proxy speak HTTPS to it.", came.Peer), http.StatusForbidden)
+		case came.Named && came.Forwarded() && came.Proto == "":
+			http.Error(w, fmt.Sprintf("%s passes requests on to this server over plain HTTP and does not say whether it "+
+				"was reached over HTTPS itself.\nHave the proxy set X-Forwarded-Proto.", came.Peer), http.StatusForbidden)
+		case r.Host == "":
+			http.Error(w, "a request over plain HTTP needs a Host header", http.StatusBadRequest)
+		default:
+			to := url.URL{Scheme: "https", Host: r.Host, Path: r.URL.Path, RawPath: r.URL.RawPath, RawQuery: r.URL.RawQuery}
+			http.Redirect(w, r, to.String(), http.StatusPermanentRedirect)
+		}
 	})
 }
 
@@ -202,15 +220,4 @@ func readsOpen(r *http.Request, open []string) bool {
 		return false
 	}
 	return slices.Contains(open, r.URL.Path)
-}
-
-// fromLoopback is whether a host:port peer address is this machine. An address
-// that does not parse is not.
-func fromLoopback(remote string) bool {
-	host, _, err := net.SplitHostPort(remote)
-	if err != nil {
-		return false
-	}
-	addr, err := netip.ParseAddr(host)
-	return err == nil && addr.Unmap().IsLoopback()
 }

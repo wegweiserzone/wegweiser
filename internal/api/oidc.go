@@ -100,7 +100,7 @@ func (s *Server) StartOIDCSignIn(
 	if rerr != nil {
 		return fail(rerr)
 	}
-	if err := checkTransport(secure, sourceOf(ctx)); err != nil {
+	if err := checkTransport(ctx); err != nil {
 		return fail(err)
 	}
 
@@ -245,7 +245,7 @@ func (s *Server) FinishOIDCSignIn(
 	if kerr != nil {
 		return fail(kerr)
 	}
-	if err := checkTransport(secure, from); err != nil {
+	if err := checkTransport(ctx); err != nil {
 		return fail(err)
 	}
 	if e := req.Params.Error; e != nil {

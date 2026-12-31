@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/apply"
 	"github.com/wegweiserzone/wegweiser/internal/dns"
 	"github.com/wegweiserzone/wegweiser/internal/metrics"
+	"github.com/wegweiserzone/wegweiser/internal/proxy"
 	"github.com/wegweiserzone/wegweiser/internal/publish"
 	"github.com/wegweiserzone/wegweiser/internal/store"
 	"github.com/wegweiserzone/wegweiser/internal/store/sqlite"
@@ -1661,24 +1663,54 @@ func cookiesOf(t *testing.T, resp *http.Response) (sessionValue, csrfValue strin
 func TestSessionTransport(t *testing.T) {
 	t.Parallel()
 
+	proxies := new(proxy.List)
+	proxies.SetProxies([]netip.Prefix{netip.MustParsePrefix("10.0.0.5/32"), netip.MustParsePrefix("127.0.0.1/32")})
+	api := &Server{proxies: proxies}
+
 	// Checked here rather than through the server, because httptest binds on
 	// loopback and there is no way to arrive from anywhere else.
 	for _, tc := range []struct {
 		name    string
-		secure  bool
-		from    string
+		tls     bool
+		peer    string
+		proto   string // what a proxy says, asking for 203.0.113.7
 		allowed bool
+		secure  bool
 	}{
-		{"over TLS", true, "203.0.113.7", true},
-		{"over TLS from loopback", true, "127.0.0.1", true},
-		{"plain HTTP from the same machine", false, "127.0.0.1", true},
-		{"plain HTTP from the same machine over IPv6", false, "::1", true},
-		{"plain HTTP from the network", false, "192.168.1.20", false},
-		{"plain HTTP from a name that is not an address", false, "somewhere", false},
+		{"over TLS", true, "203.0.113.7:5000", "", true, true},
+		{"over TLS from loopback", true, "[::1]:5000", "", true, true},
+		{"plain HTTP from the same machine", false, "127.0.0.2:5000", "", true, false},
+		{"plain HTTP from the same machine over IPv6", false, "[::1]:5000", "", true, false},
+		{"plain HTTP from the network", false, "192.168.1.20:5000", "", false, false},
+		{"plain HTTP from a name that is not an address", false, "somewhere", "", false, false},
+		{"plain HTTP claiming to be HTTPS", false, "192.168.1.20:5000", "https", false, false},
+		{"a proxy on the same machine that is not named", false, "[::1]:5000", "https", true, false},
+		{"a proxy reached over HTTPS", false, "10.0.0.5:5000", "https", true, true},
+		{"a proxy reached over HTTPS, on the same machine", false, "127.0.0.1:5000", "https", true, true},
+		{"a proxy reached over HTTP", false, "127.0.0.1:5000", "http", false, false},
+		{"a proxy reached over HTTP that speaks TLS itself", true, "10.0.0.5:5000", "http", false, false},
+		{"a proxy that does not say how it was reached", false, "127.0.0.1:5000", "none", true, false},
+		{"a proxy that does not say, and speaks TLS itself", true, "10.0.0.5:5000", "none", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := checkTransport(tc.secure, tc.from)
+			r := httptest.NewRequest(http.MethodPost, sessionPath, http.NoBody)
+			r.RemoteAddr = tc.peer
+			if tc.tls {
+				r.TLS = &tls.ConnectionState{}
+			}
+			if tc.proto != "" {
+				r.Header.Set("X-Forwarded-For", "203.0.113.7")
+				r.Header.Set("X-Forwarded-Proto", tc.proto)
+			}
+			var ctx context.Context
+			api.withFacts(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { ctx = r.Context() })).
+				ServeHTTP(httptest.NewRecorder(), r)
+
+			if got := secureOf(ctx); got != tc.secure {
+				t.Errorf("the cookies are Secure: %v, want %v", got, tc.secure)
+			}
+			err := checkTransport(ctx)
 			if tc.allowed && err != nil {
 				t.Errorf("refused: %v", err)
 			}
@@ -2398,13 +2430,13 @@ func TestAnOpenSessionOutlastsGuessingFromItsAddress(t *testing.T) {
 	}
 }
 
-// guessUntilRefused spends what the limiter allows the test's address.
-func (h *harness) guessUntilRefused() {
+// guessUntilRefused spends what the limiter allows an address: the test's own,
+// or the one a proxy asks for.
+func (h *harness) guessUntilRefused(through ...func(*http.Request)) {
 	h.t.Helper()
+	through = append(through, func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+TokenPrefix+"nope") })
 	for range authBurst * 2 {
-		resp := h.do(http.MethodGet, "/zones", nil, func(r *http.Request) {
-			r.Header.Set("Authorization", "Bearer "+TokenPrefix+"nope")
-		})
+		resp := h.do(http.MethodGet, "/zones", nil, through...)
 		if resp.StatusCode == http.StatusTooManyRequests {
 			return
 		}
@@ -2644,7 +2676,7 @@ func (r *recordingResolvers) SetResolvers(p []netip.Prefix) {
 func (r *recordingResolvers) believed() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return apply.ResolversText(r.last)
+	return apply.AddressesText(r.last)
 }
 
 // D50: the resolvers whose word on a client is believed are a setting, start
@@ -3036,29 +3068,5 @@ func TestQueryEventNamesTheClientAResolverAskedFor(t *testing.T) {
 				t.Errorf("for = %q, want %q", have, tc.want)
 			}
 		})
-	}
-}
-
-// TestASessionOpensOverTLSFromAnotherMachine is the case D55 makes possible: a
-// request that arrived over TLS from a non-loopback peer, as the API's own
-// listener now delivers it, is let through by the same check a plain one fails.
-func TestASessionOpensOverTLSFromAnotherMachine(t *testing.T) {
-	t.Parallel()
-
-	var secure bool
-	var from string
-	h := withFacts(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		secure, from = secureOf(r.Context()), sourceOf(r.Context())
-	}))
-	r := httptest.NewRequest(http.MethodPost, "/api/v1/session", http.NoBody)
-	r.RemoteAddr = "203.0.113.7:5000"
-	r.TLS = &tls.ConnectionState{}
-	h.ServeHTTP(httptest.NewRecorder(), r)
-
-	if !secure || from != "203.0.113.7" {
-		t.Fatalf("facts = secure %v from %q, want secure from 203.0.113.7", secure, from)
-	}
-	if err := checkTransport(secure, from); err != nil {
-		t.Errorf("refused: %v", err)
 	}
 }

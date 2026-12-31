@@ -324,7 +324,33 @@ const ResolverSetting = "resolvers"
 
 // StoredResolvers returns the resolvers a query may name its client through.
 func StoredResolvers(ctx context.Context, r store.Reader) ([]netip.Prefix, error) {
-	raw, err := r.Setting(ctx, ResolverSetting)
+	return storedAddresses(ctx, r, ResolverSetting)
+}
+
+// ResolversChange is the change that records whose word on a client is
+// believed.
+func ResolversChange(resolvers []netip.Prefix) (SettingChange, error) {
+	return addressesChange(ResolverSetting, resolvers)
+}
+
+// ProxySetting is the key the list of reverse proxies whose word on a request
+// is believed is stored under. Empty means nobody, which is where a server
+// starts (docs/decisions/d68-a-proxy-is-believed-when-it-is-named.md).
+const ProxySetting = "proxies"
+
+// StoredProxies returns the proxies a request may name its client through.
+func StoredProxies(ctx context.Context, r store.Reader) ([]netip.Prefix, error) {
+	return storedAddresses(ctx, r, ProxySetting)
+}
+
+// ProxiesChange is the change that records which proxies are believed.
+func ProxiesChange(proxies []netip.Prefix) (SettingChange, error) {
+	return addressesChange(ProxySetting, proxies)
+}
+
+// storedAddresses reads the list of addresses stored under key.
+func storedAddresses(ctx context.Context, r store.Reader, key string) ([]netip.Prefix, error) {
+	raw, err := r.Setting(ctx, key)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil
 	}
@@ -334,28 +360,27 @@ func StoredResolvers(ctx context.Context, r store.Reader) ([]netip.Prefix, error
 
 	var text []string
 	if uerr := json.Unmarshal(raw, &text); uerr != nil {
-		return nil, fmt.Errorf("apply: the stored resolver list is not readable: %w", uerr)
+		return nil, fmt.Errorf("apply: the stored list of %s is not readable: %w", key, uerr)
 	}
-	return ParseResolvers(text)
+	return ParseAddresses(text)
 }
 
-// ResolversChange is the change that records whose word on a client is
-// believed.
-func ResolversChange(resolvers []netip.Prefix) (SettingChange, error) {
-	raw, err := json.Marshal(ResolversText(resolvers))
+// addressesChange is the change that stores a list of addresses under key.
+func addressesChange(key string, list []netip.Prefix) (SettingChange, error) {
+	raw, err := json.Marshal(AddressesText(list))
 	if err != nil {
-		return SettingChange{}, fmt.Errorf("apply: encode the resolver list: %w", err)
+		return SettingChange{}, fmt.Errorf("apply: encode the list of %s: %w", key, err)
 	}
-	return SettingChange{Key: ResolverSetting, Value: raw}, nil
+	return SettingChange{Key: key, Value: raw}, nil
 }
 
-// ParseResolvers turns what a client sent into the addresses a resolver may
-// ask from, read as [prefixEntry] reads them.
+// ParseAddresses turns what a client sent into the addresses a resolver or a
+// proxy may ask from, read as [prefixEntry] reads them.
 //
-// There are no keys here, unlike the transfer list. What the option claims is
-// believed or not by where the query came from, because that is the one thing
-// about it the claimant did not write.
-func ParseResolvers(in []string) ([]netip.Prefix, error) {
+// There are no keys here, unlike the transfer list. What either claims is
+// believed or not by where it came from, because that is the one thing about
+// it the claimant did not write.
+func ParseAddresses(in []string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
 	for _, s := range in {
 		s = strings.TrimSpace(s)
@@ -374,10 +399,10 @@ func ParseResolvers(in []string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
-// ResolversText renders the list the way a client sends it.
-func ResolversText(resolvers []netip.Prefix) []string {
-	out := make([]string, len(resolvers))
-	for i, p := range resolvers {
+// AddressesText renders the list the way a client sends it.
+func AddressesText(list []netip.Prefix) []string {
+	out := make([]string, len(list))
+	for i, p := range list {
 		out[i] = p.String()
 	}
 	return out

@@ -105,6 +105,7 @@ internal/apply/     The write path: commands to events, serials, rollback
 internal/publish/   Copies the store into the data plane, at start and after every batch (D41)
 internal/api/       HTTP handlers, OpenAPI, auth
 internal/certs/     The API's certificate: its own, an upload, a request, ACME, the listener (D55)
+internal/proxy/     Which reverse proxies are believed, and whom a request counts as (D68)
 internal/cluster/   Transport (D43), the Raft node, membership and its status
 internal/tui/       Bubble Tea views                  (not built)
 web/                SvelteKit sources (build output lands in internal/api/dist)

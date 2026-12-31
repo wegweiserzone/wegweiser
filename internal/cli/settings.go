@@ -27,6 +27,7 @@ type serverSettings struct {
 	TransferAllow         []string `json:"transferAllow"`
 	NotifyTargets         []string `json:"notifyTargets"`
 	Resolvers             []string `json:"resolvers"`
+	Proxies               []string `json:"proxies"`
 }
 
 func newSettingsCommand(opts *options) *cobra.Command {
@@ -56,8 +57,8 @@ func newSettingsShowCommand(opts *options, f *clientFlags) *cobra.Command {
 		Short: "Print the settings in force",
 		Long: "Print the server-wide settings in force: what happens when an address\n" +
 			"already answers with another name, who may transfer a zone, who is told\n" +
-			"when one changes, and which resolvers in front are believed about the\n" +
-			"client they ask for.",
+			"when one changes, and which resolvers and reverse proxies in front are\n" +
+			"believed about the client they ask for.",
 		Args:    usageArgs(cobra.NoArgs),
 		Example: "  weg settings show\n  weg settings show --output json",
 
@@ -90,6 +91,7 @@ func newSettingsSetCommand(opts *options, f *clientFlags) *cobra.Command {
 		allow     []string
 		notify    []string
 		resolvers []string
+		proxies   []string
 	)
 
 	cmd := &cobra.Command{
@@ -105,7 +107,8 @@ func newSettingsSetCommand(opts *options, f *clientFlags) *cobra.Command {
 			"  weg settings set --transfer-allow \"\"   # nobody, which is where a server starts\n" +
 			"  weg settings set --notify 192.0.2.53,198.51.100.53\n" +
 			"  weg settings set --notify \"192.0.2.53 key:secondary.example.com.\"\n" +
-			"  weg settings set --resolvers 127.0.0.1,::1   # Unbound on this machine",
+			"  weg settings set --resolvers 127.0.0.1,::1   # Unbound on this machine\n" +
+			"  weg settings set --proxies 10.0.0.5   # Caddy, nginx or Traefik on another one",
 
 		RunE: func(c *cobra.Command, _ []string) error {
 			// A pointer says "the caller named this", which is what the API
@@ -116,6 +119,7 @@ func newSettingsSetCommand(opts *options, f *clientFlags) *cobra.Command {
 				setAllow     *[]string
 				setNotify    *[]string
 				setResolvers *[]string
+				setProxies   *[]string
 			)
 			if c.Flags().Changed("reverse-conflict-policy") {
 				setPolicy = &policy
@@ -129,10 +133,13 @@ func newSettingsSetCommand(opts *options, f *clientFlags) *cobra.Command {
 			if c.Flags().Changed("resolvers") {
 				setResolvers = &resolvers
 			}
-			if setPolicy == nil && setAllow == nil && setNotify == nil && setResolvers == nil {
+			if c.Flags().Changed("proxies") {
+				setProxies = &proxies
+			}
+			if setPolicy == nil && setAllow == nil && setNotify == nil && setResolvers == nil && setProxies == nil {
 				return errors.New("nothing to change: name a setting, or see `weg settings show`")
 			}
-			return runSettingsSet(c.Context(), opts, f, setPolicy, setAllow, setNotify, setResolvers)
+			return runSettingsSet(c.Context(), opts, f, setPolicy, setAllow, setNotify, setResolvers, setProxies)
 		},
 	}
 	cmd.Flags().StringVar(&policy, "reverse-conflict-policy", "",
@@ -148,12 +155,16 @@ func newSettingsSetCommand(opts *options, f *clientFlags) *cobra.Command {
 	cmd.Flags().StringSliceVar(&resolvers, "resolvers", nil,
 		"the resolvers in front whose word on the client they ask for is believed, "+
 			"as `addresses` or CIDR prefixes; empty is nobody")
+	cmd.Flags().StringSliceVar(&proxies, "proxies", nil,
+		"the reverse proxies in front of the API and the web interface whose word on "+
+			"the client is believed, and which may reach this server over plain HTTP, "+
+			"as `addresses` or CIDR prefixes; empty is nobody")
 	return cmd
 }
 
 func runSettingsSet(
 	ctx context.Context, opts *options, f *clientFlags,
-	policy *string, allow *[]string, notify *[]string, resolvers *[]string,
+	policy *string, allow, notify, resolvers, proxies *[]string,
 ) error {
 	var body gen.UpdateSettingsJSONRequestBody
 
@@ -187,12 +198,21 @@ func runSettingsSet(
 	}
 
 	if resolvers != nil {
-		parsed, perr := apply.ParseResolvers(*resolvers)
+		parsed, perr := apply.ParseAddresses(*resolvers)
 		if perr != nil {
 			return perr
 		}
-		text := apply.ResolversText(parsed)
+		text := apply.AddressesText(parsed)
 		body.Resolvers = &text
+	}
+
+	if proxies != nil {
+		parsed, perr := apply.ParseAddresses(*proxies)
+		if perr != nil {
+			return perr
+		}
+		text := apply.AddressesText(parsed)
+		body.Proxies = &text
 	}
 
 	client, err := f.client()
@@ -228,6 +248,10 @@ func printSettings(opts *options, s gen.Settings) error {
 		TransferAllow:         s.TransferAllow,
 		NotifyTargets:         s.NotifyTargets,
 		Resolvers:             s.Resolvers,
+		Proxies:               s.Proxies,
+	}
+	if got.Proxies == nil {
+		got.Proxies = []string{}
 	}
 	if got.Resolvers == nil {
 		got.Resolvers = []string{}
@@ -262,7 +286,14 @@ func printSettings(opts *options, s gen.Settings) error {
 		if len(got.Resolvers) > 0 {
 			named = strings.Join(got.Resolvers, ", ")
 		}
-		_, werr := fmt.Fprintf(w, "a client is named by     %s\n", named)
+		if _, werr := fmt.Fprintf(w, "a client is named by     %s\n", named); werr != nil {
+			return werr
+		}
+		passed := p.Paint(output.ColorYellow, "nobody")
+		if len(got.Proxies) > 0 {
+			passed = strings.Join(got.Proxies, ", ")
+		}
+		_, werr := fmt.Fprintf(w, "requests passed on by    %s\n", passed)
 		return werr
 	})
 }

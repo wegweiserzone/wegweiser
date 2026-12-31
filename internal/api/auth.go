@@ -9,15 +9,16 @@ import (
 	"errors"
 	"fmt"
 	"mime"
-	"net"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/wegweiserzone/wegweiser/internal/api/gen"
 	"github.com/wegweiserzone/wegweiser/internal/apply"
 	"github.com/wegweiserzone/wegweiser/internal/id"
 	"github.com/wegweiserzone/wegweiser/internal/metrics"
+	"github.com/wegweiserzone/wegweiser/internal/proxy"
 	"github.com/wegweiserzone/wegweiser/internal/store"
 )
 
@@ -127,9 +128,14 @@ type (
 type facts struct {
 	// from is what the rate limiter counts against.
 	from string
-	// secure reports whether the request arrived over TLS, which decides
-	// whether a cookie may be marked Secure.
+	// secure reports whether the client's own connection was over TLS, which
+	// decides whether a cookie may be marked Secure.
 	secure bool
+	// local reports whether a connection without TLS stayed on one machine,
+	// which is where a session may be opened over it all the same.
+	local bool
+	// came is what the request says about a proxy in front.
+	came proxy.Arrival
 	// weg reports whether the request says it comes from the weg command, which
 	// is what a commit's source records. It is the caller's word, like any
 	// User-Agent, and decides nothing but that label.
@@ -141,13 +147,24 @@ type facts struct {
 }
 
 // withFacts records what the handlers below cannot work out for themselves.
-func withFacts(next http.Handler) http.Handler {
+func (s *Server) withFacts(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		came := s.proxies.Read(r)
 		f := facts{
-			from:   sourceAddress(r),
+			from:   came.Client().String(),
 			secure: r.TLS != nil,
+			local:  came.Peer.IsLoopback(),
+			came:   came,
 			weg:    isWeg(r),
 			host:   r.Host,
+		}
+		// A named proxy that says how it was reached speaks for the stretch the
+		// cookie travels, whatever its own connection to here is. One that does
+		// not say leaves the connection to speak, so that naming it shuts
+		// nobody out who could sign in before (D68).
+		if came.Named && came.Proto != "" {
+			f.secure = came.Proto == "https"
+			f.local = came.Client().IsLoopback()
 		}
 		ctx := context.WithValue(r.Context(), factsKey{}, f)
 		// The sign-in under way, for the callback, which as a strict handler
@@ -186,10 +203,27 @@ func fromWeg(ctx context.Context) bool {
 	return ok && f.weg
 }
 
-// secureOf reports whether the request arrived over TLS.
+// secureOf reports whether the client's own connection was over TLS.
 func secureOf(ctx context.Context) bool {
 	f, ok := ctx.Value(factsKey{}).(facts)
 	return ok && f.secure
+}
+
+// viaOf is what the request says about a proxy in front, or nil where it says
+// nothing.
+func viaOf(ctx context.Context) *gen.Via {
+	f, ok := ctx.Value(factsKey{}).(facts)
+	if !ok || !f.came.Forwarded() {
+		return nil
+	}
+	out := gen.Via{Address: f.came.Peer.String(), Named: f.came.Named}
+	if f.came.For.IsValid() {
+		out.For = ptr(f.came.For.String())
+	}
+	if f.came.Proto != "" {
+		out.Proto = ptr(gen.ViaProto(f.came.Proto))
+	}
+	return &out
 }
 
 // sessionOf returns the browser session a request authenticated with, or nil
@@ -580,15 +614,6 @@ func bearer(r *http.Request) (string, bool) {
 		return "", false
 	}
 	return strings.TrimSpace(h[len(prefix):]), true
-}
-
-// sourceAddress is what the rate limiter counts against.
-func sourceAddress(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
 }
 
 // mayTry reports whether an address may present a credential, and counts it

@@ -2112,7 +2112,7 @@ components:
 
     Settings:
       type: object
-      required: [reverseConflictPolicy, transferAllow, notifyTargets, resolvers]
+      required: [reverseConflictPolicy, transferAllow, notifyTargets, resolvers, proxies]
       properties:
         reverseConflictPolicy:
           $ref: "#/components/schemas/ReverseConflictPolicy"
@@ -2122,6 +2122,8 @@ components:
           $ref: "#/components/schemas/NotifyTargets"
         resolvers:
           $ref: "#/components/schemas/Resolvers"
+        proxies:
+          $ref: "#/components/schemas/Proxies"
 
     UpdateSettings:
       type: object
@@ -2135,6 +2137,8 @@ components:
           $ref: "#/components/schemas/NotifyTargets"
         resolvers:
           $ref: "#/components/schemas/Resolvers"
+        proxies:
+          $ref: "#/components/schemas/Proxies"
 
     NotifyTargets:
       type: array
@@ -2177,6 +2181,22 @@ components:
       items:
         type: string
         example: "127.0.0.1"
+
+    Proxies:
+      type: array
+      description: |
+        The reverse proxies whose word on a request is believed, as addresses
+        or CIDR prefixes. A request from one of them counts as the client its
+        `X-Forwarded-For` names, and as arrived over what its
+        `X-Forwarded-Proto` says, and it may come over plain HTTP from another
+        machine as long as that says `https`. From anywhere else both headers
+        are ignored, because anybody can write them. An empty list believes
+        nobody, which is where a server starts. A bare address is stored as the
+        single-host prefix it means
+        (docs/decisions/d68-a-proxy-is-believed-when-it-is-named.md).
+      items:
+        type: string
+        example: "10.0.0.5"
 
     Health:
       type: object
@@ -3394,6 +3414,37 @@ components:
           type: string
           format: date-time
           description: When the session ends. Absent when the request authenticated with a bearer token.
+        via: { $ref: "#/components/schemas/Via" }
+
+    Via:
+      type: object
+      description: |
+        What this request says about the reverse proxy it came through. Absent
+        when it says nothing, which is also how a proxy looks that sets neither
+        header.
+      required: [address, named]
+      properties:
+        address:
+          type: string
+          description: Where the request came from, which is how the proxy would be named.
+          example: "10.0.0.5"
+        named:
+          type: boolean
+          description: |
+            Whether that address is among the `proxies` of the settings. Only
+            then is the rest believed.
+        for:
+          type: string
+          description: |
+            Who it says it asks for, in `X-Forwarded-For`. Absent when it does
+            not say.
+          example: "192.0.2.31"
+        proto:
+          type: string
+          enum: [http, https]
+          description: |
+            How it says it was reached, in `X-Forwarded-Proto`. Absent when it
+            does not say.
 
     Scope:
       type: string

@@ -25,6 +25,7 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/dns"
 	"github.com/wegweiserzone/wegweiser/internal/findings"
 	"github.com/wegweiserzone/wegweiser/internal/metrics"
+	"github.com/wegweiserzone/wegweiser/internal/proxy"
 	"github.com/wegweiserzone/wegweiser/internal/publish"
 	"github.com/wegweiserzone/wegweiser/internal/store/sqlite"
 	"github.com/wegweiserzone/wegweiser/internal/stream"
@@ -347,6 +348,7 @@ func runServe(
 	// What the query path answers from, and every list and secret it keeps
 	// beside that, is copied out of the store here and again after each batch
 	// that touches it, whichever way the batch arrived (docs/decisions/, D41).
+	proxies := new(proxy.List)
 	pub, err = publish.New(publish.Config{
 		Store:     st,
 		Snapshots: snapshots,
@@ -355,6 +357,7 @@ func runServe(
 		Notify:    notifyPublishers{notifier: notifier, prober: prober},
 		Cookies:   srv,
 		Resolvers: srv,
+		Proxies:   proxies,
 		OnError:   report,
 	})
 	if err != nil {
@@ -511,6 +514,7 @@ func runServe(
 		Trends:      recorder,
 		Findings:    watcher,
 		Traffic:     asked,
+		Proxies:     proxies,
 		Metrics:     met,
 		Stream:      tail,
 		UI:          cfg.APIUI.Value,
@@ -545,7 +549,7 @@ func runServe(
 		return fmt.Errorf("listen on %s for the API: %w", cfg.APIListen.Value, lerr)
 	}
 	httpSrv := &http.Server{
-		Handler: certs.Redirecting(handler, api.HealthPath),
+		Handler: certs.Redirecting(handler, proxies, api.HealthPath),
 		// A header that never finishes arriving is how a connection is held
 		// open for free; the rest of the request is bounded by the handler.
 		ReadHeaderTimeout: 10 * time.Second,

@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/netip"
 	"time"
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
@@ -202,8 +201,7 @@ func (s *Server) CreateSession(
 	ctx context.Context, req gen.CreateSessionRequestObject,
 ) (gen.CreateSessionResponseObject, error) {
 	from := sourceOf(ctx)
-	secure := secureOf(ctx)
-	if err := checkTransport(secure, from); err != nil {
+	if err := checkTransport(ctx); err != nil {
 		return nil, err
 	}
 	if !s.mayTry(from) {
@@ -252,16 +250,13 @@ func (s *Server) CreateSession(
 	if sess.csrf, err = csrfFor(keys.Current, id); err != nil {
 		return nil, err
 	}
-	return &sessionOpened{value: value, sess: sess, sub: sub, secure: secure}, nil
+	return &sessionOpened{value: value, sess: sess, sub: sub, secure: secureOf(ctx), via: viaOf(ctx)}, nil
 }
 
 // checkTransport refuses to put a credential on a cookie that would travel the
 // network in the clear.
-func checkTransport(secure bool, from string) error {
-	if secure {
-		return nil
-	}
-	if addr, err := netip.ParseAddr(from); err == nil && addr.IsLoopback() {
+func checkTransport(ctx context.Context) error {
+	if f, ok := ctx.Value(factsKey{}).(facts); ok && (f.secure || f.local) {
 		return nil
 	}
 	return &apiError{
@@ -283,7 +278,7 @@ func (s *Server) GetSession(
 		return nil, unauthorized("this endpoint needs a token")
 	}
 
-	out := gen.Session{Name: sub.name, Scopes: scopesToAPI(sub.scopes)}
+	out := gen.Session{Name: sub.name, Scopes: scopesToAPI(sub.scopes), Via: viaOf(ctx)}
 	// Absent for a bearer token: it has an expiry of its own, and reporting
 	// the token's here would say the request is about to stop working when it
 	// is the credential that is.
@@ -342,6 +337,7 @@ type sessionOpened struct {
 	sess   *session
 	sub    *subject
 	secure bool
+	via    *gen.Via
 }
 
 func (r *sessionOpened) VisitCreateSessionResponse(w http.ResponseWriter) error {
@@ -353,6 +349,7 @@ func (r *sessionOpened) VisitCreateSessionResponse(w http.ResponseWriter) error 
 		Name:      r.sub.name,
 		Scopes:    scopesToAPI(r.sub.scopes),
 		ExpiresAt: ptr(r.sess.Expires),
+		Via:       r.via,
 	})
 }
 

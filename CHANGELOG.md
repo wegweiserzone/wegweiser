@@ -8,6 +8,23 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
+### Added
+
+#### Server and API
+
+- The setting `proxies` names the reverse proxies in front. A request from one of them counts as
+  the client in its `X-Forwarded-For`: failed sign-ins are limited and listed for that address
+  rather than for everybody behind the proxy. With `X-Forwarded-Proto: https` the session cookies
+  are `Secure`, and the proxy may speak plain HTTP to this server from another host or a container.
+  With `http` no session is opened. The list starts empty, and from anywhere else both headers are
+  ignored.
+- `GET /auth/session` says in `via` which proxy the request came through, whether it is named, and
+  what it says about the client.
+
+#### CLI
+
+- `weg settings set --proxies` names them, and `weg settings show` lists them.
+
 ### Changed
 
 #### Server and API
@@ -18,6 +35,9 @@ public API is unstable and may change without a deprecation period.
 - A report leaves out the comparison where one in thirty of the days before or more was not
   recorded. For a year that leaves room for twelve, and for 7 and 30 days it stays at none.
 - `GET /findings` and `weg findings --since` reach back 800 days.
+- A proxy on another host that is reached over HTTPS and speaks plain HTTP to this server gets an
+  error saying what to change, where the redirect to HTTPS used to send the browser round in
+  circles.
 
 #### Web
 

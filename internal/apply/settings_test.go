@@ -146,7 +146,7 @@ func TestTransferAllowRoundTripsThroughTheStore(t *testing.T) {
 
 // D50: the resolvers whose word on a client is believed are read as the
 // transfer list reads an address, and take no keys.
-func TestParseResolvers(t *testing.T) {
+func TestParseAddresses(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -183,7 +183,7 @@ func TestParseResolvers(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := apply.ParseResolvers(tt.in)
+			got, err := apply.ParseAddresses(tt.in)
 			if tt.bad != "" {
 				if err == nil {
 					t.Fatalf("%v was accepted as %v", tt.in, got)
@@ -194,9 +194,9 @@ func TestParseResolvers(t *testing.T) {
 				return
 			}
 			if err != nil {
-				t.Fatalf("ParseResolvers(%v): %v", tt.in, err)
+				t.Fatalf("ParseAddresses(%v): %v", tt.in, err)
 			}
-			if text := apply.ResolversText(got); !slices.Equal(text, tt.want) {
+			if text := apply.AddressesText(got); !slices.Equal(text, tt.want) {
 				t.Errorf("got %v, want %v", text, tt.want)
 			}
 		})
@@ -212,7 +212,7 @@ func TestResolversRoundTripThroughTheStore(t *testing.T) {
 		var got []string
 		if err := f.s.View(t.Context(), func(r store.Reader) error {
 			list, verr := apply.StoredResolvers(t.Context(), r)
-			got = apply.ResolversText(list)
+			got = apply.AddressesText(list)
 			return verr
 		}); err != nil {
 			t.Fatalf("StoredResolvers: %v", err)
@@ -226,9 +226,9 @@ func TestResolversRoundTripThroughTheStore(t *testing.T) {
 	}
 
 	want := []string{"127.0.0.1/32", "::1/128"}
-	list, err := apply.ParseResolvers(want)
+	list, err := apply.ParseAddresses(want)
 	if err != nil {
-		t.Fatalf("ParseResolvers: %v", err)
+		t.Fatalf("ParseAddresses: %v", err)
 	}
 	change, cerr := apply.ResolversChange(list)
 	if cerr != nil {

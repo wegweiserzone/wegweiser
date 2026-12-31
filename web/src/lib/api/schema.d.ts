@@ -1537,6 +1537,7 @@ export interface components {
             transferAllow: components["schemas"]["TransferAllow"];
             notifyTargets: components["schemas"]["NotifyTargets"];
             resolvers: components["schemas"]["Resolvers"];
+            proxies: components["schemas"]["Proxies"];
         };
         /** @description A field that is absent is left as it is. */
         UpdateSettings: {
@@ -1544,6 +1545,7 @@ export interface components {
             transferAllow?: components["schemas"]["TransferAllow"];
             notifyTargets?: components["schemas"]["NotifyTargets"];
             resolvers?: components["schemas"]["Resolvers"];
+            proxies?: components["schemas"]["Proxies"];
         };
         /**
          * @description Who is told when a zone changes, as addresses with an optional port.
@@ -1575,6 +1577,18 @@ export interface components {
          *     depends on this (docs/decisions/ D50).
          */
         Resolvers: string[];
+        /**
+         * @description The reverse proxies whose word on a request is believed, as addresses
+         *     or CIDR prefixes. A request from one of them counts as the client its
+         *     `X-Forwarded-For` names, and as arrived over what its
+         *     `X-Forwarded-Proto` says, and it may come over plain HTTP from another
+         *     machine as long as that says `https`. From anywhere else both headers
+         *     are ignored, because anybody can write them. An empty list believes
+         *     nobody, which is where a server starts. A bare address is stored as the
+         *     single-host prefix it means
+         *     (docs/decisions/d68-a-proxy-is-believed-when-it-is-named.md).
+         */
+        Proxies: string[];
         Health: {
             /** @enum {string} */
             status: "serving" | "starting";
@@ -2618,6 +2632,36 @@ export interface components {
              * @description When the session ends. Absent when the request authenticated with a bearer token.
              */
             expiresAt?: string;
+            via?: components["schemas"]["Via"];
+        };
+        /**
+         * @description What this request says about the reverse proxy it came through. Absent
+         *     when it says nothing, which is also how a proxy looks that sets neither
+         *     header.
+         */
+        Via: {
+            /**
+             * @description Where the request came from, which is how the proxy would be named.
+             * @example 10.0.0.5
+             */
+            address: string;
+            /**
+             * @description Whether that address is among the `proxies` of the settings. Only
+             *     then is the rest believed.
+             */
+            named: boolean;
+            /**
+             * @description Who it says it asks for, in `X-Forwarded-For`. Absent when it does
+             *     not say.
+             * @example 192.0.2.31
+             */
+            for?: string;
+            /**
+             * @description How it says it was reached, in `X-Forwarded-Proto`. Absent when it
+             *     does not say.
+             * @enum {string}
+             */
+            proto?: "http" | "https";
         };
         /**
          * @description What a token may do. The scopes are ordered (admin allows everything

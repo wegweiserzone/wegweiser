@@ -28,6 +28,7 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/dns"
 	"github.com/wegweiserzone/wegweiser/internal/findings"
 	"github.com/wegweiserzone/wegweiser/internal/metrics"
+	"github.com/wegweiserzone/wegweiser/internal/proxy"
 	"github.com/wegweiserzone/wegweiser/internal/store"
 	"github.com/wegweiserzone/wegweiser/internal/stream"
 	"github.com/wegweiserzone/wegweiser/internal/traffic"
@@ -187,6 +188,10 @@ type Config struct {
 	// counts it, and then the route says so.
 	Traffic *traffic.Tally
 
+	// Proxies are the reverse proxies whose word on a request is believed
+	// (D68). Nil believes nobody.
+	Proxies *proxy.List
+
 	// UI decides whether the embedded web interface is served alongside the
 	// API. False serves only the API and answers everything else with a
 	// problem document saying so (docs/decisions/ D16).
@@ -217,6 +222,7 @@ type Server struct {
 	trends      *trends.Recorder
 	findings    *findings.Watcher
 	traffic     *traffic.Tally
+	proxies     *proxy.List
 	unreached   unreached
 
 	// forwardTransport carries writes to the leader; nil without a cluster.
@@ -270,6 +276,9 @@ func New(cfg Config) (*Server, http.Handler, error) {
 	if cfg.dialLDAP == nil {
 		cfg.dialLDAP = dialDirectory
 	}
+	if cfg.Proxies == nil {
+		cfg.Proxies = new(proxy.List)
+	}
 
 	s := &Server{
 		store:       cfg.Store,
@@ -283,6 +292,7 @@ func New(cfg Config) (*Server, http.Handler, error) {
 		trends:      cfg.Trends,
 		findings:    cfg.Findings,
 		traffic:     cfg.Traffic,
+		proxies:     cfg.Proxies,
 		stream:      cfg.Stream,
 		onError:     cfg.OnError,
 		now:         cfg.Now,
@@ -338,14 +348,14 @@ func (s *Server) apiHandler(authenticate, routed func(http.Handler) http.Handler
 	r := chi.NewRouter()
 	// No RealIP here on purpose. It rewrites RemoteAddr from headers the
 	// client sets, which would hand the rate limiter of D5 to whoever it is
-	// meant to limit. A deployment behind a proxy needs a configured trust
-	// list, which is an operator's decision rather than a default.
+	// meant to limit. withFacts believes them from the proxies an operator
+	// named and from nobody else (D68).
 	r.Use(
 		middleware.RequestID,
 		s.recoverer,
 		boundedTime,
 		limitBody,
-		withFacts,
+		s.withFacts,
 		authenticate,
 	)
 

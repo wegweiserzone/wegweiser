@@ -34,6 +34,7 @@ type sinks struct {
 	targets   []dns.NotifyTarget
 	cookies   dns.CookieSecrets
 	resolvers []netip.Prefix
+	proxies   []netip.Prefix
 	handed    int
 }
 
@@ -44,6 +45,7 @@ func (s *sinks) SetTargets(t []dns.NotifyTarget) {
 }
 func (s *sinks) SetCookieSecrets(c dns.CookieSecrets) { s.hand(func() { s.cookies = c }) }
 func (s *sinks) SetResolvers(r []netip.Prefix)        { s.hand(func() { s.resolvers = r }) }
+func (s *sinks) SetProxies(p []netip.Prefix)          { s.hand(func() { s.proxies = p }) }
 
 func (s *sinks) hand(set func()) {
 	s.mu.Lock()
@@ -87,7 +89,7 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{store: st, snaps: &snapshots{}, sinks: &sinks{}}
 	f.pub, err = publish.New(publish.Config{
 		Store: st, Snapshots: f.snaps,
-		Transfers: f.sinks, Keyring: f.sinks, Notify: f.sinks, Cookies: f.sinks, Resolvers: f.sinks,
+		Transfers: f.sinks, Keyring: f.sinks, Notify: f.sinks, Cookies: f.sinks, Resolvers: f.sinks, Proxies: f.sinks,
 		OnError: func(err error) { t.Errorf("the publisher reported a fault: %v", err) },
 	})
 	if err != nil {
@@ -168,8 +170,9 @@ func TestLoadCopiesEverythingTheStoreHolds(t *testing.T) {
 	}))
 	cookies := must(apply.CookieSecretsChange(secrets))
 	resolvers := must(apply.ResolversChange([]netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}))
+	proxies := must(apply.ProxiesChange([]netip.Prefix{netip.MustParsePrefix("10.0.0.5/32")}))
 	f.update(t, func(tx store.Tx) error {
-		for _, c := range []apply.SettingChange{allow, notify, cookies, resolvers} {
+		for _, c := range []apply.SettingChange{allow, notify, cookies, resolvers, proxies} {
 			if perr := tx.PutSetting(t.Context(), c.Key, c.Value); perr != nil {
 				return perr
 			}
@@ -199,6 +202,9 @@ func TestLoadCopiesEverythingTheStoreHolds(t *testing.T) {
 	}
 	if len(f.sinks.resolvers) != 1 || f.sinks.resolvers[0] != netip.MustParsePrefix("127.0.0.1/32") {
 		t.Errorf("the query path believes %v, want 127.0.0.1/32", f.sinks.resolvers)
+	}
+	if len(f.sinks.proxies) != 1 || f.sinks.proxies[0] != netip.MustParsePrefix("10.0.0.5/32") {
+		t.Errorf("the API believes %v, want 10.0.0.5/32", f.sinks.proxies)
 	}
 }
 
@@ -264,6 +270,24 @@ func TestASettingReachesTheCopyItIsFor(t *testing.T) {
 		defer f.sinks.mu.Unlock()
 		if len(f.sinks.resolvers) != 1 || f.sinks.resolvers[0] != netip.MustParsePrefix("::1/128") {
 			t.Errorf("the query path believes %v, want ::1/128", f.sinks.resolvers)
+		}
+	})
+
+	t.Run("whose word on a request is believed", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		f.load(t)
+
+		must := settings(t)
+		change := must(apply.ProxiesChange([]netip.Prefix{netip.MustParsePrefix("10.0.0.5/32")}))
+		if err := f.applier.SetSettings(t.Context(), []apply.SettingChange{change}); err != nil {
+			t.Fatalf("SetSettings: %v", err)
+		}
+
+		f.sinks.mu.Lock()
+		defer f.sinks.mu.Unlock()
+		if len(f.sinks.proxies) != 1 || f.sinks.proxies[0] != netip.MustParsePrefix("10.0.0.5/32") {
+			t.Errorf("the API believes %v, want 10.0.0.5/32", f.sinks.proxies)
 		}
 	})
 

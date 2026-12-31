@@ -6,10 +6,13 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/wegweiserzone/wegweiser/internal/certs"
+	"github.com/wegweiserzone/wegweiser/internal/proxy"
 )
 
 func TestListenServesTLSAndPlainOnOnePort(t *testing.T) {
@@ -26,7 +29,7 @@ func TestListenServesTLSAndPlainOnOnePort(t *testing.T) {
 	srv := &http.Server{
 		Handler: certs.Redirecting(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusOK)
-		})),
+		}), new(proxy.List)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
@@ -63,7 +66,7 @@ func TestPlainFromElsewhereIsRedirected(t *testing.T) {
 
 	h := certs.Redirecting(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("the handler was reached")
-	}))
+	}), new(proxy.List))
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/zones?x=1", http.NoBody)
 	r.Host = "host:8053"
 	r.RemoteAddr = "192.0.2.1:5000"
@@ -75,6 +78,52 @@ func TestPlainFromElsewhereIsRedirected(t *testing.T) {
 	}
 	if got, want := w.Header().Get("Location"), "https://host:8053/api/v1/zones?x=1"; got != want {
 		t.Errorf("Location = %q, want %q", got, want)
+	}
+}
+
+// A proxy that ends the TLS and passes a request on in the clear is served once
+// it is named. Before that the redirect would send the browser back to it, over
+// and over, so it is told what is missing instead
+// (docs/decisions/d68-a-proxy-is-believed-when-it-is-named.md).
+func TestPlainThroughAProxy(t *testing.T) {
+	t.Parallel()
+
+	proxies := new(proxy.List)
+	proxies.SetProxies([]netip.Prefix{netip.MustParsePrefix("192.0.2.5/32")})
+	h := certs.Redirecting(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}), proxies)
+
+	for _, tt := range []struct {
+		name, from, client, proto string
+		want                      int
+		says                      string
+	}{
+		{"named, reached over HTTPS", "192.0.2.5", "198.51.100.7", "https", http.StatusNoContent, ""},
+		{"named, reached over HTTP", "192.0.2.5", "198.51.100.7", "http", http.StatusPermanentRedirect, ""},
+		{"named, not saying how it was reached", "192.0.2.5", "198.51.100.7", "", http.StatusForbidden, "X-Forwarded-Proto"},
+		{"named, and nothing passed on", "192.0.2.5", "", "", http.StatusPermanentRedirect, ""},
+		{"not named, reached over HTTPS", "192.0.2.6", "198.51.100.7", "https", http.StatusForbidden, "Add 192.0.2.6"},
+		{"not named, reached over HTTP", "192.0.2.6", "198.51.100.7", "http", http.StatusPermanentRedirect, ""},
+		{"not named, claiming to be", "192.0.2.6", "192.0.2.5", "https", http.StatusForbidden, "Add 192.0.2.6"},
+		{"not named, on this machine", "127.0.0.1", "198.51.100.7", "https", http.StatusNoContent, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := httptest.NewRequest(http.MethodPost, "/api/v1/auth/session", http.NoBody)
+			r.RemoteAddr = tt.from + ":5000"
+			if tt.client != "" {
+				r.Header.Set("X-Forwarded-For", tt.client)
+			}
+			if tt.proto != "" {
+				r.Header.Set("X-Forwarded-Proto", tt.proto)
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != tt.want || !strings.Contains(w.Body.String(), tt.says) {
+				t.Errorf("answered %d %q, want %d mentioning %q", w.Code, w.Body, tt.want, tt.says)
+			}
+		})
 	}
 }
 
@@ -93,7 +142,7 @@ func TestAnOpenPathIsReadOverPlainFromAnywhere(t *testing.T) {
 	}
 	h := certs.Redirecting(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
-	}), "/api/v1/healthz")
+	}), new(proxy.List), "/api/v1/healthz")
 	for _, tt := range tests {
 		r := httptest.NewRequest(tt.method, tt.path, http.NoBody)
 		r.Host = "host:8053"
@@ -114,7 +163,7 @@ func TestPlainFromLoopbackIsServed(t *testing.T) {
 			t.Parallel()
 			h := certs.Redirecting(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusNoContent)
-			}))
+			}), new(proxy.List))
 			r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
 			r.RemoteAddr = from
 			w := httptest.NewRecorder()
@@ -271,7 +320,7 @@ func TestATemporaryAcceptErrorIsNotFinal(t *testing.T) {
 func TestPlainWithoutAHostIsRefused(t *testing.T) {
 	t.Parallel()
 
-	h := certs.Redirecting(http.NotFoundHandler())
+	h := certs.Redirecting(http.NotFoundHandler(), new(proxy.List))
 	r := httptest.NewRequest(http.MethodGet, "//evil.example/x", http.NoBody)
 	r.Host = ""
 	r.RemoteAddr = "192.0.2.1:5000"
