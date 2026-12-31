@@ -32,8 +32,9 @@ import (
 // longer finish.
 const loginWait = 10 * time.Minute
 
-// loginFlags are how weg login reaches a browser.
+// loginFlags are how weg login reaches a browser, and whether it does without.
 type loginFlags struct {
+	token     bool
 	noBrowser bool
 	port      int
 }
@@ -42,9 +43,9 @@ type loginFlags struct {
 type loggedIn struct {
 	Server    string    `json:"server"`
 	Name      string    `json:"name"`
-	Provider  string    `json:"provider"`
+	Provider  string    `json:"provider,omitempty"`
 	Scopes    []string  `json:"scopes"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	ExpiresAt time.Time `json:"expiresAt,omitzero"`
 }
 
 func newLoginCommand(opts *options) *cobra.Command {
@@ -54,7 +55,7 @@ func newLoginCommand(opts *options) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "login [PROVIDER]",
 		Aliases: []string{"signin"},
-		Short:   "Sign in through an identity provider",
+		Short:   "Sign in, and keep it for the commands that follow",
 		Long: "Sign in through one of the identity providers the server offers, and\n" +
 			"keep the session for the commands that follow, for as long as a\n" +
 			"browser would keep it.\n\n" +
@@ -63,23 +64,36 @@ func newLoginCommand(opts *options) *cobra.Command {
 			"command on a port of 127.0.0.1. With --no-browser the address is\n" +
 			"printed instead, and with --port as well it can be reached through\n" +
 			"ssh -L from a machine that has a browser.\n\n" +
-			"The session is kept per server address, in a file only you can read.\n" +
-			"A token in --token or $" + tokenEnv + " still wins over it.",
+			"With --token it asks for an API token instead, without echo or on\n" +
+			"standard input, tries it, and keeps it until weg logout. Whoever can\n" +
+			"read the file it is kept in can do what the token can.\n\n" +
+			"Either is kept per server address, in a file only you can read, and\n" +
+			"the server signed in at last is the one weg asks from then on. What\n" +
+			"another command is given in --server and --token, or in $" + serverEnv + " and\n" +
+			"$" + tokenEnv + ", still wins.",
 		Args: usageArgs(cobra.MaximumNArgs(1)),
 		Example: "  weg login\n" +
 			"  weg login FreeIPA\n" +
 			"  weg login Authentik --server https://ns1.example.com:8053\n" +
-			"  weg login Authentik --no-browser --port 8400",
+			"  weg login Authentik --no-browser --port 8400\n" +
+			"  weg login --token --server https://ns1.example.com:8053",
 
 		RunE: func(c *cobra.Command, args []string) error {
 			name := ""
 			if len(args) == 1 {
 				name = args[0]
 			}
+			if lf.token && name != "" {
+				// Not repeated back: it may be the token itself, typed where
+				// every process on the machine can read it.
+				return usageError{errors.New("--token takes nothing on the command line; weg login --token asks for the token")}
+			}
 			return runLogin(c.Context(), opts, &f, name, lf)
 		},
 	}
 	f.registerServer(cmd)
+	cmd.Flags().BoolVar(&lf.token, "token", false,
+		"keep an API token rather than signing in through a provider; asks for it")
 	cmd.Flags().BoolVar(&lf.noBrowser, "no-browser", false,
 		"print the address to sign in at rather than opening a browser")
 	cmd.Flags().IntVar(&lf.port, "port", 0,
@@ -96,19 +110,12 @@ func runLogin(ctx context.Context, opts *options, f *clientFlags, name string, l
 	if err != nil {
 		return err
 	}
-	p, err := pickSignInProvider(ctx, client, name)
-	if err != nil {
-		return err
-	}
-
+	shown := loggedIn{Server: server}
 	var got *heldSession
-	switch p.Kind {
-	case gen.IdentityProviderKindLdap:
-		got, err = loginToDirectory(ctx, opts, client, server, p)
-	case gen.IdentityProviderKindOidc:
-		got, err = loginThroughOIDC(ctx, opts, server, p, lf)
-	default:
-		err = fmt.Errorf("%s is a kind of provider this weg cannot sign in through: %s", p.Name, p.Kind)
+	if lf.token {
+		got, err = loginWithToken(ctx, opts, server)
+	} else {
+		got, shown.Provider, err = loginThroughProvider(ctx, opts, client, server, name, lf)
 	}
 	if err != nil {
 		return err
@@ -128,26 +135,62 @@ func runLogin(ctx context.Context, opts *options, f *clientFlags, name string, l
 	}
 	got.Name = resp.JSON200.Name
 
-	held, path, err := opts.readSessions()
-	if err != nil {
-		return err
-	}
-	held.Servers[server] = *got
-	if err := writeSessions(path, held, time.Now()); err != nil {
+	// Checked when it was used, just now.
+	pin, _ := f.namedPin()
+	if err := opts.keep(server, got, strings.ToLower(strings.TrimSpace(pin))); err != nil {
 		return err
 	}
 
-	shown := loggedIn{Server: server, Name: got.Name, Provider: p.Name, ExpiresAt: got.Expires}
+	shown.Name, shown.ExpiresAt = got.Name, got.Expires
 	for _, sc := range resp.JSON200.Scopes {
 		shown.Scopes = append(shown.Scopes, string(sc))
 	}
 	pr := opts.Printer()
 	return pr.Print(shown, func(w io.Writer) error {
+		until := "weg logout"
+		if !shown.ExpiresAt.IsZero() {
+			until = shown.ExpiresAt.Local().Format(time.DateTime)
+		}
 		_, werr := fmt.Fprintf(w, "signed in at %s as %s, with %s, until %s\n",
-			shown.Server, shown.Name, strings.Join(shown.Scopes, ","),
-			shown.ExpiresAt.Local().Format(time.DateTime))
+			shown.Server, shown.Name, strings.Join(shown.Scopes, ","), until)
 		return werr
 	})
+}
+
+// loginWithToken asks for an API token. Whether it is good, the caller finds
+// out by using it.
+func loginWithToken(ctx context.Context, opts *options, server string) (*heldSession, error) {
+	if err := checkCredentialTransport(server, "a token"); err != nil {
+		return nil, err
+	}
+	token, err := newPrompter(opts).secret(ctx, "API token for "+server+": ")
+	if err != nil {
+		return nil, err
+	}
+	if token = strings.TrimSpace(token); token == "" {
+		return nil, usageError{errors.New("no token was given")}
+	}
+	return &heldSession{Token: token}, nil
+}
+
+// loginThroughProvider signs in through the provider by this name, or the only
+// one there is, and says which it was.
+func loginThroughProvider(
+	ctx context.Context, opts *options, client *gen.ClientWithResponses, server, name string, lf loginFlags,
+) (got *heldSession, provider string, err error) {
+	p, err := pickSignInProvider(ctx, client, name)
+	if err != nil {
+		return nil, "", err
+	}
+	switch p.Kind {
+	case gen.IdentityProviderKindLdap:
+		got, err = loginToDirectory(ctx, opts, client, server, p)
+	case gen.IdentityProviderKindOidc:
+		got, err = loginThroughOIDC(ctx, opts, server, p, lf)
+	default:
+		err = fmt.Errorf("%s is a kind of provider this weg cannot sign in through: %s", p.Name, p.Kind)
+	}
+	return got, p.Name, err
 }
 
 // pickSignInProvider is the provider by this name or identifier, or the only
@@ -163,7 +206,7 @@ func pickSignInProvider(ctx context.Context, client *gen.ClientWithResponses, na
 	list := *resp.JSON200
 	if len(list) == 0 {
 		return nil, errors.New("this server offers no identity provider to sign in through; " +
-			"an administrator adds one with weg idp add, and a token works meanwhile")
+			"an administrator adds one with weg idp add, and weg login --token takes a token meanwhile")
 	}
 	names := make([]string, 0, len(list))
 	for i := range list {
@@ -193,7 +236,7 @@ func loginToDirectory(
 ) (*heldSession, error) {
 	// The server refuses this too, but only once the password has arrived,
 	// which is too late (D52).
-	if err := checkPasswordTransport(server); err != nil {
+	if err := checkCredentialTransport(server, "a password"); err != nil {
 		return nil, err
 	}
 	in := newPrompter(opts)
@@ -232,9 +275,9 @@ func loginToDirectory(
 	return got, nil
 }
 
-// checkPasswordTransport refuses to send a password over plain HTTP to
-// another machine.
-func checkPasswordTransport(server string) error {
+// checkCredentialTransport refuses to send what, a password or a token, over
+// plain HTTP to another machine.
+func checkCredentialTransport(server, what string) error {
 	u, err := url.Parse(server)
 	if err != nil {
 		return usageError{fmt.Errorf("%s is not an address: %w", server, err)}
@@ -245,8 +288,8 @@ func checkPasswordTransport(server string) error {
 	if addr, perr := netip.ParseAddr(u.Hostname()); perr == nil && addr.IsLoopback() {
 		return nil
 	}
-	return fmt.Errorf("a password would cross the network in the clear to %s; "+
-		"reach the server over https://, or use a token", u.Host)
+	return fmt.Errorf("%s would cross the network in the clear to %s; "+
+		"reach the server over https://", what, u.Host)
 }
 
 // loginThroughOIDC sends a browser to the provider by way of the server, and
@@ -498,8 +541,9 @@ func newLogoutCommand(opts *options) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "logout",
 		Aliases: []string{"signout"},
-		Short:   "End the session weg login opened",
-		Long: "End the session weg login opened at this server, and forget it here.\n\n" +
+		Short:   "End the session weg login opened, or forget the token it kept",
+		Long: "End the session weg login opened at this server, and forget it here.\n" +
+			"A token is only forgotten: it is good until weg token revoke.\n\n" +
 			"The server records it as ended on every member while the cluster takes\n" +
 			"writes, as signing out of the interface does. Where the server cannot\n" +
 			"be reached, the session is forgotten here all the same.",
@@ -523,7 +567,7 @@ func runLogout(ctx context.Context, opts *options, f *clientFlags) error {
 	}
 	h, ok := held.Servers[server]
 	shown := loggedOut{Server: server, Name: h.Name}
-	if ok && time.Now().Before(h.Expires) {
+	if ok && h.Token == "" && !h.ended(time.Now()) {
 		client, cerr := f.openClient(clientTimeout)
 		if cerr != nil {
 			return cerr
@@ -539,6 +583,9 @@ func runLogout(ctx context.Context, opts *options, f *clientFlags) error {
 	}
 	if ok {
 		delete(held.Servers, server)
+		if held.Current == server {
+			held.Current = ""
+		}
 		if err := writeSessions(path, held, time.Now()); err != nil {
 			return err
 		}
@@ -550,6 +597,9 @@ func runLogout(ctx context.Context, opts *options, f *clientFlags) error {
 		switch {
 		case !ok:
 			_, werr = fmt.Fprintf(w, "not signed in at %s\n", server)
+		case h.Token != "":
+			_, werr = fmt.Fprintf(w, "forgot the token %s at %s here; it is good until it is revoked\n",
+				shown.Name, server)
 		case shown.Ended:
 			_, werr = fmt.Fprintf(w, "signed %s out at %s\n", shown.Name, server)
 		default:

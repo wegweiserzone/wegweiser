@@ -141,6 +141,15 @@ func checkPin(v string) (string, error) {
 	return v, nil
 }
 
+// namedPin is the fingerprint a flag or the environment names, and which of
+// the two.
+func (f *clientFlags) namedPin() (pin, named string) {
+	if f.fingerprint != "" {
+		return f.fingerprint, "--fingerprint"
+	}
+	return os.Getenv(fingerprintEnv), "$" + fingerprintEnv
+}
+
 // verifyChain is what the standard verification would have done.
 func verifyChain(cs tls.ConnectionState, host string, roots *x509.CertPool) error {
 	if len(cs.PeerCertificates) == 0 {
@@ -224,10 +233,8 @@ func (f *clientFlags) transport(server string) (http.RoundTripper, error) {
 	}
 	tr := base.Clone()
 
-	pin, named, held, path := f.fingerprint, "--fingerprint", heldPins{}, ""
-	if pin == "" {
-		pin, named = os.Getenv(fingerprintEnv), "$"+fingerprintEnv
-	}
+	held, path := heldPins{}, ""
+	pin, named := f.namedPin()
 	if pin != "" {
 		if pin, err = checkPin(pin); err != nil {
 			return nil, err

@@ -96,10 +96,12 @@ Store it now; only its hash is kept.
 The web interface at http://127.0.0.1:8053 signs in with it too.
 ```
 
-Open that address in a browser and paste the token there, or hand it to the CLI:
+Open that address in a browser and paste the token there, or have the CLI keep it:
 
 ```console
-$ export WEG_TOKEN=weg_...
+$ weg login --token
+API token for http://127.0.0.1:8053:
+signed in at http://127.0.0.1:8053 as bootstrap, with admin, until weg logout
 $ weg zone create example.com
 $ weg zone create 192.168.0.0/24        # becomes 0.168.192.in-addr.arpa
 $ weg record add example.com www A 192.168.0.10

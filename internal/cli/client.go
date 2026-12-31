@@ -24,9 +24,10 @@ import (
 
 // Where a command finds the server when nothing on the command line says.
 //
-// The precedence is D11's: the flag, then the environment, then the
-// configuration file's own API address if there is one on this machine, then
-// the default. The token is not among the things the file may hold: a
+// The precedence is D11's: the flag, then the environment, then the server weg
+// login was last used with (D69), then the configuration file's own API address
+// if there is one on this machine, then the default. The token is not among the
+// things the configuration file may hold: a
 // credential in /etc is readable by whoever can read /etc, and D5 keeps it in
 // the environment for the same reason it keeps it off the command line.
 const (
@@ -64,9 +65,9 @@ type clientFlags struct {
 // group declares them once and every subcommand inherits them.
 func (f *clientFlags) register(cmd *cobra.Command) {
 	cmd.PersistentFlags().StringVar(&f.server, "server", "",
-		"address of the Wegweiser API (default "+defaultServer+", or $"+serverEnv+")")
+		"address of the Wegweiser API (default $"+serverEnv+", the one weg login kept, or "+defaultServer+")")
 	cmd.PersistentFlags().StringVar(&f.token, "token", "",
-		"API token (default $"+tokenEnv+")")
+		"API token (default $"+tokenEnv+", or what weg login kept)")
 	f.registerFingerprint(cmd.PersistentFlags())
 }
 
@@ -80,7 +81,7 @@ func (f *clientFlags) registerFingerprint(flags *pflag.FlagSet) {
 // session rather than authenticating with one.
 func (f *clientFlags) registerServer(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.server, "server", "",
-		"address of the Wegweiser API (default "+defaultServer+", or $"+serverEnv+")")
+		"address of the Wegweiser API (default $"+serverEnv+", the one weg login kept, or "+defaultServer+")")
 	f.registerFingerprint(cmd.Flags())
 }
 
@@ -122,11 +123,13 @@ func (f *clientFlags) openClient(timeout time.Duration) (*gen.ClientWithResponse
 // address is where the server is, by the precedence of D11, and what to check
 // when nothing answers there: the advice depends on which source named it.
 func (f *clientFlags) address() (server, check string) {
-	switch env, file := os.Getenv(serverEnv), configuredServer(); {
+	switch env, held, file := os.Getenv(serverEnv), f.opts.currentServer(), configuredServer(); {
 	case f.server != "":
 		server, check = f.server, "is it running, and is --server right?"
 	case env != "":
 		server, check = env, "is it running, and is $"+serverEnv+" right?"
+	case held != "":
+		server, check = held, "is it running? weg login kept this address; --server or $"+serverEnv+" names another."
 	case file != "":
 		server, check = file, "is it running? The address is api.listen from the configuration file."
 	default:

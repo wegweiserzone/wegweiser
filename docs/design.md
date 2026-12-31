@@ -125,7 +125,8 @@ ask on, it refuses and names `--yes`.
 
 A secret other than the API token is read from a file, or from standard input with `-`, so that
 it stays out of the shell's history and the process table. The token belongs in `$WEG_TOKEN`,
-or in the session `weg login` keeps ([D52](decisions/d52-weg-login-holds-a-session.md)).
+or in the file `weg login` keeps sessions and tokens in
+([D52](decisions/d52-weg-login-holds-a-session.md), [D69](decisions/d69-a-server-is-set-up-by-answering.md)).
 
 ### Checks
 

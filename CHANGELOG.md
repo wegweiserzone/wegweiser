@@ -24,6 +24,8 @@ public API is unstable and may change without a deprecation period.
 
 #### CLI
 
+- `weg login --token` keeps an API token until `weg logout`, in the file only you can read that
+  sessions are kept in. The commands that follow need neither `--token` nor `WEG_TOKEN`.
 - `weg settings set --proxies` names them, and `weg settings show` lists them.
 
 #### Web
@@ -47,6 +49,13 @@ public API is unstable and may change without a deprecation period.
   circles.
 - A sign-in through a provider that lists no redirect URI for the address asked for now says that a
   proxy in front has to pass on the `Host` header. nginx does not do so by itself.
+
+#### CLI
+
+- `weg` asks the server `weg login` was last used with when neither `--server` nor `WEG_SERVER` names
+  one. That comes before the address in the configuration file and the default.
+- `weg login --fingerprint` keeps the fingerprint with the login, so the commands that follow reach a
+  server with a self-signed certificate without it.
 
 #### Web
 

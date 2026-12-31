@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/wegweiserzone/wegweiser/internal/api/handoff"
+	"github.com/wegweiserzone/wegweiser/internal/certs"
 )
 
 // runWith runs weg with options of the test's own: a directory to keep
@@ -286,7 +287,7 @@ func TestAPasswordStaysOffAPlainNetwork(t *testing.T) {
 		"http://ns1.example.com:8053":  false,
 		"http://192.0.2.1:8053":        false,
 	} {
-		if got := checkPasswordTransport(server) == nil; got != want {
+		if got := checkCredentialTransport(server, "a password") == nil; got != want {
 			t.Errorf("%s: allowed = %v, want %v", server, got, want)
 		}
 	}
@@ -356,4 +357,82 @@ func TestIDPCheckSignInComesBackThroughTheLoopback(t *testing.T) {
 	if code, _, _ := run(t, srv, "idp", "check", "Authentik", "--sign-in", "--username", "alice"); code != ExitUsage {
 		t.Errorf("--sign-in with --username: exit code %d, want %d", code, ExitUsage)
 	}
+}
+
+// weg login --token tries the token, keeps it, and from then on weg needs
+// neither the token nor the server's address (D69).
+func TestWegLoginKeepsAToken(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	dir := t.TempDir()
+	typed := func(s string) *options { return &options{configDir: dir, stdin: strings.NewReader(s)} }
+
+	if _, _, err := runWith(t, typed("weg_no\n"), "login", "--token", "--server", srv.addr); err == nil {
+		t.Error("a token the server does not know was kept")
+	}
+	if _, err := os.Stat(filepath.Join(dir, sessionsFile)); !os.IsNotExist(err) {
+		t.Errorf("a refused token left a file: %v", err)
+	}
+	if _, _, err := runWith(t, typed(""), "login", "--token", srv.token); err == nil || strings.Contains(err.Error(), srv.token) {
+		t.Errorf("a token on the command line: %v, want it refused and not repeated", err)
+	}
+
+	out, errOut, err := runWith(t, typed(srv.token+"\n"), "login", "--token", "--server", srv.addr)
+	if err != nil || !strings.Contains(out, "as bootstrap, with admin, until weg logout") {
+		t.Fatalf("login = %q %v; stderr: %s", out, err, errOut)
+	}
+	if strings.Contains(out+errOut, srv.token) {
+		t.Error("the token was printed")
+	}
+	if info, serr := os.Stat(filepath.Join(dir, sessionsFile)); serr != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("the file: %v %v, want it readable by its owner alone", info, serr)
+	}
+
+	// No address and no token from here on.
+	if _, werrOut, werr := runWith(t, typed(""), "zone", "create", "example.com"); werr != nil {
+		t.Fatalf("a write with what was kept: %v; stderr: %s", werr, werrOut)
+	}
+	if _, _, werr := runWith(t, typed(""), "zone", "list", "--server", "127.0.0.1:1"); werr == nil {
+		t.Error("--server did not win over the server that was kept")
+	}
+
+	out, _, err = runWith(t, typed(""), "logout")
+	if err != nil || !strings.Contains(out, "good until it is revoked") {
+		t.Errorf("logout = %q %v, want it said that the token still works", out, err)
+	}
+	if got := typed("").currentServer(); got != "" {
+		t.Errorf("after logout weg still asks %s", got)
+	}
+	if code, _, _ := run(t, srv, "zone", "list"); code != ExitOK {
+		t.Error("logging out of a token revoked it")
+	}
+}
+
+// The key a server was reached with is kept with the sign-in, or the next
+// command could not reach it.
+func TestWegLoginKeepsTheFingerprintItWasGiven(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	front := httptest.NewUnstartedServer(httputil.NewSingleHostReverseProxy(mustParse(t, srv.addr)))
+	front.StartTLS()
+	t.Cleanup(front.Close)
+	dir := t.TempDir()
+
+	pin := certs.Fingerprint(front.Certificate())
+	if _, errOut, err := runWith(t, &options{configDir: dir, stdin: strings.NewReader(srv.token + "\n")},
+		"login", "--token", "--server", front.URL, "--fingerprint", pin); err != nil {
+		t.Fatalf("login: %v; stderr: %s", err, errOut)
+	}
+	if _, errOut, err := runWith(t, &options{configDir: dir, stdin: strings.NewReader("")}, "zone", "list"); err != nil {
+		t.Errorf("without the fingerprint: %v; stderr: %s", err, errOut)
+	}
+}
+
+func mustParse(t *testing.T, raw string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
 }
