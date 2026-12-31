@@ -110,7 +110,7 @@
     <Brand />
   </div>
 
-  <nav class="flex flex-col gap-px px-2" aria-label="Sections">
+  <nav class="flex min-h-0 flex-col gap-px overflow-y-auto px-2" aria-label="Sections">
     {#each items as item (item.href)}
       <a
         href={item.href}

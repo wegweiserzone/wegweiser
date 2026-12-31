@@ -52,6 +52,11 @@ public API is unstable and may change without a deprecation period.
   tokens shut the interface for all who were signed in, and one more every six seconds kept it
   shut.
 
+#### Web
+
+- In a window lower than its list of sections, the rail on the left scrolls. Its foot with the way
+  to sign out used to be cut off, and a jump to a part of *Settings* pushed the whole page up.
+
 ## [0.17.0] - 2026-12-31
 
 ### Added

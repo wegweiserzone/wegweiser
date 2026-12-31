@@ -193,6 +193,19 @@ test("the design system renders", async ({ page, server }) => {
 
 // On a phone the rail would take half the screen, so it waits behind a button,
 // and going somewhere puts it away again.
+// The rail is as tall as the window. Its sections used to push the foot out of
+// it, and the way to sign out with it.
+test("in a low window the rail's sections scroll, and its foot stays", async ({ page, server }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await signIn(page, server);
+
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeInViewport({ ratio: 1 });
+  const last = page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Settings" });
+  await last.click();
+  await expect(page.getByRole("heading", { name: "Reverse entries" })).toBeVisible();
+  await expect(last).toBeInViewport({ ratio: 1 });
+});
+
 test("on a narrow screen the sections open from a button", async ({ page, server }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, server);
