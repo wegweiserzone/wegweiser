@@ -6,7 +6,7 @@ Every member watches the trends it records ([D59](d59-a-server-keeps-its-own-tre
 says by itself when something is wrong. What it says is a finding: what is off, since when,
 how far, and once it is over, when it stopped. The worst finding still open is the verdict the
 overview leads with. `GET /findings` answers with the findings of every member, `weg findings`
-lists them and `weg status` names the ones still open. A member keeps its own for 30 days, at
+lists them and `weg status` names the ones still open. A member keeps its own for 400 days, at
 most 1000 of them, in a node-local table beside `trends`.
 
 There are two kinds of rule. The first is a fact that needs no history:

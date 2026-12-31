@@ -1,7 +1,7 @@
 -- What this machine found wrong in its trends: one row a finding, from the
 -- point it started to the point it ended, which is null while it lasts.
 -- Node-local like trends, so no log snapshot carries it and restoring one does
--- not replace it. Kept for 30 days and 1000 rows at most. Why:
+-- not replace it. Kept for 400 days and 1000 rows at most. Why:
 -- docs/decisions/d60-a-server-says-when-something-is-wrong.md.
 --
 -- Times are Unix milliseconds. seen is the last time the finding still held,

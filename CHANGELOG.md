@@ -8,6 +8,13 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
+### Changed
+
+#### Server and API
+
+- Findings are kept for 400 days instead of 30, still 1000 at most, and `GET /findings` and
+  `weg findings --since` reach back as far.
+
 ### Fixed
 
 #### Server and API

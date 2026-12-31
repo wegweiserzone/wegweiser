@@ -3242,7 +3242,7 @@ export interface operations {
             query?: {
                 /**
                  * @description How far back to list findings that have ended. Open ones are
-                 *     always listed. At most 30 days back; the default is a day.
+                 *     always listed. At most 400 days back; the default is a day.
                  */
                 since?: string;
             };

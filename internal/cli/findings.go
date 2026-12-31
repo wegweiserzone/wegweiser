@@ -27,7 +27,7 @@ func newFindingsCommand(opts *options) *cobra.Command {
 			"\"still\" where it would say when it ended.\n\n" +
 			"In a cluster the member --server names asks every other one, and lists one\n" +
 			"that does not answer as a finding of its own. --since reaches back up to\n" +
-			"30 days for the findings that have ended; open ones are always listed.",
+			"400 days for the findings that have ended; open ones are always listed.",
 		Args: usageArgs(cobra.NoArgs),
 		Example: "  weg findings\n" +
 			"  weg findings --since 72h\n" +
