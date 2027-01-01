@@ -111,6 +111,10 @@ func Open(ctx context.Context, st store.Store) (*Watcher, error) {
 	return w, nil
 }
 
+// writeWait is how long a write waits for its turn. A write that hangs is one
+// of the things to find, and the next point must not wait for it.
+const writeWait = 2 * time.Second
+
 // Observe judges one point. A finding is written when it starts, when it gets
 // worse, once a minute while it lasts and when it ends. A point no later than
 // the last one, which only a clock going back makes, is left out.
@@ -143,6 +147,8 @@ func (w *Watcher) Observe(ctx context.Context, at time.Time, p trends.Point) err
 	// The store gives a new finding its id even in a write it then rolls
 	// back, so what to retry is kept as it was before.
 	before := slices.Clone(writes)
+	ctx, cancel := context.WithTimeout(ctx, writeWait)
+	defer cancel()
 	err := w.st.Update(ctx, func(tx store.Tx) error {
 		for i := range writes {
 			if err := tx.PutFinding(ctx, &writes[i]); err != nil {

@@ -116,6 +116,47 @@ func TestStorageRule(t *testing.T) {
 	}
 }
 
+// A write that hangs holds the database, and is what these findings are for.
+func TestAStuckWriteTurnsCriticalWhileItHoldsTheDatabase(t *testing.T) {
+	t.Parallel()
+	st := openStore(t)
+	f := &feeder{t: t, w: open(t, st)}
+
+	holding, let := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- st.Update(context.Background(), func(store.Tx) error {
+			close(holding)
+			<-let
+			return nil
+		})
+	}()
+	<-holding
+	began := time.Now()
+	for _, oldest := range []float64{15, 35} {
+		f.i++
+		err := f.w.Observe(t.Context(), f.at(), trends.Point{"write.oldest": oldest})
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Observe = %v, want it to give up on the write", err)
+		}
+	}
+	if took := time.Since(began); took > 16*time.Second {
+		t.Errorf("two points took %s, want each judged before the next is due", took)
+	}
+	if got := only(t, f.w); got.Rule != "write.stuck" || got.Severity != Crit {
+		t.Errorf("%+v, want write.stuck and critical", got)
+	}
+
+	close(let)
+	if err := <-done; err != nil {
+		t.Fatalf("the long write: %v", err)
+	}
+	f.feed(1, trends.Point{"write.oldest": 0})
+	if kept, err := st.Findings(t.Context(), t0); err != nil || len(kept) != 1 || kept[0].Severity != Crit {
+		t.Errorf("the store holds %+v (%v), want the finding written once it could be", kept, err)
+	}
+}
+
 func TestStreakForSecondaries(t *testing.T) {
 	t.Parallel()
 	f := &feeder{t: t, w: open(t, openStore(t))}

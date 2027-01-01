@@ -150,6 +150,11 @@ type encoded struct {
 	V map[string][3]float64 `json:"v"`
 }
 
+// writeWait is how long a write waits for its turn. An import can hold the
+// database for a minute, and what is measured meanwhile is worth more than the
+// write, which the next one makes up for.
+const writeWait = 2 * time.Second
+
 // Add folds what one interval measured into every round. When the minute
 // moves on, the intervals changed since the last write are written, the one
 // that closed and the coarser ones still open, so a restart loses at most a
@@ -193,6 +198,8 @@ func (r *Recorder) Add(ctx context.Context, at time.Time, p Point) error {
 	}
 	r.mu.Unlock()
 
+	ctx, cancel := context.WithTimeout(ctx, writeWait)
+	defer cancel()
 	return r.write(ctx, rows)
 }
 
@@ -357,8 +364,10 @@ func (r *Recorder) Run(ctx context.Context, every time.Duration,
 				report(err)
 			}
 			return
-		case now := <-tick.C:
-			cur, err := read(now)
+		case <-tick.C:
+			// Not the time of the tick, which waited here while the last
+			// point was written.
+			cur, err := read(time.Now())
 			if err != nil {
 				report(err)
 				continue

@@ -230,6 +230,68 @@ func TestAViewEncodesWithoutNaN(t *testing.T) {
 	}
 }
 
+// What was asked while a point was being written belongs to the time until the
+// next one is read, and not to the ten seconds of a tick that has waited.
+func TestAPointCarriesTheTimeItWasReadAt(t *testing.T) {
+	t.Parallel()
+	r, _ := newRecorder(t)
+
+	const held = 300 * time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	var late time.Duration
+	reads := 0
+	read := func(at time.Time) (metrics.Cumulative, error) {
+		late = max(late, time.Since(at))
+		reads++
+		if reads == 4 {
+			cancel()
+		}
+		return metrics.Cumulative{At: at}, nil
+	}
+	r.Run(ctx, 10*time.Millisecond, read, func() map[string]float64 { return nil },
+		func() (map[string]float64, bool) { return nil, false },
+		func(time.Time, Point) { time.Sleep(held) },
+		func(err error) { t.Errorf("reported: %v", err) })
+	if late > held/2 {
+		t.Errorf("a point was read with a time %s old", late)
+	}
+}
+
+// Somebody else's write can take a minute. The points go on meanwhile, and what
+// was not written is kept for the next time.
+func TestAddDoesNotWaitForALongWrite(t *testing.T) {
+	t.Parallel()
+	r, st := newRecorder(t)
+	add(t, r, t0, Point{"dns.queries": 1})
+
+	holding, let := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- st.Update(context.Background(), func(store.Tx) error {
+			close(holding)
+			<-let
+			return nil
+		})
+	}()
+	<-holding
+	began := time.Now()
+	if err := r.Add(t.Context(), t0.Add(time.Minute), Point{"dns.queries": 2}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Add = %v, want it to give up on the write", err)
+	}
+	if took := time.Since(began); took > 8*time.Second {
+		t.Errorf("Add took %s, want it to give up before the next point is due", took)
+	}
+	close(let)
+	if err := <-done; err != nil {
+		t.Fatalf("the long write: %v", err)
+	}
+
+	add(t, r, t0.Add(2*time.Minute), Point{"dns.queries": 3})
+	if rows, err := st.Trends(t.Context(), 1); err != nil || len(rows) != 2 {
+		t.Errorf("the minute round holds %d rows (%v), want the one given up on as well", len(rows), err)
+	}
+}
+
 func TestRunRecordsUntilStopped(t *testing.T) {
 	t.Parallel()
 	r, st := newRecorder(t)
