@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/netip"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -165,5 +166,53 @@ func TestHowLongAnAddressIsShut(t *testing.T) {
 		if n := len(l.buckets); n != 1 {
 			t.Errorf("%s: %d addresses are remembered an hour later, want the one that just failed", name, n)
 		}
+	}
+}
+
+// An IPv6 host has 2^64 addresses to guess from, so its network is what is
+// counted. An IPv4 address written as an IPv6 one is still one address.
+func TestANetworkIsShutForItsIPv6Addresses(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, from, next string
+		shut             bool
+	}{
+		{"another address of the /64", "2001:db8:1:2::1", "2001:db8:1:2:ffff::2", true},
+		{"the /64 beside it", "2001:db8:1:2::1", "2001:db8:1:3::1", false},
+		{"another IPv4 address", "192.0.2.1", "192.0.2.2", false},
+		{"another IPv4 address, mapped", "::ffff:192.0.2.1", "::ffff:192.0.2.2", false},
+	} {
+		l, now := newAuthLimiter(), time.Now()
+		for range authBurst + 1 {
+			l.spend(tc.from, now)
+		}
+		if l.allow(tc.from, now) {
+			t.Errorf("%s: %s is let through after %d rejections", tc.name, tc.from, authBurst+1)
+		}
+		if l.allow(tc.next, now) == tc.shut || l.hold(tc.next, now) == tc.shut {
+			t.Errorf("%s: whether %s is shut is not %v", tc.name, tc.next, tc.shut)
+		}
+	}
+}
+
+// A great many addresses failing at once must not make each rejection look
+// through all of them, and they are forgotten all the same.
+func TestManyGuessersAreNotLookedThroughEachTime(t *testing.T) {
+	t.Parallel()
+	l, now := newAuthLimiter(), time.Now()
+	fail := func(from, n int, at time.Time) {
+		for i := from; i < from+n; i++ {
+			l.spend(netip.AddrFrom4([4]byte{10, 0, byte(i >> 8), byte(i)}).String(), at)
+		}
+	}
+	const many = 1000
+	fail(0, many, now)
+	fail(many, 1, now.Add(time.Hour))
+	if n := len(l.buckets); n != many+1 {
+		t.Errorf("%d addresses are remembered, want one more not to have all the others looked through", n)
+	}
+	fail(many+1, 2*many, now.Add(time.Hour))
+	if n := len(l.buckets); n > 2*many+1 {
+		t.Errorf("%d addresses are remembered, want those of an hour ago forgotten", n)
 	}
 }

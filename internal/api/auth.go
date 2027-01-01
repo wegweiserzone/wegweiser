@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"mime"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -670,6 +671,10 @@ const (
 type authLimiter struct {
 	mu      sync.Mutex
 	buckets map[string]*authBucket
+	// walkAt is how many addresses there have to be before forget looks through
+	// them again: twice as many as it last left. Looked through at every
+	// rejection, a great many of them made each wait for all.
+	walkAt int
 }
 
 type authBucket struct {
@@ -685,12 +690,22 @@ func newAuthLimiter() *authLimiter {
 	return &authLimiter{buckets: make(map[string]*authBucket)}
 }
 
+// guesser is whom an address is counted as. An IPv6 host has its whole /64 to
+// send from, so a limit for each address would be none.
+func guesser(addr string) string {
+	ip, err := netip.ParseAddr(addr)
+	if err != nil || !ip.Is6() || ip.Is4In6() {
+		return addr
+	}
+	return netip.PrefixFrom(ip.WithZone(""), 64).Masked().String()
+}
+
 // allow reports whether an address may try again.
 func (l *authLimiter) allow(addr string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	b := l.buckets[addr]
+	b := l.buckets[guesser(addr)]
 	return b == nil || !b.full.After(now.Add(authBurst*authRefill))
 }
 
@@ -714,10 +729,11 @@ func (l *authLimiter) release(addr string, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	b := l.buckets[addr]
+	who := guesser(addr)
+	b := l.buckets[who]
 	b.held--
 	if b.idle(now) {
-		delete(l.buckets, addr)
+		delete(l.buckets, who)
 	}
 }
 
@@ -740,10 +756,11 @@ func (l *authLimiter) spend(addr string, now time.Time) {
 // bucket returns the state of an address, which is a full bucket for one that
 // has none.
 func (l *authLimiter) bucket(addr string, now time.Time) *authBucket {
-	b := l.buckets[addr]
+	who := guesser(addr)
+	b := l.buckets[who]
 	if b == nil {
 		b = &authBucket{}
-		l.buckets[addr] = b
+		l.buckets[who] = b
 	}
 	if b.full.Before(now) {
 		b.full = now
@@ -758,11 +775,15 @@ func (b *authBucket) idle(now time.Time) bool { return b.held == 0 && !b.full.Af
 // bounded by recent traffic rather than by every address that has ever guessed
 // wrong.
 func (l *authLimiter) forget(now time.Time) {
-	for addr, b := range l.buckets {
+	if len(l.buckets) < l.walkAt {
+		return
+	}
+	for who, b := range l.buckets {
 		if b.idle(now) {
-			delete(l.buckets, addr)
+			delete(l.buckets, who)
 		}
 	}
+	l.walkAt = 2 * len(l.buckets)
 }
 
 // BootstrapName is the name the first token carries, so that an operator
