@@ -81,6 +81,8 @@ public API is unstable and may change without a deprecation period.
   The dialog now shows the record as it is.
 - *Try again* on the query stream starts one stream. The one before kept running under the next filter,
   showed what the filter left out, and broke the page once both had the same query.
+- A link or bookmark to a zone opens it after signing in. It ended on an error page until the page was
+  loaded again.
 
 ## [0.18.0] - 2027-01-01
 

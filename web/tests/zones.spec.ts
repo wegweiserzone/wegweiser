@@ -181,3 +181,10 @@ test("a zone's timers are not saved empty", async ({ page, server }) => {
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Minimum has to be a whole number of seconds")).toBeVisible();
 });
+
+test("a link to a zone leads there once signed in", async ({ page, server }) => {
+  await page.goto(`${server.url}/zones/168.192.in-addr.arpa.`);
+  await page.getByLabel("API token").fill(server.token);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("button", { name: "+ New record" })).toBeVisible();
+});

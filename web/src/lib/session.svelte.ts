@@ -8,6 +8,8 @@
  * server is the only one who can give it.
  */
 
+import { invalidateAll } from "$app/navigation";
+
 import {
   ApiError,
   NetworkError,
@@ -49,6 +51,8 @@ async function attempt(open: () => Promise<Session>, notAccepted: string): Promi
   refused = null;
   try {
     who = await open();
+    // What the page loads was refused while nobody was signed in.
+    await invalidateAll();
     status = "authenticated";
     return true;
   } catch (err) {
@@ -100,6 +104,8 @@ export const session = {
   async check(): Promise<void> {
     try {
       who = await whoami();
+      // The same when the server was away.
+      if (status === "unreachable") await invalidateAll();
       status = "authenticated";
     } catch (err) {
       who = null;
