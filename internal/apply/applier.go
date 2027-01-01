@@ -589,6 +589,7 @@ func (a *Applier) plan(
 			Actor:      zoneMeta.Actor,
 			Comment:    zoneMeta.Comment,
 			Events:     ch.events(),
+			Marked:     true,
 			CreatedAt:  at,
 		}
 		if zid == primary.ID {

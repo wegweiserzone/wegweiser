@@ -339,6 +339,7 @@ func (a *Applier) updateZoneIn(
 			Actor:      meta.Actor,
 			Comment:    meta.Comment,
 			Events:     events,
+			Marked:     true,
 			CreatedAt:  a.now(),
 		}},
 	}
@@ -441,6 +442,7 @@ func (a *Applier) deleteZoneIn(
 		Source:     meta.Source,
 		Actor:      meta.Actor,
 		Comment:    meta.Comment,
+		Marked:     true,
 		CreatedAt:  a.now(),
 	}}, b.Commits...)
 	b.Zones = []ZoneOp{{Kind: ZoneDelete, ZoneID: zid}}

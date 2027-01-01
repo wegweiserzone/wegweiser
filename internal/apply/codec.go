@@ -293,6 +293,7 @@ type wireCommit struct {
 	RevertsTo *zone.Serial   `json:"revertsTo,omitempty"`
 
 	Events    []wireEvent `json:"events,omitempty"`
+	Marked    bool        `json:"marked,omitempty"`
 	CreatedAt time.Time   `json:"createdAt"`
 }
 
@@ -304,6 +305,9 @@ type wireEvent struct {
 	Type  zone.RRType `json:"type"`
 	TTL   zone.TTL    `json:"ttl"`
 	RData string      `json:"rdata"`
+
+	Disabled  bool `json:"disabled,omitempty"`
+	Generated bool `json:"generated,omitempty"`
 }
 
 // MarshalJSON implements [json.Marshaler].
@@ -629,6 +633,7 @@ func toWireCommit(c *journal.Commit) wireCommit {
 		Actor:      c.Actor,
 		Comment:    c.Comment,
 		RevertsTo:  c.RevertsTo,
+		Marked:     c.Marked,
 		CreatedAt:  c.CreatedAt,
 	}
 	if len(c.Events) > 0 {
@@ -642,6 +647,9 @@ func toWireCommit(c *journal.Commit) wireCommit {
 				Type:  e.Type,
 				TTL:   e.TTL,
 				RData: e.RData.String(),
+
+				Disabled:  e.Disabled,
+				Generated: e.Generated,
 			}
 		}
 	}
@@ -662,6 +670,7 @@ func (w wireCommit) commit() (*journal.Commit, error) {
 		Actor:      w.Actor,
 		Comment:    w.Comment,
 		RevertsTo:  w.RevertsTo,
+		Marked:     w.Marked,
 		CreatedAt:  w.CreatedAt,
 	}
 	if len(w.Events) > 0 {
@@ -680,6 +689,9 @@ func (w wireCommit) commit() (*journal.Commit, error) {
 				Type:  e.Type,
 				TTL:   e.TTL,
 				RData: rdata,
+
+				Disabled:  e.Disabled,
+				Generated: e.Generated,
 			}
 		}
 	}

@@ -15,7 +15,7 @@ import (
 
 const commitColumns = `
 	id, zone_id, zone_name, serial_from, serial_to, kind, source, actor, comment,
-	reverts_to, created_at`
+	reverts_to, marked, created_at`
 
 // CommitByID returns one commit with its events.
 func (r reader) CommitByID(ctx context.Context, cid journal.CommitID) (*journal.Commit, error) {
@@ -151,7 +151,7 @@ func (r reader) CountCommits(ctx context.Context, since, until time.Time) (_ []s
 // events reads one commit's events in their recorded order.
 func (r reader) events(ctx context.Context, cid journal.CommitID) (_ []journal.Event, err error) {
 	rows, err := r.q.QueryContext(ctx,
-		`SELECT seq, op, name, class, rrtype, ttl, rdata FROM journal_events
+		`SELECT seq, op, name, class, rrtype, ttl, rdata, disabled, generated FROM journal_events
 		 WHERE commit_id = ? ORDER BY seq`, string(cid))
 	if err != nil {
 		return nil, err
@@ -168,7 +168,7 @@ func (r reader) events(ctx context.Context, cid journal.CommitID) (_ []journal.E
 			ttl        int64
 			rdata      string
 		)
-		if err := rows.Scan(&e.Seq, &op, &name, &class, &typ, &ttl, &rdata); err != nil {
+		if err := rows.Scan(&e.Seq, &op, &name, &class, &typ, &ttl, &rdata, &e.Disabled, &e.Generated); err != nil {
 			return nil, err
 		}
 
@@ -211,12 +211,12 @@ func (t *txn) AppendCommit(ctx context.Context, c *journal.Commit) error {
 	_, err := t.q.ExecContext(ctx, `
 		INSERT INTO journal_commits (
 			id, zone_id, zone_name, serial_from, serial_to, kind, source, actor, comment,
-			reverts_to, event_count, created_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+			reverts_to, event_count, marked, created_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		string(c.ID), string(c.ZoneID), c.ZoneName.String(),
 		int64(c.SerialFrom.Uint32()), int64(c.SerialTo.Uint32()),
 		string(c.Kind), string(c.Source), c.Actor, c.Comment,
-		revertsToColumn(c.RevertsTo), len(c.Events), c.CreatedAt.UnixMilli())
+		revertsToColumn(c.RevertsTo), len(c.Events), c.Marked, c.CreatedAt.UnixMilli())
 	if err != nil {
 		return translate(err, fmt.Sprintf(
 			"zone %s already has a commit producing serial %s; a serial names one state, so it "+
@@ -234,8 +234,8 @@ func (t *txn) appendEvents(ctx context.Context, c *journal.Commit) (err error) {
 	}
 
 	stmt, err := t.q.PrepareContext(ctx, `
-		INSERT INTO journal_events (commit_id, seq, op, name, class, rrtype, ttl, rdata)
-		VALUES (?,?,?,?,?,?,?,?)`)
+		INSERT INTO journal_events (commit_id, seq, op, name, class, rrtype, ttl, rdata, disabled, generated)
+		VALUES (?,?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		return err
 	}
@@ -246,6 +246,7 @@ func (t *txn) appendEvents(ctx context.Context, c *journal.Commit) (err error) {
 		if _, err := stmt.ExecContext(ctx,
 			string(c.ID), e.Seq, string(e.Op), e.Name.String(),
 			int64(e.Class), int64(e.Type), int64(e.TTL), e.RData.String(),
+			e.Disabled, e.Generated,
 		); err != nil {
 			return err
 		}
@@ -267,7 +268,7 @@ func scanCommit(row scannable) (*journal.Commit, error) {
 	)
 
 	if err := row.Scan(&cid, &zid, &zoneName, &from, &to, &kind, &source,
-		&c.Actor, &c.Comment, &revertsTo, &created); err != nil {
+		&c.Actor, &c.Comment, &revertsTo, &c.Marked, &created); err != nil {
 		return nil, err
 	}
 

@@ -80,8 +80,9 @@ func testContent(t *testing.T) []*store.Replicated {
 			Kind: journal.KindEdit, Source: journal.SourceAPI, Actor: "deploy",
 			Events: []journal.Event{{
 				Seq: 0, Op: journal.OpAdd, Name: www.Name, Class: www.Class,
-				Type: www.Type, TTL: www.TTL, RData: www.RData,
+				Type: www.Type, TTL: www.TTL, RData: www.RData, Disabled: true, Generated: true,
 			}},
+			Marked:    true,
 			CreatedAt: codecTime,
 		}},
 	}
@@ -151,7 +152,7 @@ func TestSnapshotDecodesToValuesAndNotToText(t *testing.T) {
 		t.Fatalf("reading it back: %v", err)
 	}
 
-	var revokedKey, managed, address bool
+	var revokedKey, managed, address, marked bool
 	for _, item := range items {
 		switch item.Kind {
 		case store.ReplicatedTSIGKey:
@@ -165,6 +166,8 @@ func TestSnapshotDecodesToValuesAndNotToText(t *testing.T) {
 			if _, ok := item.Record.RData.Address(zone.TypeA); ok {
 				address = true
 			}
+		case store.ReplicatedCommit:
+			marked = item.Commit.Marked && item.Commit.Events[0].Disabled && item.Commit.Events[0].Generated
 		default:
 		}
 	}
@@ -176,6 +179,9 @@ func TestSnapshotDecodesToValuesAndNotToText(t *testing.T) {
 	}
 	if !address {
 		t.Error("the address record's data came back as text rather than as an address")
+	}
+	if !marked {
+		t.Error("the commit no longer says that its record was disabled and generated")
 	}
 }
 

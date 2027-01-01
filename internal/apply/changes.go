@@ -336,5 +336,8 @@ func eventFor(op journal.Op, r *zone.Record) journal.Event {
 		Type:  r.Type,
 		TTL:   r.TTL,
 		RData: r.RData,
+
+		Disabled:  r.Disabled,
+		Generated: r.IsManaged(),
 	}
 }

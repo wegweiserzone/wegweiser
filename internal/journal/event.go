@@ -45,6 +45,12 @@ type Event struct {
 	Type  zone.RRType
 	TTL   zone.TTL
 	RData zone.RData
+
+	// Disabled is set where the record was not being served, and Generated where
+	// the server had made it from another one. Both say nothing in a commit that
+	// is not [Commit.Marked].
+	Disabled  bool
+	Generated bool
 }
 
 // Validate reports whether the event describes a well-formed change.
@@ -95,5 +101,8 @@ func (e Event) String() string {
 	b.WriteString(e.Type.String())
 	b.WriteByte('\t')
 	b.WriteString(e.RData.String())
+	if e.Disabled {
+		b.WriteString("\t; disabled")
+	}
 	return b.String()
 }

@@ -102,6 +102,10 @@ type Commit struct {
 	// settings moved no records.
 	Events []Event
 
+	// Marked says that the events tell a disabled record and a generated one
+	// apart from the others. Commits from before that was recorded do not (D70).
+	Marked bool
+
 	CreatedAt time.Time
 }
 

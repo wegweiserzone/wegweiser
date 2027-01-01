@@ -48,6 +48,8 @@ func testJournal(t *testing.T, open Open) {
 			event(2, journal.OpAdd, "mail.example.com.", zone.TypeAAAA, "2001:db8::1"),
 		)
 		c.Comment = "moved the web server"
+		c.Marked = true
+		c.Events[0].Disabled, c.Events[1].Generated = true, true
 		mustUpdate(t, s, func(tx store.Tx) error { return tx.AppendCommit(ctxOf(t), c) })
 
 		if c.CreatedAt.IsZero() {
@@ -58,7 +60,7 @@ func testJournal(t *testing.T, open Open) {
 		if err != nil {
 			t.Fatalf("CommitByID: %v", err)
 		}
-		if got.ZoneID != z.ID || got.Kind != journal.KindEdit || got.Source != journal.SourceAPI {
+		if got.ZoneID != z.ID || got.Kind != journal.KindEdit || got.Source != journal.SourceAPI || !got.Marked {
 			t.Errorf("commit metadata came back as %+v", got)
 		}
 		if got.SerialFrom != c.SerialFrom || got.SerialTo != c.SerialTo {
