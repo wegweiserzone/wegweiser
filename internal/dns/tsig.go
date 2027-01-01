@@ -180,7 +180,7 @@ func (s *tsigSigner) sign(m *wire.Msg) ([]byte, error) {
 // sign with or has just decided the client does not hold the one it named
 // (§5.2.1, §5.2.2). BADTIME is signed and carries this server's clock in the
 // other data, which is what lets the client see how far apart the two are
-// (§5.2.3).
+// (§5.2.3). Like any signed answer it covers the request's MAC (§5.3.2).
 func signRefusal(m *wire.Msg, req *wire.TSIG, key *TSIGKey, code uint16, now time.Time) ([]byte, error) {
 	rr := &wire.TSIG{
 		Hdr: wire.RR_Header{
@@ -212,7 +212,7 @@ func signRefusal(m *wire.Msg, req *wire.TSIG, key *TSIGKey, code uint16, now tim
 		return packed, nil
 	}
 
-	packed, _, err := wire.TsigGenerate(m, key.base64Secret(), "", false)
+	packed, _, err := wire.TsigGenerate(m, key.base64Secret(), req.MAC, false)
 	if err != nil {
 		return nil, fmt.Errorf("pack a refusal for %s: %w", req.Hdr.Name, err)
 	}

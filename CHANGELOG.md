@@ -116,6 +116,8 @@ public API is unstable and may change without a deprecation period.
   and was shown in the state of before.
 - A secondary that is off is reported as not answering also for a zone that changes every few minutes. As
   long as the changes went on, it was shown in the state it was last found in.
+- A secondary whose clock is off can check the signature of the refusal that tells it so, `BADTIME`, and
+  says that the clock is the cause. The signature left out that of the request.
 
 #### CLI
 

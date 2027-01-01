@@ -74,6 +74,13 @@ func signedTransfer(t *testing.T, addr, apex string, key TSIGKey, at time.Time) 
 			}
 			prev = m.IsTsig().MAC
 		}
+		// So is a refusal over the clock. The library verifies no NOTAUTH, which
+		// leaves working the MAC out again.
+		if sig := m.IsTsig(); sig != nil && sig.Error == wire.RcodeBadTime {
+			if _, mac, gerr := wire.TsigGenerate(m.Copy(), key.base64Secret(), requestMAC, false); gerr != nil || mac != sig.MAC {
+				t.Errorf("the MAC of the refusal is %s, want %s (%v)", sig.MAC, mac, gerr)
+			}
+		}
 
 		if m.Rcode != wire.RcodeSuccess || len(m.Answer) == 0 {
 			return msgs
