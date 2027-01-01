@@ -20,12 +20,16 @@ import (
 // member stands in for a node that starts its cluster once and refuses after,
 // and leads it.
 type member struct {
+	address string // empty is a fine one
 	started bool
 	removed []string
 }
 
 func (m *member) Init(context.Context) error {
-	if m.started {
+	switch {
+	case m.address != "":
+		return fmt.Errorf("%w: %q", cluster.ErrAddress, m.address)
+	case m.started:
 		return cluster.ErrMember
 	}
 	m.started = true
@@ -82,6 +86,17 @@ func TestInitCluster(t *testing.T) {
 	// D44: a cluster is started once.
 	if resp := h.do(http.MethodPost, "/cluster/init", nil); resp.StatusCode != http.StatusConflict {
 		t.Errorf("starting it again is %d, want 409", resp.StatusCode)
+	}
+}
+
+func TestInitClusterSaysThatTheAddressIsNone(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, func(cfg *Config) { cfg.Cluster = &member{address: "0.0.0.0:8054"} })
+
+	var p gen.Problem
+	h.decode(h.do(http.MethodPost, "/cluster/init", nil), http.StatusConflict, &p)
+	if p.Detail == nil || !strings.Contains(*p.Detail, "0.0.0.0:8054") {
+		t.Errorf("the answer is %+v, want the address in it", p)
 	}
 }
 

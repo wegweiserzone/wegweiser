@@ -85,6 +85,13 @@ adds every new member without a vote. The node waits until the log has reached i
 again, and only that second request makes it a voter. A node nobody can reach stays a
 non-voter and costs the cluster nothing.
 
+Before the first of the two steps the leader looks at who asks. It refuses a name that is
+listed at another address, because Raft would take the newcomer for that member and move it
+there. It refuses an address without a host, and it asks at the given one who answers: two
+machines that both advertise `127.0.0.1:8054` would otherwise have the leader send the log to
+itself, and step down after every election. An address where nobody answers is let through, as
+above. A member that moves to another address is removed first and joins again.
+
 `weg cluster init` and `weg serve --join` with `--role` are built as described, with the wait
 for the log in front of the DNS listener, so a new member never answers from an empty
 database. `weg cluster leave` and `weg cluster remove <id>` are built as described, both on

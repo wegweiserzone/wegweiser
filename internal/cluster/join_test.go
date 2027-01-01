@@ -186,3 +186,101 @@ func TestTheStatusListsTheMembers(t *testing.T) {
 		return err == nil && st.Applied == st.Committed
 	})
 }
+
+// Whoever dials an address without a machine in it reaches itself. A leader
+// that took one on would step down after every election.
+func TestAnAddressThatNamesNoMachineIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, addr := range []string{"127.0.0.1:8054", "ns1.example.com:8054", "[2001:db8::1]:8054"} {
+		if err := checkAddress(addr); err != nil {
+			t.Errorf("%s: %v, want it taken", addr, err)
+		}
+	}
+	a := startAlone(t, "a")
+	f := startMember(t, "f")
+	for _, addr := range []string{":8054", "0.0.0.0:8054", "[::]:8054", "[::ffff:0.0.0.0]:8054", "ns1", ""} {
+		reply, err := askToJoin(t.Context(), a.tr, a.addr, JoinRequest{ID: "d", Address: addr, Role: RoleVoter})
+		if err != nil {
+			t.Fatalf("ask to join at %q: %v", addr, err)
+		}
+		if !strings.Contains(reply.Error, ErrAddress.Error()) {
+			t.Errorf("joining at %q is answered %+v, want the address refused", addr, reply)
+		}
+		f.node.addr = raft.ServerAddress(addr)
+		if err := f.applier.Exclusive(t.Context(), f.node.Init); !errors.Is(err, ErrAddress) || f.node.Replicating() {
+			t.Errorf("starting a cluster at %q = %v, want the address refused and no cluster", addr, err)
+		}
+	}
+	if _, listed := suffrageOf(t, a, "d"); listed {
+		t.Error("d is in the configuration")
+	}
+}
+
+// 127.0.0.1 is such an address, where each of two machines advertises it.
+func TestAnAddressThatLeadsToAnotherMemberIsRefused(t *testing.T) {
+	t.Parallel()
+	a := startAlone(t, "a")
+	b := startMember(t, "b")
+	if err := b.node.Join(t.Context(), a.addr, RoleVoter); err != nil {
+		t.Fatalf("Join b: %v", err)
+	}
+	for _, at := range []*member{a, b} {
+		// Spelled as no member has it, which is how Raft compares them.
+		addr := strings.Replace(at.addr, "127.0.0.1", "localhost", 1)
+		reply, err := askToJoin(t.Context(), a.tr, a.addr, JoinRequest{ID: "d", Address: addr, Role: RoleVoter})
+		if err != nil {
+			t.Fatalf("ask to join at %s's address: %v", at.id, err)
+		}
+		if !strings.Contains(reply.Error, "reaches "+at.id+" and not d") {
+			t.Errorf("joining at %s's address is answered %+v, want it refused", at.id, reply)
+		}
+	}
+	if _, listed := suffrageOf(t, a, "d"); listed {
+		t.Error("d is in the configuration")
+	}
+	propose(t, a, "example.com.")
+	holds(t, b, 1)
+}
+
+// Two machines can have one hostname, which is the name weg setup offers. Raft
+// would take the second for the first at a new address.
+func TestANameThatIsTakenIsRefused(t *testing.T) {
+	t.Parallel()
+	a := startAlone(t, "a")
+	b := startMember(t, "b")
+	if err := b.node.Join(t.Context(), a.addr, RoleVoter); err != nil {
+		t.Fatalf("Join b: %v", err)
+	}
+	for _, name := range []string{"a", "b"} {
+		err := startMember(t, name).node.Join(t.Context(), a.addr, RoleVoter)
+		if err == nil || !strings.Contains(err.Error(), "called "+name+" is in the cluster") {
+			t.Errorf("joining as a second %s = %v, want it refused", name, err)
+		}
+	}
+	propose(t, a, "example.com.")
+	holds(t, b, 1)
+
+	// A member that asks again is no second one.
+	if err := b.node.Join(t.Context(), a.addr, RoleVoter); err != nil {
+		t.Errorf("b joining again: %v", err)
+	}
+}
+
+func TestOfTwoNodesWithOneNameTheSecondIsRefused(t *testing.T) {
+	t.Parallel()
+	a := startAlone(t, "a")
+	replies := make(chan joinReply, 2)
+	for _, m := range []*member{startMember(t, "d"), startMember(t, "d")} {
+		go func() {
+			reply, err := askToJoin(t.Context(), m.tr, a.addr, JoinRequest{ID: m.id, Address: m.addr, Role: RoleVoter})
+			if err != nil {
+				reply.Error = err.Error()
+			}
+			replies <- reply
+		}()
+	}
+	one, two := <-replies, <-replies
+	if one.Staged == two.Staged || !strings.Contains(one.Error+two.Error, "called d is in the cluster") {
+		t.Errorf("the answers are %+v and %+v, want one added and the other refused", one, two)
+	}
+}

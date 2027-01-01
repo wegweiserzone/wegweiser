@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"time"
 )
 
@@ -38,6 +39,26 @@ type JoinRequest struct {
 	// asks once without it and is added without a vote, and asks again with
 	// it to be given one.
 	HoldsLog bool `json:"holdsLog,omitempty"`
+	// WhoIs asks nothing but which member answers. It comes with nothing else
+	// set, which a build that does not know it refuses.
+	WhoIs bool `json:"whoIs,omitempty"`
+}
+
+// ErrAddress is an address no other member could reach this one at.
+var ErrAddress = errors.New("cluster: not an address other members reach this one at")
+
+// checkAddress refuses an address that names no machine. Whoever dials one
+// reaches itself, and a leader that did so would step down after every
+// election.
+func checkAddress(addr string) error {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("%w: %q is not host:port: %w", ErrAddress, addr, err)
+	}
+	if ip, perr := netip.ParseAddr(host); host == "" || (perr == nil && ip.Unmap().IsUnspecified()) {
+		return fmt.Errorf("%w: %q names no machine; set cluster.advertise to this one's own address", ErrAddress, addr)
+	}
+	return nil
 }
 
 func (r JoinRequest) check() error {
@@ -52,10 +73,7 @@ func (r JoinRequest) check() error {
 			"beginning %q, and nothing else does (docs/decisions/d48-a-witness-is-known-by-its-identifier.md)",
 			r.ID, r.Role, WitnessPrefix)
 	}
-	if _, _, err := net.SplitHostPort(r.Address); err != nil {
-		return fmt.Errorf("cluster: a node asking to join has to say where it is reached, as host:port: %w", err)
-	}
-	return nil
+	return checkAddress(r.Address)
 }
 
 // joinReply is the answer: done, added without a vote for now, ask the leader
@@ -70,6 +88,8 @@ type joinReply struct {
 	// the leader's, and a snapshot older than the last write satisfies it.
 	// Zero from a leader that does not send it, and then nothing is waited for.
 	Held uint64 `json:"held,omitempty"`
+	// Member is who answers, to a request that asks only that.
+	Member string `json:"member,omitempty"`
 }
 
 // joinHops bounds how often a node follows "ask the leader". Leadership can
@@ -81,6 +101,11 @@ const joinHops = 5
 // addition is committed, which can take as long as a membership change is
 // given.
 const joinTimeout = membershipTimeout + 5*time.Second
+
+// whoIsTimeout bounds how long the leader looks for the node that asks to join
+// at the address it gave. It fits into what [joinTimeout] leaves beside the
+// change itself.
+const whoIsTimeout = 3 * time.Second
 
 // ErrNoLeader is a member that could not say who leads.
 var ErrNoLeader = errors.New("cluster: the member asked knows of no leader")
@@ -228,10 +253,40 @@ func (n *Node) answerJoin(conn net.Conn) {
 	}
 }
 
+// mayAdd refuses a node that would take another member's place: one with a name
+// that is listed at another address, and one whose address leads to a member
+// that is in already. Raft would only move the address, and the member it
+// belonged to would hear nothing any more without knowing.
+func (n *Node) mayAdd(req JoinRequest) error {
+	for _, srv := range n.raft.GetConfiguration().Configuration().Servers {
+		if string(srv.ID) == req.ID && string(srv.Address) != req.Address {
+			return fmt.Errorf("a member called %s is in the cluster at %s already; give this server another "+
+				"name, or, where it is that member under a new address, run `weg cluster remove %s` first",
+				req.ID, srv.Address, req.ID)
+		}
+	}
+	if req.HoldsLog {
+		return nil // asked before the log was sent there
+	}
+	ctx, cancel := context.WithTimeout(n.ctx, whoIsTimeout)
+	defer cancel()
+	// A node that cannot be reached yet is added all the same: without a vote it
+	// costs nothing, and [Node.Join] says that the log does not arrive.
+	reply, err := askToJoin(ctx, n.tr, req.Address, JoinRequest{WhoIs: true})
+	if err == nil && reply.Member != "" && reply.Member != req.ID {
+		return fmt.Errorf("at %s this cluster reaches %s and not %s; set cluster.advertise to an address "+
+			"that only the new server has", req.Address, reply.Member, req.ID)
+	}
+	return nil
+}
+
 // admit decides one request to join. A member that leads proposes the
 // addition and answers once it is committed; one that does not names the
 // member that does (D44). A voter is staged first, as [Node.Join] describes.
 func (n *Node) admit(req JoinRequest) joinReply {
+	if req.WhoIs {
+		return joinReply{Member: string(n.id)}
+	}
 	if err := n.Left(); err != nil {
 		return joinReply{Error: err.Error()}
 	}
@@ -243,6 +298,13 @@ func (n *Node) admit(req JoinRequest) joinReply {
 			return joinReply{Leader: addr}
 		}
 		return joinReply{Error: ErrNoLeader.Error()}
+	}
+
+	// One at a time, so that of two nodes with one name the second is refused.
+	n.admitting.Lock()
+	defer n.admitting.Unlock()
+	if err := n.mayAdd(req); err != nil {
+		return joinReply{Error: err.Error()}
 	}
 
 	// A witness that could never be given its vote is not staged either.

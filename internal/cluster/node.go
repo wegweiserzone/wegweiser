@@ -120,6 +120,8 @@ type Node struct {
 	started time.Time
 	// settled is the last term [Node.Settle] has waited in.
 	settled atomic.Uint64
+	// admitting is held while a node is being added.
+	admitting sync.Mutex
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -356,6 +358,9 @@ func (n *Node) Settle(ctx context.Context) error {
 func (n *Node) Init(ctx context.Context) error {
 	if n.Replicating() {
 		return ErrMember
+	}
+	if err := checkAddress(string(n.addr)); err != nil {
+		return err
 	}
 	// A store that was in a cluster before still holds its position in that
 	// log, and every entry of the new one up to there would be taken for

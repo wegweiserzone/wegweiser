@@ -214,6 +214,8 @@ func (s *Server) InitCluster(
 	// snapshot Init ends with, so no write may land between the two.
 	err := s.applier.Exclusive(ctx, s.cluster.Init)
 	switch {
+	case errors.Is(err, cluster.ErrAddress):
+		return nil, conflict(err.Error())
 	case errors.Is(err, cluster.ErrMember):
 		return nil, conflict("this node is a member of a cluster already; a cluster is started once")
 	case err != nil:

@@ -101,6 +101,12 @@ public API is unstable and may change without a deprecation period.
   the memory of the server grow without anybody signing in.
 - A server that has run out of file descriptors logs that its cluster port takes no connections. It
   used to crash there.
+- The leader turns away a server that wants to join at an address without a machine in it, such as
+  `:8054` or `0.0.0.0:8054`, or at one where it reaches another member. `weg cluster init` refuses
+  the first kind too. One such join left the cluster without a leader for good.
+- The leader turns away a server whose name another member has. It used to take over that member's
+  address, and the member missed every change from then on. To move a member to a new address, run
+  `weg cluster remove` for it first.
 
 #### Web
 
