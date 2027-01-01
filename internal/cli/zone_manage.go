@@ -685,12 +685,7 @@ func runZoneRollback(
 		done.Serial = out.Commit.SerialTo
 		done.Changed = len(deref(out.Commit.Events, nil))
 	}
-	for _, c := range deref(out.Conflicts, nil) {
-		done.Conflicts = append(done.Conflicts, recordConflict{
-			Address: c.Address, ExistingName: c.ExistingName, RequestedName: c.RequestedName,
-			Policy: string(c.Policy),
-		})
-	}
+	done.Conflicts = listConflicts(out.Conflicts)
 	for _, m := range deref(out.MissingZones, nil) {
 		done.MissingZones = append(done.MissingZones, missingZoneRef{
 			Address: m.Address, ZoneName: m.ZoneName,

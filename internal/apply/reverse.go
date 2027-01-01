@@ -65,6 +65,12 @@ type Conflict struct {
 	Existing  zone.Name
 	Generated bool
 
+	// HeldBy is set where the reverse name is not this zone's to fill, and zero
+	// otherwise. [zone.TypeNS] is a name delegated away, at Existing, and
+	// [zone.TypeCNAME] one that is an alias of Existing. No policy changes
+	// either, so Policy is then [PolicyFirstWins].
+	HeldBy zone.RRType
+
 	Policy Policy
 }
 
@@ -241,9 +247,15 @@ func (a *Applier) generate(
 	}
 	key := zone.RRsetKey{Name: owner, Class: zone.ClassIN, Type: zone.TypePTR}
 
-	existing, err := a.reverseRRset(ctx, tx, cs, rev, key)
+	held, err := a.ownerAsWillBe(ctx, tx, cs, rev, owner)
 	if err != nil {
 		return err
+	}
+	var existing []zone.Record
+	for i := range held {
+		if held[i].Key() == key {
+			existing = append(existing, held[i])
+		}
 	}
 
 	// Already answering with this very name, so at most the way to the entry is
@@ -255,6 +267,24 @@ func (a *Applier) generate(
 		}
 	}
 
+	by, at, err := heldElsewhere(ctx, tx, cs, rev, owner, held)
+	if err != nil {
+		return err
+	}
+	if by != 0 {
+		res.Conflicts = append(res.Conflicts, Conflict{
+			Source:      source.ID,
+			SourceName:  source.Name,
+			Address:     addr,
+			ReverseZone: rev.ID,
+			ReverseName: owner,
+			Existing:    at,
+			HeldBy:      by,
+			Policy:      PolicyFirstWins,
+		})
+		return nil
+	}
+
 	if len(existing) > 0 {
 		return a.resolveConflict(ctx, tx, cs, rev, source, addr, key, existing, res)
 	}
@@ -263,6 +293,33 @@ func (a *Applier) generate(
 		return err
 	}
 	return a.queueDelegation(ctx, tx, cs, rev, source, ptr, res)
+}
+
+// heldElsewhere reports what makes a reverse name somebody else's to fill: the
+// CNAME at it, or the NS records at it or above it. An entry beside either would
+// never be answered with, and is refused (RFC 2181 §10.1, RFC 1034 §4.2.1).
+func heldElsewhere(
+	ctx context.Context, tx store.Tx, cs *changeSet, rev *zone.Zone, name zone.Name, held []zone.Record,
+) (by zone.RRType, at zone.Name, err error) {
+	if cs.cuts == nil {
+		cs.cuts = make(map[zone.Name]bool)
+	}
+	cs.cuts[name] = false
+	for i := range held {
+		switch held[i].Type {
+		case zone.TypeCNAME:
+			at, err = zone.ParseName(held[i].RData.String())
+			return zone.TypeCNAME, at, err
+		case zone.TypeNS:
+			cs.cuts[name] = true
+		default:
+		}
+	}
+	at, err = closestDelegation(ctx, tx, rev, name, cs.cuts)
+	if err != nil || at.IsZero() {
+		return 0, zone.Name{}, err
+	}
+	return zone.TypeNS, at, nil
 }
 
 // queueDelegation writes the parent-side CNAME that makes a classless reverse
@@ -352,7 +409,7 @@ func (a *Applier) queueDelegation(
 }
 
 // ownerAsWillBe returns everything at one owner name as this change set will
-// leave it.
+// leave it. Two address records added in one command have to see each other.
 func (a *Applier) ownerAsWillBe(
 	ctx context.Context, tx store.Tx, cs *changeSet, z *zone.Zone, name zone.Name,
 ) ([]zone.Record, error) {
@@ -487,27 +544,6 @@ func ptrData(source *zone.Record) (zone.RData, error) {
 			zone.ErrInvalid, source.Name, err)
 	}
 	return data, nil
-}
-
-// reverseRRset returns the reverse entries at a name as this change set will
-// leave them: what is stored, less what is on its way out, plus what is on its
-// way in. Two address records added in one command have to see each other.
-func (a *Applier) reverseRRset(
-	ctx context.Context, tx store.Tx, cs *changeSet, rev *zone.Zone, key zone.RRsetKey,
-) ([]zone.Record, error) {
-	stored, err := rrset(ctx, tx, rev.ID, key)
-	if err != nil {
-		return nil, err
-	}
-
-	pending := cs.pending(rev.ID)
-	out := stored[:0]
-	for i := range stored {
-		if !pending.removing(stored[i].ID) {
-			out = append(out, stored[i])
-		}
-	}
-	return append(out, pending.arriving(key)...), nil
 }
 
 // zoneOf reads a zone, preferring one the change set already holds so that the

@@ -145,12 +145,16 @@ func conflictsToAPI(cs []apply.Conflict) *[]gen.Conflict {
 	}
 	out := make([]gen.Conflict, 0, len(cs))
 	for i := range cs {
-		out = append(out, gen.Conflict{
+		c := gen.Conflict{
 			Address:       cs[i].Address.String(),
 			ExistingName:  cs[i].Existing.String(),
 			RequestedName: cs[i].SourceName.String(),
 			Policy:        gen.ReverseConflictPolicy(cs[i].Policy),
-		})
+		}
+		if cs[i].HeldBy != 0 {
+			c.HeldBy = ptr(gen.ConflictHeldBy(cs[i].HeldBy.String()))
+		}
+		out = append(out, c)
 	}
 	return &out
 }

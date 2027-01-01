@@ -216,6 +216,29 @@ func TestRecordUpdateAndSwitch(t *testing.T) {
 	})
 }
 
+// An address whose reverse name lies in somebody else's hands is written, and
+// says why it has no PTR here. Making it canonical has nothing to take over.
+func TestAnAddressWhoseReverseNameIsElsewhere(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	mustRun(t, srv, "zone", "create", "example.com")
+	mustRun(t, srv, "zone", "create", "10.0.0.0/8")
+	mustRun(t, srv, "record", "add", "10.in-addr.arpa", "1", "NS", "ns.other.example.")
+	mustRun(t, srv, "record", "add", "10.in-addr.arpa", "1.0.2", "CNAME", "1.0-25.0.2.10.in-addr.arpa.")
+
+	delegated := "the reverse name of 10.1.2.3 is delegated at 1.10.in-addr.arpa., so no entry was made for www.example.com."
+	if out := mustRun(t, srv, "record", "add", "example.com", "www", "A", "10.1.2.3"); !strings.Contains(out, delegated) {
+		t.Errorf("adding it says %q, want %q", out, delegated)
+	}
+	if out := mustRun(t, srv, "record", "canonical", "example.com", "www", "A"); !strings.Contains(out, delegated) {
+		t.Errorf("making it canonical says %q, want %q", out, delegated)
+	}
+	alias := "the reverse name of 10.2.0.1 is an alias of 1.0-25.0.2.10.in-addr.arpa., so no entry was made for mail.example.com."
+	if out := mustRun(t, srv, "record", "add", "example.com", "mail", "A", "10.2.0.1"); !strings.Contains(out, alias) {
+		t.Errorf("adding it says %q, want %q", out, alias)
+	}
+}
+
 // The PTR that goes with an address is said to go, as its arrival is said.
 func TestRecordSaysWhatWentWithIt(t *testing.T) {
 	t.Parallel()

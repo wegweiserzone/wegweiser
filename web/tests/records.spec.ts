@@ -69,6 +69,27 @@ test("an address with no reverse zone says which one is missing", async ({ page,
   await expect(page.getByText("No zone")).toBeVisible();
 });
 
+test("an address whose reverse name is delegated says where its PTR belongs", async ({
+  page,
+  server,
+}) => {
+  const reverse = await seed(server, "POST", "/zones", { name: "77.10.in-addr.arpa" });
+  await seed(server, "POST", `/zones/${reverse.id}/records`, {
+    name: "1.77.10.in-addr.arpa.",
+    type: "NS",
+    data: "ns.branch.example.",
+  });
+
+  await signIn(page, server);
+  await page.goto(at(server.url, "example.com."));
+  await page.getByRole("button", { name: "+ New record" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("branch");
+  await page.getByLabel("Address", { exact: true }).fill("10.77.1.9");
+  await page.getByRole("button", { name: "Add record" }).click();
+
+  await expect(page.getByText("is delegated at 1.77.10.in-addr.arpa.")).toBeVisible();
+});
+
 test("a second name for one address is refused the PTR, not the record", async ({
   page,
   server,

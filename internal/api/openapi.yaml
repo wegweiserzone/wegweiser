@@ -4109,15 +4109,25 @@ components:
     Conflict:
       type: object
       description: |
-        An address already answers with another name (docs/decisions/ D3). It
-        is data rather than an error: which name should be canonical is a
-        decision for a person.
+        No reverse entry was made for a name, because the address already
+        answers with another one (docs/decisions/ D3), or because its reverse
+        name is kept elsewhere, which `heldBy` says. It is data rather than
+        an error: which name should be canonical is a decision for a person.
       required: [address, existingName, requestedName, policy]
       properties:
         address: { type: string }
         existingName: { type: string }
         requestedName: { type: string }
         existingRecordId: { type: string }
+        heldBy:
+          type: string
+          enum: [NS, CNAME]
+          description: |
+            Set where the reverse name of the address is not this server's to
+            fill, and left out otherwise. `NS`: the name is delegated, and
+            `existingName` is where. `CNAME`: the name is an alias, and
+            `existingName` is what it points to. The entry belongs there, and
+            none is made here whatever the policy says.
         policy:
           allOf:
             - $ref: "#/components/schemas/ReverseConflictPolicy"

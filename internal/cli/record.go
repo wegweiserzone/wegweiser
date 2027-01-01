@@ -221,12 +221,32 @@ type recordConflict struct {
 	ExistingName  string `json:"existingName"`
 	RequestedName string `json:"requestedName"`
 	Policy        string `json:"policy"`
+	HeldBy        string `json:"heldBy,omitempty"`
+}
+
+func listConflicts(cs *[]gen.Conflict) []recordConflict {
+	var out []recordConflict
+	for _, c := range deref(cs, nil) {
+		out = append(out, recordConflict{
+			Address: c.Address, ExistingName: c.ExistingName, RequestedName: c.RequestedName,
+			Policy: string(c.Policy), HeldBy: string(opt(c.HeldBy, "")),
+		})
+	}
+	return out
 }
 
 // String says what the policy in force did about the conflict. The wording has
 // to follow the policy: under last-wins an entry was made, and reporting that
 // none was would describe the opposite of what happened.
 func (c recordConflict) String() string {
+	switch c.HeldBy {
+	case string(gen.ConflictHeldByNS):
+		return fmt.Sprintf("the reverse name of %s is delegated at %s, so no entry was made for %s",
+			c.Address, c.ExistingName, c.RequestedName)
+	case string(gen.ConflictHeldByCNAME):
+		return fmt.Sprintf("the reverse name of %s is an alias of %s, so no entry was made for %s",
+			c.Address, c.ExistingName, c.RequestedName)
+	}
 	switch c.Policy {
 	case string(gen.ReverseConflictPolicyLastWins):
 		return fmt.Sprintf("%s answered with %s and now answers with %s",

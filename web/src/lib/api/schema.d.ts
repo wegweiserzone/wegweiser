@@ -3244,15 +3244,25 @@ export interface components {
             askedAt?: string;
         };
         /**
-         * @description An address already answers with another name (docs/decisions/ D3). It
-         *     is data rather than an error: which name should be canonical is a
-         *     decision for a person.
+         * @description No reverse entry was made for a name, because the address already
+         *     answers with another one (docs/decisions/ D3), or because its reverse
+         *     name is kept elsewhere, which `heldBy` says. It is data rather than
+         *     an error: which name should be canonical is a decision for a person.
          */
         Conflict: {
             address: string;
             existingName: string;
             requestedName: string;
             existingRecordId?: string;
+            /**
+             * @description Set where the reverse name of the address is not this server's to
+             *     fill, and left out otherwise. `NS`: the name is delegated, and
+             *     `existingName` is where. `CNAME`: the name is an alias, and
+             *     `existingName` is what it points to. The entry belongs there, and
+             *     none is made here whatever the policy says.
+             * @enum {string}
+             */
+            heldBy?: "NS" | "CNAME";
             /**
              * @description The policy that decided what happened here, so a client can say
              *     whether the existing name was kept, replaced or joined rather than

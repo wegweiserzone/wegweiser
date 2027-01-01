@@ -52,11 +52,11 @@ func TestLargeChangePlansInTime(t *testing.T) {
 
 		sources.insert(&src)
 		entries.remove(&old)
-		if got := entries.arriving(ptr.Key()); len(got) != 0 {
+		if got := entries.arrivingAt(owner); len(got) != 0 {
 			t.Fatalf("%d records arrive at %s before any was queued", len(got), owner)
 		}
 		entries.insert(&ptr)
-		if got := entries.arriving(ptr.Key()); len(got) != 1 || got[0].ID != ptr.ID {
+		if got := entries.arrivingAt(owner); len(got) != 1 || got[0].ID != ptr.ID {
 			t.Fatalf("arriving at %s: %v, want the one entry", owner, got)
 		}
 		if entries.inserting(&ptr) == nil || entries.inserting(&old) != nil {

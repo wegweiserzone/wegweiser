@@ -211,12 +211,7 @@ func recordWritten(out *gen.RecordWritten) recordChanged {
 		changed.Generated = append(changed.Generated, listRecord(&generated[i]))
 	}
 	changed.Removed = listRemoved(out.Removed)
-	for _, c := range deref(out.Conflicts, nil) {
-		changed.Conflicts = append(changed.Conflicts, recordConflict{
-			Address: c.Address, ExistingName: c.ExistingName, RequestedName: c.RequestedName,
-			Policy: string(c.Policy),
-		})
-	}
+	changed.Conflicts = listConflicts(out.Conflicts)
 	for _, m := range deref(out.MissingZones, nil) {
 		changed.MissingZones = append(changed.MissingZones, missingZoneRef{
 			Address: m.Address, ZoneName: m.ZoneName,

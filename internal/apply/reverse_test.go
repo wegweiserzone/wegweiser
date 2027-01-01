@@ -1533,6 +1533,82 @@ func (f *fixture) reversePTR(rev *zone.Zone, name string) zone.RecordID {
 	return ""
 }
 
+// A reverse name can be somebody else's: delegated with the network it lies in,
+// or handed on by a CNAME somebody wrote (RFC 2317 §4). That is no reason to
+// refuse the address, and no policy has a say in it.
+func TestAReverseNameThatIsKeptElsewhere(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name, apex, owner, data string
+		typ                     zone.RRType
+		addr                    string
+		existing                string
+	}{
+		{"delegated above it", "10.in-addr.arpa.", "1.10.in-addr.arpa.", "ns.other.example.", zone.TypeNS,
+			"10.1.2.3", "1.10.in-addr.arpa."},
+		{"delegated itself", "2.0.192.in-addr.arpa.", "10.2.0.192.in-addr.arpa.", "ns.other.example.", zone.TypeNS,
+			"192.0.2.10", "10.2.0.192.in-addr.arpa."},
+		{"an alias", "2.0.192.in-addr.arpa.", "10.2.0.192.in-addr.arpa.", "10.0-25.2.0.192.in-addr.arpa.", zone.TypeCNAME,
+			"192.0.2.10", "10.0-25.2.0.192.in-addr.arpa."},
+	}
+	for _, tt := range tests {
+		for _, pol := range []apply.Policy{apply.PolicyFirstWins, apply.PolicyLastWins, apply.PolicyMulti, apply.PolicyReject} {
+			t.Run(tt.name+", "+string(pol), func(t *testing.T) {
+				t.Parallel()
+				f := newFixtureWith(t, apply.Options{Policy: pol})
+				rev := f.reverseZone(tt.apex)
+				held, err := zone.NewRecord(rev.ID, zone.MustParseName(tt.owner), zone.ClassIN, tt.typ, 3600, tt.data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.mustApply(apply.Command{
+					ZoneID: rev.ID, Kind: journal.KindEdit, Source: journal.SourceAPI,
+					Ops: []apply.RecordOp{{Action: apply.ActionAdd, Record: &held}},
+				})
+
+				res, err := f.a.Apply(t.Context(), f.command(apply.RecordOp{
+					Action: apply.ActionAdd, Record: f.record("www.example.com.", zone.TypeA, 3600, tt.addr),
+				}))
+				if err != nil {
+					t.Fatalf("the address is refused: %v", err)
+				}
+				if len(res.Conflicts) != 1 {
+					t.Fatalf("%d conflicts are reported, want the one", len(res.Conflicts))
+				}
+				c := res.Conflicts[0]
+				if c.HeldBy != tt.typ || c.Existing.String() != tt.existing || c.Policy != apply.PolicyFirstWins {
+					t.Errorf("held by %s at %s under %s, want %s at %s", c.HeldBy, c.Existing, c.Policy, tt.typ, tt.existing)
+				}
+				if got := f.ptrs(rev); len(got) != 0 {
+					t.Errorf("the reverse zone holds %v", got)
+				}
+
+				// Beside an address with an entry to write, which must not go
+				// without one because of the other.
+				other := strings.TrimSuffix(strings.TrimSuffix(tt.addr, "3"), "0") + "77"
+				other = strings.Replace(other, "10.1.", "10.9.", 1)
+				f.storeA("mail.example.com.", other)
+				if _, rerr := f.a.Reconcile(t.Context(), rev.ID, testMeta()); rerr != nil {
+					t.Fatalf("Reconcile: %v", rerr)
+				}
+				if got := f.ptrs(rev); len(got) != 1 {
+					t.Errorf("filling in wrote %v, want the entry for %s", got, other)
+				}
+
+				// Nothing to hand over, so the finding names no record.
+				found, err := f.a.CheckReverse(t.Context(), rev.ID)
+				if err != nil {
+					t.Fatalf("CheckReverse: %v", err)
+				}
+				if len(found) != 1 || found[0].Record != "" || !strings.Contains(found[0].Detail, tt.existing) {
+					t.Errorf("the check says %+v, want one finding that names %s and no record", found, tt.existing)
+				}
+			})
+		}
+	}
+}
+
 // An IPv4 address written as IPv6 is found by the reverse zone of its network,
 // and used to keep that zone from being filled at all.
 func TestAnIPv4AddressWrittenAsIPv6(t *testing.T) {

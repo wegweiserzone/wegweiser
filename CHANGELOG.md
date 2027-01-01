@@ -36,6 +36,10 @@ public API is unstable and may change without a deprecation period.
   raises the finding that the API is failing. In the metrics it has the code 499. One that runs out of
   time, which is mostly a change waiting behind a large import, is answered with a 503 that says so
   instead of a 500.
+- An address whose reverse name is delegated, or is a CNAME as in RFC 2317, is accepted. It used to be
+  refused, and so was an import or a reverse zone that came across one. It gets no reverse entry here,
+  and the answer, `weg` and the web interface say where the entry belongs. In the API that is
+  `heldBy` in the conflict.
 - A zone that is deleted and then created or imported again goes on from the serial it ended at, unless
   the serial it is given is newer. It used to start at 1, and secondaries that still had the old copy
   took no notice of the new one.

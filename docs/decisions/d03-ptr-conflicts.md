@@ -27,6 +27,11 @@ zone's check reports each one as a warning, in `weg zone check --reverse` and on
 screen of the GUI. Clearing was dropped there too. "Make this the canonical name" is
 `weg record canonical`, and the GUI offers it beside the finding.
 
+A reverse name can also be somebody else's to fill, because it is delegated or because somebody
+wrote a CNAME there ([D7](d07-rfc2317-cnames.md)). No entry is made then under any policy, the
+address is written all the same, and the write reports a conflict whose `heldBy` says which of the
+two it is. There is nothing to make canonical, so neither client offers it.
+
 The policy is one server-wide setting, `weg settings set --reverse-conflict-policy`. A zone
 cannot carry its own. Making a name canonical is the one write that overrides it, because
 taking the entry from whoever holds it is what that action asks for.

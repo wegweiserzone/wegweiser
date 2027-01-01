@@ -36,15 +36,18 @@ func (a *Applier) CheckReverse(
 	// this reads a handful of its fields.
 	for i := range res.Conflicts {
 		c := &res.Conflicts[i]
-		out = append(out, zone.Finding{
+		f := zone.Finding{
 			Severity: zone.SeverityWarning,
 			Scope:    zone.ScopeReverse,
 			Name:     c.ReverseName,
+			Detail:   conflictDetail(c),
+		}
+		if c.HeldBy == 0 {
 			// The record that would take the entry if somebody asked, which is
 			// what lets a client offer that as one action (D3, D33).
-			Record: c.Source,
-			Detail: conflictDetail(c),
-		})
+			f.Record = c.Source
+		}
+		out = append(out, f)
 	}
 
 	if b.Empty() {
@@ -75,6 +78,16 @@ func (a *Applier) CheckReverse(
 // service alias. What is worth saying is which of them the reverse answers
 // with, since only one of them can.
 func conflictDetail(c *Conflict) string {
+	switch c.HeldBy {
+	case zone.TypeNS:
+		return fmt.Sprintf("The reverse name of %s is delegated at %s, and the entry for %s belongs in "+
+			"the zone it is delegated to.", c.Address, c.Existing, c.SourceName)
+	case zone.TypeCNAME:
+		return fmt.Sprintf("The reverse name of %s is an alias of %s, and the entry for %s belongs there.",
+			c.Address, c.Existing, c.SourceName)
+	default:
+	}
+
 	held := ", which somebody wrote by hand"
 	if c.Generated {
 		held = ""

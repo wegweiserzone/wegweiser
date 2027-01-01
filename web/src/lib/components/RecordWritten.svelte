@@ -41,7 +41,16 @@
     <!-- No keys: one write can meet the same address or lack the same zone twice. -->
     {#each conflicts as clash}
       <p class="flex flex-wrap items-baseline gap-2 text-sm">
-        {#if clash.policy === "last-wins"}
+        {#if clash.heldBy}
+          <Chip>Elsewhere</Chip>
+          <span class="text-ink-mute">
+            The reverse name of <span class="num text-ink">{clash.address}</span>
+            {clash.heldBy === "NS" ? "is delegated at" : "is an alias of"}
+            <span class="num text-ink">{clash.existingName}</span>, and the entry for
+            <span class="num text-ink">{clash.requestedName}</span> belongs there. None was made
+            here.
+          </span>
+        {:else if clash.policy === "last-wins"}
           <Chip tone="warn">Taken over</Chip>
           <span class="text-ink-mute">
             <span class="num text-ink">{clash.address}</span> pointed at

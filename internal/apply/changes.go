@@ -2,7 +2,6 @@ package apply
 
 import (
 	"context"
-	"slices"
 
 	"github.com/wegweiserzone/wegweiser/internal/journal"
 	"github.com/wegweiserzone/wegweiser/internal/store"
@@ -21,6 +20,10 @@ type changeSet struct {
 	// Empty leaves it to the setting, which is every command but the one that
 	// exists to take an entry away from the name holding it.
 	policy Policy
+
+	// cuts remembers which reverse names are delegated away, for the addresses
+	// that share the levels above them.
+	cuts map[zone.Name]bool
 }
 
 // in returns the pending changes for a zone, starting them if this is the first
@@ -161,14 +164,8 @@ func (c *changes) inserting(r *zone.Record) *zone.Record {
 	return nil
 }
 
-// arriving returns the records this change set will leave in an RRset that were
-// not there before: additions, and updates that moved into it.
-func (c *changes) arriving(key zone.RRsetKey) []zone.Record {
-	return slices.DeleteFunc(c.arrivingAt(key.Name), func(r zone.Record) bool { return r.Key() != key })
-}
-
 // arrivingAt returns the records this change set will leave at an owner name
-// that were not there before, whatever their type.
+// that were not there before: additions, and updates that moved there.
 func (c *changes) arrivingAt(name zone.Name) []zone.Record {
 	if c == nil {
 		return nil
