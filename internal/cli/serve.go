@@ -577,6 +577,9 @@ func runServe(
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       api.RequestTimeout,
 		IdleTimeout:       2 * time.Minute,
+		// A connection keeps what its last request began with for as long as it
+		// is open, and nobody has to have signed in for that.
+		MaxHeaderBytes: 64 << 10,
 	}
 	go func() {
 		if serr := httpSrv.Serve(certs.Listen(apiListener, certManager.TLSConfig())); serr != nil && !errors.Is(serr, http.ErrServerClosed) {

@@ -149,6 +149,8 @@ public API is unstable and may change without a deprecation period.
   callback. Each such request counted as a failed sign-in.
 - A request has 30 seconds to arrive, and an import five minutes. One that never finished held its
   connection for good, without anybody signing in.
+- A request whose method or headers are larger than 64 KB is refused with 431. An open connection kept
+  up to 1 MB of them in the server's memory, without anybody signing in.
 
 #### CLI
 

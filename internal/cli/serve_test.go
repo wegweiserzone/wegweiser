@@ -635,3 +635,33 @@ func TestServeTakesTheHashOfTheFirstToken(t *testing.T) {
 		}
 	})
 }
+
+// What a request begins with is kept while its connection is open, so it is kept
+// small, whether it comes as the method or as a header.
+func TestServeRefusesARequestWithAHugeBeginning(t *testing.T) {
+	t.Parallel()
+	status, _ := serving(t, "--db", filepath.Join(t.TempDir(), "weg.db"))
+	huge := strings.Repeat("A", 100<<10)
+	for name, request := range map[string]string{
+		"method": huge + " /api/v1/zones HTTP/1.1\r\nHost: x\r\n\r\n",
+		"header": "GET /api/v1/zones HTTP/1.1\r\nHost: x\r\nX-Huge: " + huge + "\r\n\r\n",
+	} {
+		conn, err := net.Dial("tcp", status.APIAddress)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		if derr := conn.SetDeadline(time.Now().Add(10 * time.Second)); derr != nil {
+			t.Fatal(derr)
+		}
+		go io.WriteString(conn, request) //nolint:errcheck // refused before all of it is read
+		resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusRequestHeaderFieldsTooLarge {
+			t.Errorf("a huge %s: status %d, want 431", name, resp.StatusCode)
+		}
+	}
+}
