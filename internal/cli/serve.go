@@ -251,6 +251,9 @@ func runServe(
 	ctx context.Context, opts *options, cfg *config.Config, join joinFlags, resetCertificate bool,
 	firstToken *api.TokenHash,
 ) (err error) {
+	if rerr := refuseLoneMember(cfg); rerr != nil {
+		return rerr
+	}
 	st, err := sqlite.Open(ctx, sqlite.Options{Path: cfg.Database.Value})
 	if err != nil {
 		return err

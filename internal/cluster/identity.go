@@ -7,9 +7,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/hashicorp/raft"
 	raftboltdb "github.com/hashicorp/raft-boltdb/v2"
+	"go.etcd.io/bbolt"
+	bolterrors "go.etcd.io/bbolt/errors"
 
 	"github.com/wegweiserzone/wegweiser/internal/id"
 	"github.com/wegweiserzone/wegweiser/internal/store"
@@ -33,7 +36,7 @@ func Identity(ctx context.Context, st store.Store, dir, configured string) (stri
 	member := false
 	if configured != "" {
 		var err error
-		if member, err = hasHistory(dir); err != nil {
+		if member, err = hasHistory(dir, 0); err != nil {
 			return "", err
 		}
 	}
@@ -70,14 +73,27 @@ func Identity(ctx context.Context, st store.Store, dir, configured string) (stri
 	return is, nil
 }
 
+// HasHistory reports whether dir is the Raft directory of a cluster member. One
+// that another process has open is: only a member that runs holds it.
+func HasHistory(dir string) (bool, error) {
+	has, err := hasHistory(dir, time.Second)
+	if errors.Is(err, bolterrors.ErrTimeout) {
+		return true, nil
+	}
+	return has, err
+}
+
 // hasHistory reports whether Raft's directory holds the log of a cluster this
-// node started or was added to.
-func hasHistory(dir string) (_ bool, err error) {
+// node started or was added to. It waits for a process that has the log open,
+// forever where patience is zero.
+func hasHistory(dir string, patience time.Duration) (_ bool, err error) {
 	path := filepath.Join(dir, raftLog)
 	if _, serr := os.Stat(path); errors.Is(serr, fs.ErrNotExist) {
 		return false, nil
 	}
-	logs, err := raftboltdb.NewBoltStore(path)
+	logs, err := raftboltdb.New(raftboltdb.Options{
+		Path: path, BoltOptions: &bbolt.Options{Timeout: patience},
+	})
 	if err != nil {
 		return false, fmt.Errorf("cluster: open Raft's log: %w", err)
 	}

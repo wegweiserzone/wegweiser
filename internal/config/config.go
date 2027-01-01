@@ -248,13 +248,18 @@ func Load(path string, flags Flags) (*Config, error) {
 	return cfg, nil
 }
 
+// RaftDir is where a cluster member keeps Raft's log, beside its database.
+func RaftDir(database string) string {
+	return strings.TrimSuffix(database, filepath.Ext(database)) + ".raft"
+}
+
 // loadCluster checks the cluster section and settles what it leaves out.
 func loadCluster(f ClusterFile, database string) (*Cluster, error) {
 	c := &Cluster{
 		ID:        fromFile(f.ID, ""),
 		Listen:    fromFile(f.Listen, Defaults.ClusterListen),
 		Advertise: fromFile(f.Advertise, ""),
-		Dir:       strings.TrimSuffix(database, filepath.Ext(database)) + ".raft",
+		Dir:       RaftDir(database),
 	}
 	if f.Secret == nil || strings.TrimSpace(*f.Secret) == "" {
 		return nil, errors.New("cluster.secret is missing; every member holds the same one, " +

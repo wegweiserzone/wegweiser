@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"math/rand/v2"
 	"net"
@@ -18,10 +19,12 @@ import (
 	"testing"
 	"time"
 
+	raftboltdb "github.com/hashicorp/raft-boltdb/v2"
 	wire "github.com/miekg/dns"
 
 	"github.com/wegweiserzone/wegweiser/internal/api"
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
+	"github.com/wegweiserzone/wegweiser/internal/config"
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
 
@@ -342,6 +345,54 @@ func TestServeWithAClusterSectionIsAServerUntilItJoins(t *testing.T) {
 		t.Errorf("cluster status = %+v, want a node with an identifier and no cluster yet", status.Cluster)
 	}
 	awaitStderr(t, stderr, api.TokenPrefix)
+}
+
+// Started without the section, a member would take writes of its own that no
+// other one sees. The directory alone makes nobody a member: a server that had
+// the section and never was in a cluster has one too.
+func TestAMemberDoesNotStartWithoutItsClusterSection(t *testing.T) {
+	t.Parallel()
+	db := filepath.Join(t.TempDir(), "weg.db")
+	dir := config.RaftDir(db)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatalf("Mkdir: %v", err)
+	}
+	logs, err := raftboltdb.NewBoltStore(filepath.Join(dir, "raft.db"))
+	if err != nil {
+		t.Fatalf("NewBoltStore: %v", err)
+	}
+	refused := func(when string) {
+		var stdout, stderr syncBuffer
+		code := Execute(t.Context(), []string{
+			"serve", "--listen", "127.0.0.1:0", "--api-listen", "127.0.0.1:0", "--db", db,
+		}, &stdout, &stderr)
+		if got := stderr.String(); code != ExitError || !strings.Contains(got, "--config") || !strings.Contains(got, dir) {
+			t.Errorf("%s: exit code %d, stderr %q; want it refused over the cluster section", when, code, got)
+		}
+		if _, serr := os.Stat(db); !errors.Is(serr, fs.ErrNotExist) {
+			t.Errorf("%s: the database was opened (%v)", when, serr)
+		}
+	}
+
+	refused("while the member runs")
+	if serr := logs.SetUint64([]byte("CurrentTerm"), 1); serr != nil {
+		t.Fatalf("SetUint64: %v", serr)
+	}
+	if cerr := logs.Close(); cerr != nil {
+		t.Fatalf("Close: %v", cerr)
+	}
+	refused("with a log that has a term in it")
+
+	if logs, err = raftboltdb.NewBoltStore(filepath.Join(dir, "raft.db")); err != nil {
+		t.Fatalf("NewBoltStore: %v", err)
+	}
+	if serr := logs.SetUint64([]byte("CurrentTerm"), 0); serr != nil {
+		t.Fatalf("SetUint64: %v", serr)
+	}
+	if cerr := logs.Close(); cerr != nil {
+		t.Fatalf("Close: %v", cerr)
+	}
+	serving(t, "--db", db)
 }
 
 // Without a cluster section, starting one is refused, and says what is missing.

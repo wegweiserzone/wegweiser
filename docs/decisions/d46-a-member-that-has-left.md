@@ -65,3 +65,7 @@ Built as described, in `internal/cluster` and on the API's
 out says so and names both ways on, `/healthz` reports it as not `current`, and
 `weg_cluster_behind` is 1, the same three places a member stopped by D29 shows up. A member
 removed while it was off still believes it is one, as described above.
+
+Going on alone takes discarding the directory, and taking the cluster section out of the file
+is no way to it: `weg serve` refuses to start without the section beside a Raft directory that
+has a history. It would take writes no other member sees.

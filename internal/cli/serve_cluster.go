@@ -66,6 +66,23 @@ func (j joinFlags) check(cfg *config.Config) error {
 	return nil
 }
 
+// refuseLoneMember stops a cluster member that is started without its cluster
+// section. It would take writes that no other member ever sees, and keep them
+// once it is back in the cluster (docs/decisions/d46-a-member-that-has-left.md).
+func refuseLoneMember(cfg *config.Config) error {
+	if cfg.Cluster != nil {
+		return nil
+	}
+	dir := config.RaftDir(cfg.Database.Value)
+	member, err := cluster.HasHistory(dir)
+	if err != nil || !member {
+		return err
+	}
+	return fmt.Errorf("the database %s is a cluster member's, whose log is in %s, and this server is started "+
+		"without a cluster section; name the configuration file that has it with --config, or discard that "+
+		"directory to run alone with what the database holds", cfg.Database.Value, dir)
+}
+
 // clusterPort is this node's cluster port, opened before the applier is built
 // because the applier's writes go through the member that serves on it.
 type clusterPort struct {

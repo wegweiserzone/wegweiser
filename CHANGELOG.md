@@ -72,6 +72,9 @@ public API is unstable and may change without a deprecation period.
   the next start with the same `--join`. It stayed without one, and the cluster had a voter fewer than
   it was meant to. The same gives a vote to a member that joined as `nonvoter` and is now started with
   `--join` and the role `voter`, which is the default.
+- `weg serve` refuses to start a cluster member without its cluster section, as when `--config` is
+  forgotten. The server ran on its own, and what was written there stayed on that member alone once it was
+  back in the cluster. To run a former member alone, discard its Raft directory, as before.
 
 #### CLI
 
