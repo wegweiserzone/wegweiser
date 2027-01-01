@@ -283,6 +283,48 @@ func TestAnswerFromKeepsTheInterfaceOfALinkLocalAddress(t *testing.T) {
 	}
 }
 
+// What a stranger can bring about is said now and then, or the log is theirs to
+// fill.
+func TestServerReportsRarelyWhatAStrangerCanCause(t *testing.T) {
+	t.Parallel()
+	said := 0
+	s := NewServer(Config{OnError: func(error) { said++ }})
+	for range 3 {
+		s.reportRarely(errors.New("cannot be sent"))
+	}
+	if said != 1 {
+		t.Errorf("said %d times at once, want once", said)
+	}
+	s.reported.Add(-int64(time.Minute))
+	s.reportRarely(errors.New("cannot be sent"))
+	if said != 2 {
+		t.Errorf("said %d times after a minute, want twice", said)
+	}
+}
+
+// A client that leaves before its answers is no fault of the server, whatever it
+// asked for. Any report fails the test.
+func TestServerDoesNotMindAClientThatLeaves(t *testing.T) {
+	t.Parallel()
+	s := startServer(t, resolveFixture(t), Config{})
+	for _, typ := range []zone.RRType{zone.TypeA, zone.TypeAXFR} {
+		for range 20 {
+			conn := dialTCP(t, s.Addr().String())
+			for range 50 {
+				writeFramed(t, conn, packQuery(t, "example.com.", typ))
+			}
+			tcp, ok := conn.(*net.TCPConn)
+			if !ok {
+				t.Fatalf("got a %T", conn)
+			}
+			if err := tcp.SetLinger(0); err != nil { // hangs up with a reset
+				t.Fatal(err)
+			}
+			conn.Close()
+		}
+	}
+}
+
 // TestServerPipelining covers RFC 7766 §6.2.1.1 from the side that matters to a
 // client: several queries may be in the connection at once, and every one of
 // them is answered.

@@ -166,6 +166,9 @@ type Server struct {
 	started atomic.Bool
 	closing atomic.Bool
 
+	// reported is when [Server.reportRarely] last spoke up, in Unix nanoseconds.
+	reported atomic.Int64
+
 	udp []*net.UDPConn
 	tcp *net.TCPListener
 
@@ -451,6 +454,16 @@ func (s *Server) report(err error) {
 	}
 }
 
+// reportRarely is report for what anybody who sends a packet can bring about. It
+// speaks up once a minute: with a line for each, a stranger could fill the log.
+func (s *Server) reportRarely(err error) {
+	now, last := time.Now().UnixNano(), s.reported.Load()
+	if since := now - last; since >= 0 && since < int64(time.Minute) || !s.reported.CompareAndSwap(last, now) {
+		return
+	}
+	s.report(fmt.Errorf("%w (said once a minute at most)", err))
+}
+
 // retryAfter is how long a socket that failed is left alone. What fails it is a
 // process out of file descriptors, or a machine out of memory, and either is over
 // when something else lets go.
@@ -515,16 +528,14 @@ func (s *Server) answerDatagram(
 		// RFC 1035 leaves for a message there is nothing safe to reply to, and
 		// reporting each one would let a flood generate work of its own.
 		if !errors.Is(err, ErrUnanswerable) {
-			s.report(fmt.Errorf("answer a datagram from %s: %w", from, err))
+			s.reportRarely(fmt.Errorf("answer a datagram from %s: %w", from, err))
 		}
 		s.observe(r, UDP, from, start, 0)
 		return
 	}
 	sent := len(packed)
 	if _, _, err := conn.WriteMsgUDPAddrPort(packed, source, from); err != nil {
-		if !s.closing.Load() {
-			s.report(fmt.Errorf("write a response to %s: %w", from, err))
-		}
+		s.reportRarely(fmt.Errorf("write a response to %s: %w", from, err))
 		sent = 0
 	}
 	s.observe(r, UDP, from, start, sent)
@@ -656,7 +667,7 @@ func (s *Server) serveConn(conn net.Conn) {
 		// that writes one response per query read.
 		if apex, qtype, ok := transferQuery(query[:n]); ok {
 			if err := s.transfer(conn, query[:n], from, apex, qtype, start); err != nil {
-				if !s.closing.Load() {
+				if !errors.Is(err, errTurnedAway) {
 					s.report(fmt.Errorf("%s of %s to %s: %w",
 						qtype, apex, conn.RemoteAddr(), err))
 				}
@@ -671,7 +682,7 @@ func (s *Server) serveConn(conn net.Conn) {
 			// answered this one, and leaving the client waiting says less than
 			// hanging up does.
 			if !errors.Is(err, ErrUnanswerable) {
-				s.report(fmt.Errorf("answer a query from %s: %w", conn.RemoteAddr(), err))
+				s.reportRarely(fmt.Errorf("answer a query from %s: %w", conn.RemoteAddr(), err))
 			}
 			s.observe(r, TCP, from, start, 0)
 			return
@@ -698,9 +709,7 @@ func (s *Server) serveConn(conn net.Conn) {
 			return
 		}
 		if _, err := conn.Write(frame[:size+2]); err != nil {
-			if !s.closing.Load() {
-				s.report(fmt.Errorf("write a response to %s: %w", conn.RemoteAddr(), err))
-			}
+			// A client that left before its answer, which is no fault of this server.
 			s.observe(r, TCP, from, start, 0)
 			return
 		}

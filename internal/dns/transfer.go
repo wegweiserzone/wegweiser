@@ -100,8 +100,16 @@ func transferQuery(query []byte) (zone.Name, zone.RRType, bool) {
 	if err != nil {
 		return zone.Name{}, 0, false
 	}
+	// One with a broken end is answered like any other query with one.
+	if new(wire.Msg).Unpack(query) != nil {
+		return zone.Name{}, 0, false
+	}
 	return apex, typ, true
 }
+
+// errTurnedAway is a client that was gone before it heard that it gets no
+// transfer. Anybody can be one, so it is nothing to report.
+var errTurnedAway = errors.New("dns: the client left before it was told that it gets no transfer")
 
 // transferWriter fills transfer messages and sends each one once it is full.
 //
@@ -278,7 +286,10 @@ func (s *Server) transfer(
 			out.Option = []wire.EDNS0{&wire.EDNS0_EDE{InfoCode: code, ExtraText: text}}
 			msg.Extra = []wire.RR{out}
 		}
-		return send(msg)
+		if err := send(msg); err != nil {
+			return fmt.Errorf("%w: %w", errTurnedAway, err)
+		}
+		return nil
 	}
 
 	// A signature is checked before anything is decided on it. An unsigned
@@ -294,7 +305,10 @@ func (s *Server) transfer(
 		if perr != nil {
 			return perr
 		}
-		return write(out)
+		if err := write(out); err != nil {
+			return fmt.Errorf("%w: %w", errTurnedAway, err)
+		}
+		return nil
 	case errors.Is(verr, errCorruptTSIG):
 		return fail(wire.RcodeFormatError, wire.ExtendedErrorCodeOther, verr.Error())
 	case verr != nil:

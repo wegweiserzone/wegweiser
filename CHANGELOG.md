@@ -15,6 +15,9 @@ public API is unstable and may change without a deprecation period.
 - A server that listens on every address, as with `:53`, answers a query over UDP from the address the
   query was sent to. On a host with several addresses of one family, such as one that keepalived gives
   an address to, the answer could come from another of them, and the client dropped it.
+- Strangers can no longer fill the log of the DNS server. What a packet or a connection from anybody can
+  bring about is logged once a minute at most, and a client that hangs up before its answer not at all.
+  A request for a transfer that does not parse is answered with `FORMERR`.
 
 ## [0.18.0] - 2027-01-01
 

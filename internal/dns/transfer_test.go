@@ -1,6 +1,7 @@
 package dns
 
 import (
+	"encoding/binary"
 	"net"
 	"net/netip"
 	"slices"
@@ -76,6 +77,21 @@ func TestTransferIsRefusedUntilSomebodyIsAllowed(t *testing.T) {
 	}
 	if len(msgs[0].Answer) != 0 {
 		t.Errorf("the refusal carried %d records", len(msgs[0].Answer))
+	}
+}
+
+// Like any other query with a broken end, and without a word in the log.
+func TestATransferRequestWithABrokenEndIsAnswered(t *testing.T) {
+	t.Parallel()
+	s := startServer(t, resolveFixture(t), Config{})
+	query := packQuery(t, "example.com.", zone.TypeAXFR)
+	binary.BigEndian.PutUint16(query[10:], 1) // one record in the additional section,
+	query = append(query, 0xff)               // which is not one
+
+	conn := dialTCP(t, s.Addr().String())
+	writeFramed(t, conn, query)
+	if got := parse(t, readFramed(t, conn)); got.Rcode != wire.RcodeFormatError {
+		t.Errorf("rcode = %s, want FORMERR", wire.RcodeToString[got.Rcode])
 	}
 }
 
