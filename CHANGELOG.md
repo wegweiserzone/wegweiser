@@ -59,6 +59,8 @@ public API is unstable and may change without a deprecation period.
 - `weg record delete`, `update`, `enable`, `disable`, `detach` and `canonical` find a record by its data
   as `weg record add` takes it: a text without its quotes, an IPv6 address written out. Of two texts that
   differ only in upper and lower case they take the one that was typed, where they took the first.
+- Completing a command with Tab no longer waits for an answer nobody sees when the certificate of the
+  server is not trusted yet. It suggests nothing until a command has asked about the certificate.
 
 ## [0.18.0] - 2027-01-01
 

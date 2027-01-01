@@ -55,8 +55,11 @@ type options struct {
 	// ctx is the running command's, which an interrupt cancels. It is set
 	// before the command runs, for the work done before its first request,
 	// such as looking at a server's certificate (D55).
-	ctx     context.Context
-	printer *output.Printer
+	ctx context.Context
+	// completing is set while a shell asks for suggestions. Nobody sees what
+	// weg writes then, so nothing may be asked.
+	completing bool
+	printer    *output.Printer
 }
 
 // Printer returns the configured output printer. It is only valid after flag
@@ -209,6 +212,7 @@ func newRootCommand(opts *options) *cobra.Command {
 			opts.format = f
 			opts.printer = nil // rebuild with the resolved format
 			opts.ctx = c.Context()
+			opts.completing = c.Name() == cobra.ShellCompRequestCmd
 
 			// Cobra checks these itself once this hook is done, and says so
 			// with plain errors that would read as a failure to run. Checked

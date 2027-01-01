@@ -248,8 +248,9 @@ func (f *clientFlags) transport(server string) (http.RoundTripper, error) {
 		pin, named = held.Servers[server], ""
 	}
 	// Behind a proxy the probe would dial past it, so there it is left out and
-	// the request itself reports the key it is shown, with the same advice.
-	if pin == "" && !proxied(tr, u) {
+	// the request itself reports the key it is shown, with the same advice. A
+	// shell completing a command has nobody to ask, so there the request fails.
+	if pin == "" && !f.opts.completing && !proxied(tr, u) {
 		ctx := f.opts.ctx
 		if ctx == nil {
 			ctx = context.Background()

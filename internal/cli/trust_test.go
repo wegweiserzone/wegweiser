@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log"
 	"math/big"
 	"net"
@@ -209,6 +210,27 @@ func TestAFingerprintFlagBeatsTheFileAndIsNeverAsked(t *testing.T) {
 	}
 	if hits.Load() != 1 {
 		t.Errorf("the pinned request reached the server %d times, want 1", hits.Load())
+	}
+}
+
+// The shell hides what weg writes while it completes a command, and hands it
+// the terminal to read from.
+func TestCompletionNeverAsksForTrust(t *testing.T) {
+	srv, hits := tlsServer(t)
+	dir, typed := t.TempDir(), strings.NewReader("y\n")
+	stdout, stderr, err := runWith(t, &options{configDir: dir, stdin: typed},
+		"__complete", "zone", "show", "--server", srv.URL, "--token", "weg_x", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stderr, "trust the certificate") || typed.Len() != 2 {
+		t.Errorf("the completion asked %q and left %d bytes unread, want no question", stderr, typed.Len())
+	}
+	if _, serr := os.Stat(filepath.Join(dir, fingerprintsFile)); !errors.Is(serr, fs.ErrNotExist) {
+		t.Errorf("the completion kept a key: %v", serr)
+	}
+	if hits.Load() != 0 || !strings.HasPrefix(stdout, ":") {
+		t.Errorf("suggested %q after %d requests, want nothing from a server nobody trusts", stdout, hits.Load())
 	}
 }
 
