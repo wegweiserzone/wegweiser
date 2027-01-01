@@ -22,11 +22,6 @@ type querier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-	// PrepareContext is here for the one statement that runs many times: an
-	// import commit can carry hundreds of thousands of events, and preparing
-	// the insert once rather than per row is the difference between a pause and
-	// a wait.
-	PrepareContext(ctx context.Context, query string) (*sql.Stmt, error)
 }
 
 // reader implements [store.Reader]. Outside a transaction it is bound to the
@@ -48,8 +43,62 @@ type txn struct {
 // Update runs fn inside one write transaction on the single write connection.
 func (s *Store) Update(ctx context.Context, fn func(store.Tx) error) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		return fn(&txn{reader: reader{q: tx, now: s.now}})
+		return fn(s.writing(tx))
 	})
+}
+
+// writing binds the write side to a transaction.
+func (s *Store) writing(tx *sql.Tx) *txn {
+	q := &compiled{Tx: tx, stmts: make(map[string]*sql.Stmt)}
+	return &txn{reader: reader{q: q, now: s.now}}
+}
+
+// compiled is a write transaction that compiles each statement once.
+//
+// An import runs the same handful of them once per record, and compiling them
+// anew each time takes longer than running them. The transaction closes them
+// when it ends.
+type compiled struct {
+	*sql.Tx
+	stmts map[string]*sql.Stmt
+}
+
+func (c *compiled) stmt(ctx context.Context, query string) (*sql.Stmt, error) {
+	if s, ok := c.stmts[query]; ok {
+		return s, nil
+	}
+	s, err := c.PrepareContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	c.stmts[query] = s
+	return s, nil
+}
+
+func (c *compiled) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	s, err := c.stmt(ctx, query) //nolint:sqlclosecheck // the transaction closes it
+	if err != nil {
+		return nil, err
+	}
+	return s.QueryContext(ctx, args...)
+}
+
+func (c *compiled) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	s, err := c.stmt(ctx, query) //nolint:sqlclosecheck // the transaction closes it
+	if err != nil {
+		// A row cannot be built around an error from here, and the same
+		// statement fails the same way where one can.
+		return c.Tx.QueryRowContext(ctx, query, args...)
+	}
+	return s.QueryRowContext(ctx, args...)
+}
+
+func (c *compiled) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	s, err := c.stmt(ctx, query) //nolint:sqlclosecheck // the transaction closes it
+	if err != nil {
+		return nil, err
+	}
+	return s.ExecContext(ctx, args...)
 }
 
 // View runs fn inside one read transaction, so that several reads see one

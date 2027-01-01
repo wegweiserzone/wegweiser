@@ -166,8 +166,8 @@ func (s *Store) ReplaceReplicated(
 		return errors.New("sqlite: no content given to restore")
 	}
 
-	return s.inTx(ctx, func(tx *sql.Tx) (err error) {
-		t := &txn{reader: reader{q: tx, now: s.now}}
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		t := s.writing(tx)
 
 		// A generated record points at the record it was derived from, and the
 		// stream says nothing about which of the two comes first. SQLite can
@@ -180,20 +180,7 @@ func (s *Store) ReplaceReplicated(
 			return derr
 		}
 
-		zones, zerr := tx.PrepareContext(ctx, insertZone)
-		if zerr != nil {
-			return zerr
-		}
-		defer func() { err = errors.Join(err, zones.Close()) }()
-
-		records, rerr := tx.PrepareContext(ctx, insertRecord)
-		if rerr != nil {
-			return rerr
-		}
-		defer func() { err = errors.Join(err, records.Close()) }()
-
-		w := restore{t: t, zones: zones, records: records}
-
+		w := restore{t: t}
 		for item, ierr := range in {
 			if ierr != nil {
 				return ierr
@@ -257,15 +244,7 @@ const (
 // were called, which is right for a change somebody is making and wrong for a
 // row being put back as it was, and the one that creates a key refuses a
 // revoked one, which has no secret left to refuse it for.
-//
-// Zones and records arrive in bulk, so their inserts are prepared once for the
-// whole restore rather than compiled per row.
-type restore struct {
-	t *txn
-
-	zones   *sql.Stmt
-	records *sql.Stmt
-}
+type restore struct{ t *txn }
 
 func (w *restore) write(ctx context.Context, item *store.Replicated) error {
 	switch item.Kind {
@@ -295,7 +274,7 @@ func (w *restore) zone(ctx context.Context, z *zone.Zone) error {
 	}
 
 	prefix, prefixLen := prefixColumns(z.Prefix)
-	_, err := w.zones.ExecContext(ctx,
+	_, err := w.t.q.ExecContext(ctx, insertZone,
 		string(z.ID), z.Name.String(), z.Name.SortKey(), string(z.Kind), prefix, prefixLen,
 		z.SOA.NS.String(), z.SOA.Mbox.String(), int64(z.SOA.Serial.Uint32()),
 		int64(z.SOA.Refresh), int64(z.SOA.Retry), int64(z.SOA.Expire),
@@ -315,7 +294,7 @@ func (w *restore) record(ctx context.Context, rec *zone.Record) error {
 			zone.ErrInvalid, rec.ID)
 	}
 
-	_, err := w.records.ExecContext(ctx,
+	_, err := w.t.q.ExecContext(ctx, insertRecord,
 		string(rec.ID), string(rec.ZoneID), rec.Name.String(), rec.Name.SortKey(),
 		int64(rec.Class), int64(rec.Type), int64(rec.TTL),
 		rec.RData.String(), rdataHash(rec.RData), addrColumn(rec),

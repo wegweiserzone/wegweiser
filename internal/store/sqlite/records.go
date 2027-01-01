@@ -193,6 +193,11 @@ func streamRows[T any](
 	return func(yield func(T, error) bool) {
 		var zero T
 
+		// A stream stays open while its caller works, and a compiled statement
+		// can only be open once.
+		if c, ok := q.(*compiled); ok {
+			q = c.Tx
+		}
 		rows, err := q.QueryContext(ctx, query, args...)
 		if err != nil {
 			yield(zero, err)

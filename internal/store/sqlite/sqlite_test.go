@@ -6,13 +6,16 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/wegweiserzone/wegweiser/internal/id"
 	"github.com/wegweiserzone/wegweiser/internal/store"
 	"github.com/wegweiserzone/wegweiser/internal/store/sqlite"
+	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
 
 // open returns a migrated store on a fresh database in a temporary directory.
@@ -397,6 +400,58 @@ func TestReadsProceedDuringAWrite(t *testing.T) {
 
 	if err := tx.Rollback(); err != nil {
 		t.Errorf("Rollback: %v", err)
+	}
+}
+
+// A write transaction compiles each statement once, and a compiled statement
+// can only be open once. Somebody reading a stream may well ask the same thing
+// again before it ends.
+func TestStreamsInOneWriteDoNotDisturbEachOther(t *testing.T) {
+	t.Parallel()
+
+	s := open(t)
+	err := s.Update(t.Context(), func(tx store.Tx) error {
+		want := []string{"a.example.", "b.example.", "c.example."}
+		for _, apex := range want {
+			z, err := zone.NewZone(zone.MustParseName(apex),
+				zone.DefaultSOA(zone.MustParseName("ns1.example."), zone.MustParseName("h.example.")))
+			if err != nil {
+				return err
+			}
+			z.ID = zone.ZoneID(id.New())
+			if err := tx.CreateZone(t.Context(), &z); err != nil {
+				return err
+			}
+		}
+
+		var outer []string
+		for z, err := range tx.IterZones(t.Context()) {
+			if err != nil {
+				return err
+			}
+			outer = append(outer, z.Name.String())
+			if len(outer) > len(want) {
+				return errors.New("the stream outside starts over")
+			}
+
+			var inner []string
+			for other, err := range tx.IterZones(t.Context()) {
+				if err != nil {
+					return err
+				}
+				inner = append(inner, other.Name.String())
+			}
+			if !slices.Equal(inner, want) {
+				t.Errorf("at %s the stream inside read %v, want %v", z.Name, inner, want)
+			}
+		}
+		if !slices.Equal(outer, want) {
+			t.Errorf("the stream outside read %v, want %v", outer, want)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
 	}
 }
 

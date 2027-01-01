@@ -230,24 +230,13 @@ func (t *txn) AppendCommit(ctx context.Context, c *journal.Commit) error {
 	return t.appendEvents(ctx, c)
 }
 
-// appendEvents writes a commit's events through one prepared statement. An
-// import can carry hundreds of thousands of them.
-func (t *txn) appendEvents(ctx context.Context, c *journal.Commit) (err error) {
-	if len(c.Events) == 0 {
-		return nil
-	}
-
-	stmt, err := t.q.PrepareContext(ctx, `
-		INSERT INTO journal_events (commit_id, seq, op, name, class, rrtype, ttl, rdata, disabled, generated)
-		VALUES (?,?,?,?,?,?,?,?,?,?)`)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, stmt.Close()) }()
-
+// appendEvents writes a commit's events.
+func (t *txn) appendEvents(ctx context.Context, c *journal.Commit) error {
 	for i := range c.Events {
 		e := &c.Events[i]
-		if _, err := stmt.ExecContext(ctx,
+		if _, err := t.q.ExecContext(ctx, `
+			INSERT INTO journal_events (commit_id, seq, op, name, class, rrtype, ttl, rdata, disabled, generated)
+			VALUES (?,?,?,?,?,?,?,?,?,?)`,
 			string(c.ID), e.Seq, string(e.Op), e.Name.String(),
 			int64(e.Class), int64(e.Type), int64(e.TTL), e.RData.String(),
 			e.Disabled, e.Generated,

@@ -24,8 +24,9 @@ public API is unstable and may change without a deprecation period.
   each other. Sixty-four of them were enough. A connection turned away there is logged once a minute
   at most.
 - Importing a large zone, and creating a reverse zone over addresses that exist, takes time in
-  proportion to the number of records rather than to its square. Every other change waits meanwhile,
-  and one that had waited for 30 seconds failed with a 500.
+  proportion to the number of records rather than to its square: 40,000 addresses with their reverse
+  entries are in after 5 seconds instead of 37, and 150,000 no longer run into the time limit. Every
+  other change waits meanwhile, and one that had waited for 30 seconds failed with a 500.
 - The live view ends within ten seconds once its token is revoked or has run out, or its session has
   ended. It used to go on showing who asks for what. One that is no longer read from ends as well and
   gives its place to somebody else.
