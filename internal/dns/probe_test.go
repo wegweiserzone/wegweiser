@@ -141,10 +141,13 @@ func startProber(t *testing.T, cfg ProbeConfig) *Prober {
 	return runProber(t, newProber(cfg))
 }
 
-// newProber is [NewProber] with the short wait the tests want.
+// newProber is [NewProber] with the short waits the tests want.
 func newProber(cfg ProbeConfig) *Prober {
 	if cfg.Wait == 0 {
 		cfg.Wait = 100 * time.Millisecond
+	}
+	if cfg.Settle == 0 {
+		cfg.Settle = time.Millisecond
 	}
 	return NewProber(cfg)
 }
@@ -351,6 +354,54 @@ func TestProbeSaysNothingWhileANotificationIsOutstanding(t *testing.T) {
 	if ev.Outcome != ProbeBehind {
 		t.Errorf("the secondary is %s, want %s", ev.Outcome, ProbeBehind)
 	}
+}
+
+// D73: a secondary answers the notification before it fetches the zone, and is
+// not behind in between.
+func TestProbeLeavesASecondaryTimeToFetch(t *testing.T) {
+	t.Parallel()
+
+	z, snap := ixfrZone(t, 12)
+	sec := newAnswerer(t, 11, false)
+	c := new(probeLog)
+	const settle = 500 * time.Millisecond
+	p := startProber(t, ProbeConfig{
+		Targets:   []NotifyTarget{{Addr: sec.addr}},
+		Snapshots: holder{snap},
+		Observe:   c.observe,
+		Settle:    settle,
+		Floor:     time.Hour,
+	})
+
+	began := time.Now()
+	p.Notified(NotifyEvent{Zone: z.Name, Target: sec.addr, Outcome: NotifySent})
+	p.Notified(NotifyEvent{Zone: z.Name, Target: sec.addr, Outcome: NotifyAnswered})
+	sec.mu.Lock()
+	sec.serial = 12
+	sec.mu.Unlock()
+	if ev := settled(t, c); ev.Outcome != ProbeInStep {
+		t.Errorf("the secondary is %s, want %s", ev.Outcome, ProbeInStep)
+	}
+	if took := time.Since(began); took < settle {
+		t.Errorf("it was asked after %s, want %s left to it", took, settle)
+	}
+}
+
+func TestProbeAsksAboutAZoneThatKeepsChanging(t *testing.T) {
+	t.Parallel()
+
+	z, snap := ixfrZone(t, 12)
+	sec := newAnswerer(t, 12, false)
+	p := startProber(t, ProbeConfig{
+		Targets:   []NotifyTarget{{Addr: sec.addr}},
+		Snapshots: holder{snap},
+		Settle:    200 * time.Millisecond,
+		Floor:     time.Hour,
+	})
+	waitFor(t, "a question between the changes", func() bool {
+		p.Notified(NotifyEvent{Zone: z.Name, Target: sec.addr, Outcome: NotifyAnswered})
+		return sec.questions() > 0
+	})
 }
 
 func TestProbeAsksAfterTheNotifierGivesUp(t *testing.T) {

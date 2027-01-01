@@ -358,9 +358,9 @@ func runServe(
 	notifier := dns.NewNotifier(dns.NotifyConfig{
 		OnError: report,
 		// Two consumers of one stream of steps: the metrics count them, and
-		// the prober schedules from them. A secondary that has answered a
-		// notification, or been given up on, has had its chance, and that is
-		// when asking what it holds means something (docs/decisions/, D36).
+		// the prober schedules from them. Asking a secondary what it holds means
+		// something a moment after it has answered a notification, or been given
+		// up on (docs/decisions/, D36, D73).
 		Observe: func(ev dns.NotifyEvent) {
 			met.ObserveNotify(ev)
 			prober.Notified(ev)

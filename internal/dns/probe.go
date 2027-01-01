@@ -28,6 +28,10 @@ const (
 	// people's machines and some of them are across a link.
 	probeWait = 5 * time.Second
 
+	// probeSettle is how long a secondary has to fetch a zone once its
+	// notification finished (D73).
+	probeSettle = 5 * time.Second
+
 	// probeFloor is the longest a pair goes unasked. It is what catches the
 	// secondary that quietly lost a zone it already had, where nothing changed
 	// here and so nothing would ever become due.
@@ -122,10 +126,11 @@ type ProbeConfig struct {
 	// describes unless somebody says so. May be nil.
 	Forget func(zone.Name, netip.AddrPort)
 
-	// Wait and Floor override the constants above. Tests set them; an operator
-	// has no reason to.
-	Wait  time.Duration
-	Floor time.Duration
+	// Wait, Settle and Floor override the constants above. Tests set them; an
+	// operator has no reason to.
+	Wait   time.Duration
+	Settle time.Duration
+	Floor  time.Duration
 }
 
 // Prober asks the secondaries what serial they hold.
@@ -252,6 +257,9 @@ func NewProber(cfg ProbeConfig) *Prober {
 	if cfg.Wait <= 0 {
 		cfg.Wait = probeWait
 	}
+	if cfg.Settle <= 0 {
+		cfg.Settle = probeSettle
+	}
 	if cfg.Floor <= 0 {
 		cfg.Floor = probeFloor
 	}
@@ -294,8 +302,8 @@ func (p *Prober) SetTargets(targets []NotifyTarget) {
 // Notified takes a step of the notifier's work and schedules from it.
 //
 // A notification going out puts the pair in flight, and the answer to it, or
-// giving up on it, is what makes the pair worth asking about: the secondary
-// has now had its chance. A zone nobody edits produces no probes this way at
+// giving up on it, is what makes the pair worth asking about, once the secondary
+// has had time to fetch. A zone nobody edits produces no probes this way at
 // all, which is what keeps the traffic proportional to how much this server is
 // changed rather than to how many zones it holds.
 func (p *Prober) Notified(ev NotifyEvent) {
@@ -319,7 +327,12 @@ func (p *Prober) Notified(ev NotifyEvent) {
 	case NotifyAnswered, NotifyAbandoned:
 		st.suppressed = false
 		st.backoff = 0
-		st.due = time.Now()
+		// One that is due sooner stays, or a zone that changes all the time
+		// would never be asked about.
+		now := time.Now()
+		if settled := now.Add(p.cfg.Settle); st.due.Before(now) || st.due.After(settled) {
+			st.due = settled
+		}
 	}
 	p.mu.Unlock()
 

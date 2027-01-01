@@ -77,6 +77,9 @@ public API is unstable and may change without a deprecation period.
   back in the cluster. To run a former member alone, discard its Raft directory, as before.
 - A secondary this server has no route to is reported as not answering. It kept the state it was last
   found in, which could be in step, for as long as it was gone.
+- After a change, a secondary is asked for its serial once it has had five seconds to fetch the zone. It
+  was asked at once, and so was reported as behind for half a minute after nearly every change. An ACME
+  order for a zone with secondaries takes these five seconds longer.
 
 #### CLI
 
