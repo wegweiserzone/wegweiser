@@ -838,11 +838,9 @@ func (s *setup) askZones(ctx context.Context) error {
 		s.nsAddrs = split(got)
 	}
 
-	var private []string
-	for _, a := range s.addresses {
-		if n, ok := suggestedNetwork(a); ok {
-			private = append(private, n.String())
-		}
+	private, err := s.suggestedNetworks(ctx)
+	if err != nil {
+		return err
 	}
 	s.question("For which networks does it answer reverse lookups?",
 		"A reverse lookup finds the name that belongs to an address. Wegweiser keeps\n"+
@@ -862,6 +860,26 @@ func (s *setup) askZones(ctx context.Context) error {
 		})
 	s.networks = split(got)
 	return err
+}
+
+// suggestedNetworks are those of this machine whose reverse zones the server does
+// not have yet.
+func (s *setup) suggestedNetworks(ctx context.Context) ([]string, error) {
+	var out []string
+	for _, a := range s.addresses {
+		n, ok := suggestedNetwork(a)
+		if ok && s.have != nil {
+			held, err := s.hasZone(ctx, n.String())
+			if err != nil {
+				return nil, err
+			}
+			ok = !held
+		}
+		if ok {
+			out = append(out, n.String())
+		}
+	}
+	return out, nil
 }
 
 // suggestedNetwork is the network whose reverse zone a server on a private
@@ -1313,20 +1331,54 @@ func (s *setup) fill(ctx context.Context, done *setupDone) error {
 
 	// The reverse zones first, so that the name server's address finds its own.
 	for _, n := range s.networks {
-		z, err := createZone(ctx, client, n, nil)
-		if err != nil {
+		if err := s.addZone(ctx, client, n, nil, done); err != nil {
 			return err
 		}
-		done.Zones = append(done.Zones, z)
 	}
-	if s.zone != "" {
-		z, err := createZone(ctx, client, s.zone, s.nsAddrs)
-		if err != nil {
-			return err
-		}
-		done.Zones = append(done.Zones, z)
+	if s.zone == "" {
+		return nil
 	}
+	return s.addZone(ctx, client, s.zone, s.nsAddrs, done)
+}
+
+// addZone creates a zone, unless the server has it: a network can be named
+// twice, and a server that was stopped was not asked what it has.
+func (s *setup) addZone(ctx context.Context, client *gen.ClientWithResponses, name string, nsAddrs []string, done *setupDone) error {
+	held, err := s.hasZone(ctx, name)
+	if err != nil {
+		return err
+	}
+	if held {
+		s.say("The zone for %s is there already, and stays as it is.", name)
+		return nil
+	}
+	z, err := createZone(ctx, client, name, nsAddrs)
+	if err != nil {
+		return err
+	}
+	done.Zones = append(done.Zones, z)
 	return nil
+}
+
+// hasZone reports whether the server has the zone by this name, or the one for
+// this network.
+func (s *setup) hasZone(ctx context.Context, name string) (bool, error) {
+	apex, err := zoneArgument(name)
+	if err != nil {
+		return false, err
+	}
+	client, err := s.client()
+	if err != nil {
+		return false, err
+	}
+	resp, err := client.ListZonesWithResponse(ctx, &gen.ListZonesParams{Name: &apex})
+	if err != nil {
+		return false, err
+	}
+	if resp.JSON200 == nil {
+		return false, apiError(resp.StatusCode(), resp.Body)
+	}
+	return len(resp.JSON200.Items) > 0, nil
 }
 
 // addToSettings keeps what a server holds that could not be asked before the

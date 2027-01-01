@@ -451,6 +451,25 @@ func TestSetupAfterAStartThatFailed(t *testing.T) {
 	}
 }
 
+// The networks first and the domain another day, and a network named twice.
+func TestSetupLeavesAZoneThatIsThere(t *testing.T) {
+	t.Parallel()
+	h := newHost(t)
+	done, said, err := h.setup(map[string]string{
+		"answer DNS queries?": freeAddr(t), "reverse lookups?": "10.20.30.0/24, 10.20.30.4/24, 10.9.0.0/16",
+		"This is what will happen": "y",
+	})
+	if err != nil || !slices.Equal(done.Zones, []string{"30.20.10.in-addr.arpa.", "9.10.in-addr.arpa."}) {
+		t.Fatalf("it created %v, %v\n%s", done.Zones, err, said)
+	}
+
+	done, said, err = h.setup(map[string]string{"Which domain": "example.com", "This is what will happen": "y"})
+	if err != nil || !slices.Equal(done.Zones, []string{"example.com."}) {
+		t.Fatalf("it created %v, %v\n%s", done.Zones, err, said)
+	}
+	wantInOrder(t, said, "reverse lookups?", "Networks such as 192.0.2.0/24 (Enter for none)")
+}
+
 // Another Wegweiser answers just like the one that was started, and would be
 // given the zones.
 func TestSetupBesideAnotherServer(t *testing.T) {
