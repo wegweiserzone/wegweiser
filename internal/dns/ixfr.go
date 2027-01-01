@@ -187,11 +187,12 @@ func soaBefore(c *journal.Commit, apex zone.Name, after zone.SOA) (zone.SOA, err
 }
 
 // changed renders a commit's record events, leaving out the start of authority:
-// the SOA frames a difference sequence rather than sitting inside one.
+// the SOA frames a difference sequence rather than sitting inside one. Those of
+// disabled records are left out too, because no secondary was ever sent one.
 func changed(c *journal.Commit, apex zone.Name) (del, add []wire.RR, err error) {
 	for i := range c.Events {
 		e := &c.Events[i]
-		if e.Type == zone.TypeSOA && e.Name.Equal(apex) {
+		if e.Disabled || e.Type == zone.TypeSOA && e.Name.Equal(apex) {
 			continue
 		}
 		rr, rerr := eventRR(e)

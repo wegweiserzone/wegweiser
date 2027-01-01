@@ -230,6 +230,40 @@ func TestIncrementalTransferReconstructsEveryVersionItPassesThrough(t *testing.T
 	}
 }
 
+// A secondary has never heard of a disabled record. Disabling one is its
+// removal there, enabling one its addition, and deleting a disabled one is
+// nothing but another serial.
+func TestIncrementalTransferLeavesOutDisabledRecords(t *testing.T) {
+	t.Parallel()
+
+	const www, sent = "www.example.com. 300 IN A 192.0.2.10", "www.example.com.\t300\tIN\tA\t192.0.2.10"
+	for _, tc := range []struct {
+		what     string
+		del, add []string
+		disabled int
+		want     func(before, after string) []string
+	}{
+		{"disabling", []string{www}, []string{www}, 1, func(b, a string) []string { return []string{a, b, sent, a, a} }},
+		{"enabling", []string{www}, []string{www}, 0, func(b, a string) []string { return []string{a, b, a, sent, a} }},
+		{"deleting", []string{www}, nil, 0, func(b, a string) []string { return []string{a, b, a, a} }},
+	} {
+		t.Run(tc.what, func(t *testing.T) {
+			t.Parallel()
+			z, snap := ixfrZone(t, 8)
+			c := commit(t, 7, 8, tc.del, tc.add)
+			c.Events[tc.disabled].Disabled = true
+			s := startServer(t, snap, Config{
+				Transfers: loopback, History: fixedHistory{held: true, commits: []*journal.Commit{c}},
+			})
+
+			got := transferred(askIXFR(t, s.Addr().String(), "example.com.", 7))
+			if want := tc.want(soaLine(t, z, 7), soaLine(t, z, 8)); !slices.Equal(got, want) {
+				t.Errorf("the difference is\n\t%v\nwant\n\t%v", got, want)
+			}
+		})
+	}
+}
+
 func TestIncrementalTransferCarriesTheStartOfAuthorityThatChanged(t *testing.T) {
 	t.Parallel()
 

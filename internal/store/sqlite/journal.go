@@ -85,6 +85,10 @@ func (r reader) ListCommits(ctx context.Context, f store.CommitFilter) (store.Pa
 		w.add(`id IN (SELECT commit_id FROM journal_events WHERE name = ?)`, f.Name.String())
 	}
 
+	if f.SerialTo != nil {
+		w.add(`serial_to = ?`, int64(f.SerialTo.Uint32()))
+	}
+
 	limit := f.EffectiveLimit()
 	rows, err := r.q.QueryContext(ctx,
 		`SELECT`+commitColumns+` FROM journal_commits`+w.clause()+

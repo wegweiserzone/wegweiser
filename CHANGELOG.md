@@ -120,6 +120,10 @@ public API is unstable and may change without a deprecation period.
 - In `HTTPS`, `IPSECKEY`, `AMTRELAY` and `HIP` records a name without its final dot is refused, as in
   every other type. It was stored and answered with `origin-probe-a.invalid.` at its end. A record
   like that from before has to be corrected.
+- A record that is disabled goes from the secondaries too. An incremental transfer gave it back to
+  them, and they went on answering with it. The first change to a zone after the upgrade reaches each
+  secondary as the whole zone, which puts right what it holds. To have that at once, transfer the zone
+  by hand, in BIND with `rndc retransfer`.
 
 #### Web
 

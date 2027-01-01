@@ -229,6 +229,24 @@ func testJournal(t *testing.T, open Open) {
 		}
 	})
 
+	t.Run("the commit that led to a serial", func(t *testing.T) {
+		t.Parallel()
+		s := open(t)
+		z := createZone(t, s, "example.com.")
+		second := newCommit(z, 2, journal.KindEdit)
+		for _, c := range []*journal.Commit{newCommit(z, 1, journal.KindEdit), second, newCommit(z, 3, journal.KindEdit)} {
+			mustUpdate(t, s, func(tx store.Tx) error { return tx.AppendCommit(ctxOf(t), c) })
+		}
+
+		page, err := s.ListCommits(ctxOf(t), store.CommitFilter{ZoneID: z.ID, SerialTo: &second.SerialTo})
+		if err != nil {
+			t.Fatalf("ListCommits: %v", err)
+		}
+		if len(page.Items) != 1 || page.Items[0].ID != second.ID {
+			t.Errorf("serial %s was led to by %v, want the one commit %s", second.SerialTo, page.Items, second.ID)
+		}
+	})
+
 	t.Run("listing", func(t *testing.T) {
 		t.Parallel()
 		s := open(t)
