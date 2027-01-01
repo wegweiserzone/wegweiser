@@ -578,6 +578,11 @@ func rrsetOp(z *zone.Zone, in gen.RRset) (apply.RecordOp, error) {
 		}
 	}
 
+	// An empty list takes the set away, so one that is not there must not read as
+	// empty: a misspelled field is enough for that.
+	if in.Records == nil {
+		return apply.RecordOp{}, badRequest("records is missing; an empty list is what removes %s %s", name, typ)
+	}
 	recs := make([]zone.Record, 0, len(in.Records))
 	for i, m := range in.Records {
 		rec, rerr := zone.NewRecord(z.ID, name, class, typ, ttl, m.Data)

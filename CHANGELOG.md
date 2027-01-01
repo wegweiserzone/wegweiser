@@ -153,6 +153,8 @@ public API is unstable and may change without a deprecation period.
   up to 1 MB of them in the server's memory, without anybody signing in.
 - Every signed query on one TCP connection is answered with its own ID. From the second one on the answer
   carried another, and the client dropped it.
+- An RRset sent to `PUT /zones/{zoneId}/rrsets` without `records`, or with `null` there, is refused
+  with 400. It was deleted, and a misspelled field was enough for that. An empty list still deletes it.
 
 #### CLI
 

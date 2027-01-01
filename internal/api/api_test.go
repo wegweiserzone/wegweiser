@@ -975,10 +975,25 @@ func TestReplaceRRsets(t *testing.T) {
 		}
 	})
 
+	t.Run("a set without its records is refused", func(t *testing.T) {
+		for _, set := range []map[string]any{
+			{"name": "www.example.com.", "type": "A", "record": []map[string]any{{"data": "192.0.2.2"}}},
+			{"name": "www.example.com.", "type": "A", "records": nil},
+		} {
+			resp := h.do(http.MethodPut, "/zones/"+z.Id+"/rrsets", map[string]any{"rrsets": []any{set}})
+			if resp.StatusCode != http.StatusBadRequest {
+				t.Errorf("status %d for %v, want 400", resp.StatusCode, set)
+			}
+		}
+		if got := h.answers("www.example.com.", zone.TypeA); len(got) == 0 {
+			t.Error("the records are gone")
+		}
+	})
+
 	t.Run("an empty set removes it", func(t *testing.T) {
 		var out gen.RRsetsWritten
 		h.decode(h.do(http.MethodPut, "/zones/"+z.Id+"/rrsets", gen.ReplaceRRsets{
-			Rrsets: []gen.RRset{{Name: "www.example.com.", Type: "A", Records: nil}},
+			Rrsets: []gen.RRset{{Name: "www.example.com.", Type: "A", Records: []gen.RRsetMember{}}},
 		}), http.StatusOK, &out)
 
 		if len(out.Records) != 0 {
