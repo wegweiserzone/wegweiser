@@ -107,6 +107,8 @@ public API is unstable and may change without a deprecation period.
 - The leader turns away a server whose name another member has. It used to take over that member's
   address, and the member missed every change from then on. To move a member to a new address, run
   `weg cluster remove` for it first.
+- A server whose join was turned down can be given another `cluster.id`. It was held to the first one
+  although it had been in no cluster.
 - `weg cluster init` finishes when `weg` is stopped in the middle of it. Servers that joined after
   such a start came up without the zones that were there before.
 

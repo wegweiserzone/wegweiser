@@ -90,7 +90,7 @@ func TestARoleAndAnIdentifierThatDisagreeAreRefused(t *testing.T) {
 
 func TestANodeWithAStoreIsNotNamedAsAWitness(t *testing.T) {
 	t.Parallel()
-	if _, err := Identity(t.Context(), newStore(t), WitnessPrefix+"ns1"); err == nil {
+	if _, err := Identity(t.Context(), newStore(t), t.TempDir(), WitnessPrefix+"ns1"); err == nil {
 		t.Error("a node with a store took a witness's identifier")
 	}
 }

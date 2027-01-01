@@ -27,6 +27,7 @@ import (
 // (docs/decisions/d25-cluster-shape.md).
 const (
 	snapshotsKept     = 2
+	raftLog           = "raft.db"
 	streamPool        = 3
 	streamTimeout     = 10 * time.Second
 	membershipTimeout = 10 * time.Second
@@ -163,7 +164,7 @@ func Start(cfg NodeConfig) (_ *Node, err error) {
 	}
 	rlog := newRaftLogger(logger)
 
-	logs, err := raftboltdb.NewBoltStore(filepath.Join(cfg.Dir, "raft.db"))
+	logs, err := raftboltdb.NewBoltStore(filepath.Join(cfg.Dir, raftLog))
 	if err != nil {
 		return nil, fmt.Errorf("cluster: open Raft's log: %w", err)
 	}

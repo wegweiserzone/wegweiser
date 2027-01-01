@@ -65,7 +65,9 @@ different file.
 ## Where this stands
 
 The cluster section holds the four things above and nothing else. The identifier is minted on
-first start and kept beside the applied index, and a file naming a different one is refused.
+first start and kept beside the applied index, and a file naming a different one is refused
+once the node has been in a cluster. Before that there is no history to graft, and a node whose
+join was turned down over its name can be given another.
 `weg cluster status` lists the members from the replicated configuration, with each one's
 role, which one leads, and how far each has got. `hashicorp/raft` keeps the leader's view of
 each follower to itself, so the member asked asks the others

@@ -42,3 +42,9 @@ func (t *txn) SetMemberID(ctx context.Context, id string) error {
 		id, t.stamp().UnixMilli())
 	return err
 }
+
+// ClearMemberID forgets the identifier this node was given.
+func (t *txn) ClearMemberID(ctx context.Context) error {
+	_, err := t.q.ExecContext(ctx, `DELETE FROM node_identity`)
+	return err
+}

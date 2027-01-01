@@ -249,6 +249,10 @@ type Writer interface {
 	// whose identifier changed would graft one member's history onto another's.
 	SetMemberID(ctx context.Context, id string) error
 
+	// ClearMemberID forgets the identifier, for a node that was given one and
+	// has been in no cluster since.
+	ClearMemberID(ctx context.Context) error
+
 	// PutNodeSetting stores a node-local value, replacing any previous one.
 	// The bytes are the caller's to encode.
 	PutNodeSetting(ctx context.Context, key string, value []byte) error

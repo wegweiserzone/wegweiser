@@ -77,7 +77,7 @@ type clusterPort struct {
 // waits for the applier and the query path, which the member applies the log
 // through.
 func openClusterPort(ctx context.Context, cfg *config.Cluster, st store.Store, log *slog.Logger) (*clusterPort, error) {
-	id, err := cluster.Identity(ctx, st, cfg.ID.Value)
+	id, err := cluster.Identity(ctx, st, cfg.Dir, cfg.ID.Value)
 	if err != nil {
 		return nil, err
 	}

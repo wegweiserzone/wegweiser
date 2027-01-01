@@ -372,6 +372,12 @@ func TestSetupOfACluster(t *testing.T) {
 		t.Fatalf("with another cluster's secret: %v\n%s\n%s", err, said, b.read())
 	}
 	joins["Which cluster"] = first.JoinCode
+	// Two machines can have one hostname, and the next time it gets another.
+	joins["called in the cluster?"] = "ns1"
+	if _, said, err = b.setup(joins); err == nil || !strings.Contains(err.Error(), "called ns1 is in the cluster") {
+		t.Fatalf("under the first server's name: %v\n%s", err, said)
+	}
+	delete(joins, "called in the cluster?")
 	second, said, err := b.setup(joins)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, said)

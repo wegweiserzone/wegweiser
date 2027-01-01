@@ -50,6 +50,21 @@ func testMemberID(t *testing.T, open Open) {
 		}
 	})
 
+	t.Run("another is taken once it is forgotten", func(t *testing.T) {
+		t.Parallel()
+		s := open(t)
+		mustUpdate(t, s, func(tx store.Tx) error { return tx.SetMemberID(ctxOf(t), "ns1") })
+		mustUpdate(t, s, func(tx store.Tx) error {
+			if err := tx.ClearMemberID(ctxOf(t)); err != nil {
+				return err
+			}
+			return tx.SetMemberID(ctxOf(t), "ns2")
+		})
+		if got := memberIDOf(t, s); got != "ns2" {
+			t.Errorf("MemberID = %q, want the ns2 set after ns1 was cleared", got)
+		}
+	})
+
 	t.Run("an empty identifier is refused", func(t *testing.T) {
 		t.Parallel()
 		err := updateErr(t, open(t), func(tx store.Tx) error { return tx.SetMemberID(ctxOf(t), "") })
