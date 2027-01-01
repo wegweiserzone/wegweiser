@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,10 @@ import (
 // application/json, and that matters: a client seeing it knows the body is a
 // failure without having to guess from the status code alone.
 const problemContentType = "application/problem+json"
+
+// statusClientGone is nginx's status for a client that hung up. HTTP has none,
+// and any that it has would count as somebody's mistake.
+const statusClientGone = 499
 
 // Problem types. They are URI references rather than free text so that a client
 // can branch on one without matching English, and they are stable: the wording
@@ -193,9 +198,35 @@ func (e *apiError) document(instance string) gen.Problem {
 	return p
 }
 
+// problemOf is asProblem for a request, which may have ended before its answer:
+// what fails because of that is no fault of this server's.
+func problemOf(r *http.Request, err error) *apiError {
+	ae := asProblem(err)
+	ended := r.Context().Err()
+	switch {
+	case ae.status >= http.StatusInternalServerError && errors.Is(ended, context.Canceled):
+		// For the count of answers alone. Nobody is there to read it.
+		return &apiError{
+			status: statusClientGone,
+			kind:   typeUnavailable,
+			title:  "The client hung up before its answer",
+		}
+	case ae.cause != nil && errors.Is(ended, context.DeadlineExceeded):
+		return &apiError{
+			status: http.StatusServiceUnavailable,
+			kind:   typeUnavailable,
+			title:  "The request took too long",
+			detail: "the request was not done within the time it has here. Changes are made one after " +
+				"another, so a large one may have been in the way. Look at what is there before " +
+				"sending a change again",
+		}
+	}
+	return ae
+}
+
 // writeProblem sends a failure to the client.
 func writeProblem(w http.ResponseWriter, r *http.Request, err error) {
-	ae := asProblem(err)
+	ae := problemOf(r, err)
 
 	w.Header().Set("Content-Type", problemContentType)
 	w.WriteHeader(ae.status)

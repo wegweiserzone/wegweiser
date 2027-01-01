@@ -373,7 +373,7 @@ func (s *Server) apiHandler(authenticate, routed func(http.Handler) http.Handler
 		// Wrapping every one of them as internal would turn "no such zone"
 		// into a server fault, and bury the one case that really is one.
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			if asProblem(err).cause != nil {
+			if problemOf(r, err).cause != nil {
 				s.report(err)
 			}
 			writeProblem(w, r, err)

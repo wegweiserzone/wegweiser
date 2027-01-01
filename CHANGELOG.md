@@ -32,6 +32,10 @@ public API is unstable and may change without a deprecation period.
   gives its place to somebody else.
 - Changes made at the same time to zones whose addresses share a reverse zone no longer fail with a
   409 on a server that is in no cluster. It makes them one after another now, as a cluster does.
+- A request whose client hangs up is no longer logged or counted as a server error, and no longer
+  raises the finding that the API is failing. In the metrics it has the code 499. One that runs out of
+  time, which is mostly a change waiting behind a large import, is answered with a 503 that says so
+  instead of a 500.
 - An `AAAA` record that holds an IPv4 address, such as `::ffff:192.0.2.1`, no longer keeps the
   reverse zone of that network from being filled.
 - The `ETag` after `POST /records/{recordId}/canonical` and `POST /zones/{zoneId}/reconcile` is the

@@ -1,9 +1,16 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/wegweiserzone/wegweiser/internal/cluster"
 	"github.com/wegweiserzone/wegweiser/internal/store"
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
@@ -30,6 +37,91 @@ func TestProblemDetailLeavesOutTheKind(t *testing.T) {
 	for _, tt := range tests {
 		if got := asProblem(tt.err).detail; got != tt.want {
 			t.Errorf("detail of %q = %q, want %q", tt.err, got, tt.want)
+		}
+	}
+}
+
+// Somebody who closes the tab has done nothing wrong, and neither has the
+// server: no line for the operator, and nothing among the failed requests.
+func TestARequestNobodyWaitsForIsNoFault(t *testing.T) {
+	t.Parallel()
+	h, m := harnessWithMetrics(t) // which fails on anything reported
+	z := h.createZone("example.com.")
+
+	ctx, hangUp := context.WithCancel(t.Context())
+	waiting := make(chan error, 1)
+	if err := h.applier.Alone(t.Context(), func(context.Context) error {
+		go func() {
+			req, err := http.NewRequestWithContext(ctx, http.MethodPatch, h.http.URL+basePath+"/zones/"+z.Id,
+				strings.NewReader(`{"comment":"hi"}`))
+			if err == nil {
+				req.Header.Set("Authorization", "Bearer "+h.token)
+				req.Header.Set("Content-Type", "application/json")
+				var resp *http.Response
+				if resp, err = h.http.Client().Do(req); err == nil {
+					err = resp.Body.Close()
+				}
+			}
+			waiting <- err
+		}()
+		for h.applier.Oldest() < 100*time.Millisecond {
+			time.Sleep(10 * time.Millisecond)
+		}
+		// This write is the oldest there is, so the other has had its time to
+		// arrive in the line behind it.
+		hangUp()
+		if err := <-waiting; !errors.Is(err, context.Canceled) {
+			t.Errorf("the request ended with %v", err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	counted := func(code string) bool {
+		return strings.Contains(scrape(t, m), `code="`+code+`",route="/api/v1/zones/{zoneId}"`)
+	}
+	for deadline := time.Now().Add(5 * time.Second); !counted("499"); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the request is not counted as one the client gave up on")
+		}
+	}
+	if counted("500") || counted("503") {
+		t.Error("the request is counted as failed")
+	}
+}
+
+func TestProblemOfARequestThatEnded(t *testing.T) {
+	t.Parallel()
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	late, cancelLate := context.WithDeadline(t.Context(), time.Unix(0, 0))
+	defer cancelLate()
+
+	fault := errors.New("interrupted")
+	tests := []struct {
+		name   string
+		ctx    context.Context
+		err    error
+		status int
+		title  string
+	}{
+		{"a fault", t.Context(), fault, 500, "The server could not carry out the request"},
+		{"out of time", late, fault, 503, "The request took too long"},
+		{"hung up", gone, fault, 499, "The client hung up before its answer"},
+		// What the request came to before its time was up is its answer.
+		{"refused, and out of time", late, store.ErrConflict, 409, "Conflict"},
+		{"refused, and hung up", gone, store.ErrConflict, 409, "Conflict"},
+		{"unconfirmed, and out of time", late, cluster.ErrUnconfirmed, 503, "The change was not confirmed"},
+	}
+	for _, tt := range tests {
+		r := httptest.NewRequestWithContext(tt.ctx, http.MethodPatch, "/api/v1/zones/x", http.NoBody)
+		got := problemOf(r, tt.err)
+		if got.status != tt.status || got.title != tt.title {
+			t.Errorf("%s: %d %q, want %d %q", tt.name, got.status, got.title, tt.status, tt.title)
+		}
+		if (got.cause != nil) != (tt.status == 500) {
+			t.Errorf("%s: the operator is told %v", tt.name, got.cause)
 		}
 	}
 }
