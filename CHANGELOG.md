@@ -107,6 +107,8 @@ public API is unstable and may change without a deprecation period.
   nothing was logged. Some answers were too long for a proxy to pass on.
 - Switching an identity provider off ends the sessions opened through it for good. They were open again
   as soon as the provider was switched back on.
+- Every answer of the API says `Cache-Control: no-store`. Without it a browser could keep one that holds
+  a secret, such as that of a TSIG key, on the disk.
 
 #### CLI
 

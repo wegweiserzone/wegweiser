@@ -320,6 +320,8 @@ func (s *Server) tokenSubject(tok *store.Token, hash []byte) (*subject, error) {
 // through.
 func (s *Server) authenticator(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// An answer is for its caller alone, and some hold a secret.
+		w.Header().Set("Cache-Control", "no-store")
 		if s.unauthenticated(r) {
 			// The posts that come without a credential are sign-ins, and each
 			// answers with a session cookie. A form on another site can post

@@ -157,11 +157,9 @@ type queryStream struct {
 func (q *queryStream) VisitStreamQueriesResponse(w http.ResponseWriter) error {
 	defer q.sub.Close()
 
-	// A stream that a proxy is free to buffer is not a live one, and one a
-	// browser is free to cache is worse.
+	// A stream that a proxy is free to buffer is not a live one.
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
-	h.Set("Cache-Control", "no-store")
 	h.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 	rc := http.NewResponseController(w)

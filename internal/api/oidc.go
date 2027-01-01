@@ -810,7 +810,6 @@ func (r *signInRedirect) visit(w http.ResponseWriter) error {
 		setSessionCookies(w, r.session, r.sess, r.secure)
 	}
 	w.Header().Set("Location", r.to)
-	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusFound)
 	return nil
 }

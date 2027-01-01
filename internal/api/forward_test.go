@@ -424,3 +424,24 @@ func TestOnlyTheHealthCheckNeedsNoCredential(t *testing.T) {
 		}
 	}
 }
+
+// Neither a browser nor a proxy is to keep an answer, which may hold a secret.
+func TestNoAnswerIsKept(t *testing.T) {
+	t.Parallel()
+	leader := newLeading(t)
+	f := newHarness(t, func(cfg *Config) { cfg.Cluster = &follower{leader: leader.port} })
+	var key gen.TSIGKeySecret
+	leader.decode(leader.do(http.MethodPost, "/tsig-keys", gen.CreateTSIGKey{Name: "ns2."}), http.StatusCreated, &key)
+
+	for name, resp := range map[string]*http.Response{
+		"a secret":           leader.do(http.MethodGet, "/tsig-keys/"+key.Key.Id+"/secret", nil),
+		"a list":             leader.do(http.MethodGet, "/zones", nil),
+		"a refusal":          leader.do(http.MethodGet, "/zones", nil, func(r *http.Request) { r.Header.Del("Authorization") }),
+		"the live view":      leader.do(http.MethodGet, strings.TrimPrefix(streamPath, basePath), nil),
+		"a forwarded change": f.do(http.MethodPost, "/zones", gen.CreateZone{Name: "example.com."}),
+	} {
+		if got := resp.Header.Values("Cache-Control"); len(got) != 1 || got[0] != "no-store" {
+			t.Errorf("%s (%d): Cache-Control is %q, want no-store once", name, resp.StatusCode, got)
+		}
+	}
+}
