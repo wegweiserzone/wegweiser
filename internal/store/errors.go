@@ -16,6 +16,10 @@ var (
 	// already in use, or a serial the journal already holds a commit for.
 	ErrConflict = errors.New("store: conflict")
 
+	// ErrInvalidCursor means a listing was asked to go on from a position that is
+	// none of its own.
+	ErrInvalidCursor = errors.New("store: invalid cursor")
+
 	// ErrSchemaTooNew means the database was written by a newer build than this
 	// one. Continuing would let an older binary write rows the newer schema
 	// expects to be shaped differently, so the store refuses to open instead.

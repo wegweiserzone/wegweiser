@@ -282,6 +282,16 @@ func TestZoneLifecycle(t *testing.T) {
 		}
 	})
 
+	t.Run("a cursor that is none is the client's mistake", func(t *testing.T) {
+		for _, path := range []string{"/zones", "/zones/" + z.Id + "/records", "/commits"} {
+			var p gen.Problem
+			h.decode(h.do(http.MethodGet, path+"?cursor=nonsense", nil), http.StatusBadRequest, &p)
+			if p.Detail == nil || !strings.HasPrefix(*p.Detail, `"nonsense" is not a cursor`) {
+				t.Errorf("%s: %+v", path, p)
+			}
+		}
+	})
+
 	t.Run("deleting it takes it off the wire too", func(t *testing.T) {
 		h.decode(h.do(http.MethodDelete, "/zones/"+z.Id, nil), http.StatusNoContent, nil)
 

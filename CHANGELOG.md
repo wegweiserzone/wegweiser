@@ -141,6 +141,8 @@ public API is unstable and may change without a deprecation period.
 - Every member of a cluster has the same dates for when a zone or a record was made and last changed: those
   of the change. Each took its own clock, and one that had been away dated what it caught up on to its
   return.
+- A `cursor` that is not one of the listing it is given to is answered with 400. It ended in a 500 and an
+  error in the log.
 
 #### CLI
 

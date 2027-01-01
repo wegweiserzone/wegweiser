@@ -394,24 +394,17 @@ func testCursors(t *testing.T, open Open) {
 		_, err := s.ListRecords(ctxOf(t), store.RecordFilter{
 			Paging: store.Paging{Cursor: zonePage.NextCursor},
 		})
-		if err == nil {
-			t.Error("the record listing accepted a zone cursor")
-		}
+		wantErrIs(t, err, store.ErrInvalidCursor, "a zone cursor in the record listing")
 		_, err = s.ListZones(ctxOf(t), store.ZoneFilter{
 			Paging: store.Paging{Cursor: recordPage.NextCursor},
 		})
-		if err == nil {
-			t.Error("the zone listing accepted a record cursor")
-		}
+		wantErrIs(t, err, store.ErrInvalidCursor, "a record cursor in the zone listing")
 	})
 
 	t.Run("an invented cursor is refused", func(t *testing.T) {
 		for _, c := range []store.Cursor{"nonsense", "!!!!", "eyJrIjoieiJ9"} {
-			if _, err := s.ListZones(ctxOf(t), store.ZoneFilter{
-				Paging: store.Paging{Cursor: c},
-			}); err == nil {
-				t.Errorf("the zone listing accepted the cursor %q", c)
-			}
+			_, err := s.ListZones(ctxOf(t), store.ZoneFilter{Paging: store.Paging{Cursor: c}})
+			wantErrIs(t, err, store.ErrInvalidCursor, string(c))
 		}
 	})
 }

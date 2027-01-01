@@ -122,6 +122,8 @@ func asProblem(err error) *apiError {
 		return preconditionFailed(detail(err, apply.ErrSerialMismatch))
 	case errors.Is(err, store.ErrConflict):
 		return conflict(detail(err, store.ErrConflict))
+	case errors.Is(err, store.ErrInvalidCursor):
+		return badRequest("%s", detail(err, store.ErrInvalidCursor))
 	case errors.Is(err, cluster.ErrNotLeader):
 		// What reaches here is a write on a member that lost the lead while
 		// it was being made. Every other member forwards rather than tries.

@@ -74,8 +74,8 @@ func decodeCursor(c store.Cursor, kind string) (cursor, error) {
 
 func invalidCursor(c store.Cursor) error {
 	return fmt.Errorf(
-		"sqlite: %q is not a cursor from this listing; pass back the cursor the previous page "+
-			"returned, or none at all to start over", string(c))
+		"%w: %q is not a cursor from this listing; pass back the cursor the previous page "+
+			"returned, or none at all to start over", store.ErrInvalidCursor, string(c))
 }
 
 // upperBound returns the smallest byte string greater than every string having
