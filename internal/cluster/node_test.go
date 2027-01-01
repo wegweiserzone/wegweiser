@@ -267,3 +267,37 @@ func TestAMemberThatCannotApplyLeavesAndTheRestGoOn(t *testing.T) {
 		t.Errorf("c holds %d zones, want none past the entry it stopped at", got)
 	}
 }
+
+// The leader too may be the one that cannot carry an entry out. By then it is in
+// the log, so what it tells whoever made the change is not that it was refused.
+func TestALeaderThatCannotApplyLeavesTheChangeToTheOthers(t *testing.T) {
+	t.Parallel()
+	flaky := &flakyStore{Store: newStore(t)}
+	heard := &reports{}
+	a := startMember(t, "a", func(o *memberOptions) {
+		o.store = flaky
+		o.onError = heard.hear
+	})
+	b, c := startMember(t, "b"), startMember(t, "c")
+	if err := a.node.Bootstrap(); err != nil {
+		t.Fatalf("Bootstrap: %v", err)
+	}
+	waitFor(t, "a to lead", a.node.IsLeader)
+	for _, m := range []*member{b, c} {
+		if err := a.node.AddVoter(m.id, m.addr); err != nil {
+			t.Fatalf("AddVoter %s: %v", m.id, err)
+		}
+	}
+
+	if err := a.node.Settle(t.Context()); err != nil {
+		t.Fatalf("Settle: %v", err)
+	}
+	planned := zoneBatch(t, b.applier, "one.example.")
+	flaky.failures.Store(1_000_000)
+	if err := a.node.Propose(t.Context(), planned); !errors.Is(err, ErrUnconfirmed) || !errors.Is(err, errDiskFull) {
+		t.Errorf("the change is answered with %v, want it unconfirmed over the full disk", err)
+	}
+	for _, m := range []*member{b, c} {
+		waitFor(t, m.id+" to hold the zone", func() bool { return zonesIn(t, m.store) == 1 })
+	}
+}

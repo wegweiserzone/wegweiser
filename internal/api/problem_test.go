@@ -125,3 +125,19 @@ func TestProblemOfARequestThatEnded(t *testing.T) {
 		}
 	}
 }
+
+// A change that is in the log is made by the other members, so the one that could
+// not must not call it refused.
+func TestAMemberThatStoppedDoesNotCallAChangeRefused(t *testing.T) {
+	t.Parallel()
+	for _, why := range []error{store.ErrConflict, store.ErrNotFound, zone.ErrInvalid} {
+		stopped := cluster.Stall{Entry: 7, Reason: why}.Err()
+		if got := asProblem(stopped); got.status != 503 || got.title != "This member is behind the cluster" {
+			t.Errorf("stopped over %q: %d %q", why, got.status, got.title)
+		}
+		if got := asProblem(fmt.Errorf("%w: %w", cluster.ErrUnconfirmed, stopped)); got.status != 503 ||
+			got.title != "The change was not confirmed" {
+			t.Errorf("its own change, stopped over %q: %d %q", why, got.status, got.title)
+		}
+	}
+}

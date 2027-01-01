@@ -39,7 +39,8 @@ const (
 var ErrNotLeader = errors.New("cluster: this member is not the leader")
 
 // ErrUnconfirmed is a change that was in the log when this member lost the
-// lead. The next leader commits it or drops it, and this one cannot tell.
+// lead, or gave it up because it could not carry the change out. The next leader
+// commits it or drops it, and this one cannot tell.
 var ErrUnconfirmed = errors.New("cluster: this member lost the lead before the change was confirmed")
 
 // ErrMember is a cluster started on a node that is in one already. A cluster
@@ -511,7 +512,8 @@ func (n *Node) membership(change func() raft.IndexFuture) error {
 // (docs/decisions/d65-a-leader-waits-for-the-log-once.md).
 //
 // A member that has stalled refuses it with an error saying that this member
-// is behind, rather than that the cluster is.
+// is behind, rather than that the cluster is. Where it stalls on this very batch
+// the others carry it out, and the error is [ErrUnconfirmed].
 func (n *Node) Propose(ctx context.Context, b *apply.Batch) error {
 	if err := n.Left(); err != nil {
 		return err
@@ -533,14 +535,14 @@ func (n *Node) Propose(ctx context.Context, b *apply.Batch) error {
 	}
 	f := n.raft.Apply(data, timeout)
 	if err := f.Error(); err != nil {
-		if s, ok := n.Stalled(); ok {
+		if s, ok := n.Stalled(); ok && !errors.Is(err, raft.ErrLeadershipLost) {
 			return s.Err()
 		}
 		return fmt.Errorf("cluster: propose the batch: %w", whileLeading(err))
 	}
 	switch r := f.Response().(type) {
 	case error:
-		return r
+		return fmt.Errorf("%w: %w", ErrUnconfirmed, r)
 	case carriedOut:
 		apply.CarriedOut(ctx, time.Duration(r))
 	}

@@ -109,27 +109,14 @@ func asProblem(err error) *apiError {
 	}
 
 	switch {
-	case errors.Is(err, store.ErrNotFound):
-		return &apiError{
-			status: http.StatusNotFound,
-			kind:   typeNotFound,
-			title:  "Not found",
-			detail: detail(err, store.ErrNotFound),
-		}
-	// Before the conflict it also is: this is the one a client can put right by
-	// reading the zone again.
-	case errors.Is(err, apply.ErrSerialMismatch):
-		return preconditionFailed(detail(err, apply.ErrSerialMismatch))
-	case errors.Is(err, store.ErrConflict):
-		return conflict(detail(err, store.ErrConflict))
-	case errors.Is(err, store.ErrInvalidCursor):
-		return badRequest("%s", detail(err, store.ErrInvalidCursor))
+	// What the cluster says comes first. Why a member could not carry a change out
+	// is in there as well, and is no answer to the request.
 	case errors.Is(err, cluster.ErrNotLeader):
 		// What reaches here is a write on a member that lost the lead while
 		// it was being made. Every other member forwards rather than tries.
 		return noLeader()
 	case errors.Is(err, cluster.ErrUnconfirmed):
-		return unconfirmed("this member lost the lead before the others had confirmed the write")
+		return unconfirmed("this member lost the lead before it could confirm the write")
 	case errors.Is(err, cluster.ErrBehind):
 		// Written for whoever reads it: where the member stopped, and why.
 		return &apiError{
@@ -145,6 +132,21 @@ func asProblem(err error) *apiError {
 			title:  "This member has left the cluster",
 			detail: strings.TrimPrefix(err.Error(), "cluster: "),
 		}
+	case errors.Is(err, store.ErrNotFound):
+		return &apiError{
+			status: http.StatusNotFound,
+			kind:   typeNotFound,
+			title:  "Not found",
+			detail: detail(err, store.ErrNotFound),
+		}
+	// Before the conflict it also is: this is the one a client can put right by
+	// reading the zone again.
+	case errors.Is(err, apply.ErrSerialMismatch):
+		return preconditionFailed(detail(err, apply.ErrSerialMismatch))
+	case errors.Is(err, store.ErrConflict):
+		return conflict(detail(err, store.ErrConflict))
+	case errors.Is(err, store.ErrInvalidCursor):
+		return badRequest("%s", detail(err, store.ErrInvalidCursor))
 	case errors.Is(err, cluster.ErrNoMember):
 		return &apiError{
 			status: http.StatusNotFound,

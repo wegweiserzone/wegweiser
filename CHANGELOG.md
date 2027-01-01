@@ -148,6 +148,9 @@ public API is unstable and may change without a deprecation period.
   filters out.
 - `weg serve` refuses to start on a database it may not write to, as after a backup was put back by
   `root`, and names the file. It started and answered queries, and every change and sign-in failed.
+- When the leader of a cluster cannot carry out a change that the cluster has taken, the answer is a 503
+  saying that the change may have been made. It could be a 409 or a 404, as if the change had been
+  refused, while the other members made it.
 
 #### CLI
 
