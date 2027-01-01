@@ -44,7 +44,7 @@ type machine struct {
 	login func(ctx context.Context, server, pin, token string) (string, error)
 }
 
-func thisMachine() *machine {
+func thisMachine(ctx context.Context) *machine {
 	m := &machine{
 		root:   os.Geteuid() == 0,
 		config: config.DefaultPath,
@@ -67,12 +67,26 @@ func thisMachine() *machine {
 		m.hostname, _, _ = strings.Cut(h, ".")
 	}
 	if name := os.Getenv("SUDO_USER"); name != "" && name != "root" {
-		if u, err := user.Lookup(name); err == nil {
-			m.person = u
-		}
+		m.person = account(ctx, name)
 	}
 	m.login = m.loginHere
 	return m
+}
+
+// account finds a user of this machine, and nil where there is none. weg is a
+// static binary, in which os/user reads /etc/passwd alone. getent asks where the
+// accounts of a directory come from as well, such as SSSD.
+func account(ctx context.Context, name string) *user.User {
+	if u, err := user.Lookup(name); err == nil {
+		return u
+	}
+	said, err := runTool(exec.CommandContext(ctx, "getent", "passwd", "--", name)) //nolint:gosec // G204: the name sudo says called it
+	// name, password, uid, gid, comment, home, shell
+	f := strings.Split(said, ":")
+	if err != nil || len(f) != 7 {
+		return nil
+	}
+	return &user.User{Username: f[0], Uid: f[2], Gid: f[3], HomeDir: f[5]}
 }
 
 // runTool runs a command and returns what it wrote. A failure carries what the

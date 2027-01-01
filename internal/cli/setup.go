@@ -80,7 +80,7 @@ func newSetupCommand(opts *options) *cobra.Command {
 		RunE: func(c *cobra.Command, _ []string) error {
 			m := opts.machine
 			if m == nil {
-				m = thisMachine()
+				m = thisMachine(c.Context())
 			}
 			return runSetup(c.Context(), opts, m)
 		},

@@ -513,6 +513,22 @@ func TestSetupRefuses(t *testing.T) {
 	}
 }
 
+// Somebody whose account is in a directory is not in /etc/passwd.
+func TestAnAccountOfADirectory(t *testing.T) {
+	dir := t.TempDir()
+	getent := "#!/bin/sh\n[ \"$*\" = \"passwd -- ada\" ] && echo 'ada:*:10001:10002:Ada:/home/ad/ada:/bin/bash'\n"
+	if err := os.WriteFile(filepath.Join(dir, "getent"), []byte(getent), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	if u := account(t.Context(), "ada"); u == nil || u.Username != "ada" || u.Uid != "10001" || u.Gid != "10002" || u.HomeDir != "/home/ad/ada" {
+		t.Errorf("ada is %+v", u)
+	}
+	if u := account(t.Context(), "bob"); u != nil {
+		t.Errorf("nobody knows bob, who is %+v", u)
+	}
+}
+
 func TestParseJoinCode(t *testing.T) {
 	t.Parallel()
 	code := joinCode("[2001:db8::1]:8054", clusterSecret)
