@@ -231,6 +231,94 @@ func TestParseOptions(t *testing.T) {
 	})
 }
 
+// RFC 2308 §4: $TTL is for every record after it that names none, and the ones
+// $GENERATE makes are records like any other.
+func TestGenerateTakesTheTTLInForce(t *testing.T) {
+	t.Parallel()
+
+	const soa = "@ 900 IN SOA ns1 hostmaster 1 7200 900 1209600 3600\n@ 900 IN NS ns1\n"
+	tests := []struct {
+		name, file string
+		opts       zonefile.Options
+		want       map[string]zone.TTL
+	}{
+		{
+			name: "the file's $TTL",
+			file: "$TTL 300 ; five minutes\n" + soa + "$GENERATE 1-2 h$ A 192.0.2.$\n",
+			want: map[string]zone.TTL{"h1": 300, "h2": 300},
+		},
+		{
+			name: "one with a unit, and a class on the line",
+			file: "$ttl 2h\n" + soa + "$generate 1-1 h$ IN A 192.0.2.$\n",
+			want: map[string]zone.TTL{"h1": 7200},
+		},
+		{
+			name: "the line's own, before or after the class",
+			file: "$TTL 300\n" + soa + "$GENERATE 1-1 a$ 60 A 192.0.2.$\n" +
+				"$GENERATE 1-1 b$ 60 IN A 192.0.2.$\n$GENERATE 1-1 c$ IN 60 A 192.0.2.$\n",
+			want: map[string]zone.TTL{"a1": 60, "b1": 60, "c1": 60},
+		},
+		{
+			name: "a $TTL that changes on the way",
+			file: "$TTL 300\n" + soa + "$GENERATE 1-1 a$ A 192.0.2.$\n$TTL 600\n$GENERATE 1-1 b$ A 192.0.2.$\n",
+			want: map[string]zone.TTL{"a1": 300, "b1": 600},
+		},
+		{
+			name: "the record before it, without a $TTL",
+			file: soa + "www 120 IN A 192.0.2.9\n$GENERATE 1-1 h$ A 192.0.2.$\n",
+			want: map[string]zone.TTL{"h1": 120},
+		},
+		{
+			name: "the default a caller gives, without either",
+			file: "$GENERATE 1-1 h$ A 192.0.2.$\n" + soa,
+			opts: zonefile.Options{DefaultTTL: 450},
+			want: map[string]zone.TTL{"h1": 450},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			tc.opts.Origin = zone.MustParseName("example.com.")
+			got, err := zonefile.Parse(strings.NewReader(tc.file), tc.opts)
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			ttls := make(map[string]zone.TTL)
+			for _, r := range got.Records {
+				ttls[strings.TrimSuffix(r.Name.String(), ".example.com.")] = r.TTL
+			}
+			for name, want := range tc.want {
+				if have, ok := ttls[name]; !ok || have != want {
+					t.Errorf("%s has a TTL of %d (there %v), want %d", name, have, ok, want)
+				}
+			}
+		})
+	}
+}
+
+// What looks like a directive inside of quotes or parentheses is data.
+func TestGenerateIsOnlyADirectiveWhereALineBegins(t *testing.T) {
+	t.Parallel()
+
+	const file = "$TTL 300\n@ IN SOA ns1 hostmaster 1 7200 900 1209600 3600\n@ IN NS ns1\n" +
+		"text TXT \"one \\\" ; (\n$GENERATE 1-2 h$ A 192.0.2.$\n$TTL 5\"\nafter TXT ( ; \"\n\"x\" )\n" +
+		"$GENERATE 1-1 h$ A 192.0.2.$\n"
+	got, err := zonefile.Parse(strings.NewReader(file), zonefile.Options{Origin: zone.MustParseName("example.com.")})
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if len(got.Records) != 4 {
+		t.Fatalf("read %d records, want 4:\n%s", len(got.Records), lines(got.Records))
+	}
+	if text := got.Records[1].RData.String(); !strings.Contains(text, "h$ A 192.0.2.$") {
+		t.Errorf("the text became %s", text)
+	}
+	if last := got.Records[3]; last.Name.String() != "h1.example.com." || last.TTL != 300 {
+		t.Errorf("the generated record is %s with a TTL of %d, want h1 with 300", last.Name, last.TTL)
+	}
+}
+
 func lines(recs []zone.Record) string {
 	var b strings.Builder
 	for i := range recs {

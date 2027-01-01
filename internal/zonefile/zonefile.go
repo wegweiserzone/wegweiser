@@ -93,7 +93,8 @@ func Parse(r io.Reader, opts Options) (*Content, error) {
 	// resolve $INCLUDE. $INCLUDE stays disabled; it is off by default, and it
 	// has to be: a file arriving over the API that could pull in a path would
 	// read this server's filesystem out loud.
-	zp := wire.NewZoneParser(r, origin, "")
+	src := newGenerateTTL(r, uint32(opts.DefaultTTL))
+	zp := wire.NewZoneParser(src, origin, "")
 	if opts.DefaultTTL != 0 {
 		zp.SetDefaultTTL(uint32(opts.DefaultTTL))
 	}
@@ -108,6 +109,7 @@ func Parse(r io.Reader, opts Options) (*Content, error) {
 		haveSOA bool
 	)
 	for rr, ok := zp.Next(); ok; rr, ok = zp.Next() {
+		src.last(rr.Header().Ttl)
 		if rr.Header().Rrtype == wire.TypeSOA {
 			if haveSOA {
 				return nil, fmt.Errorf(

@@ -63,6 +63,8 @@ public API is unstable and may change without a deprecation period.
 - The last `NS` record at the apex of a zone can no longer be disabled, as it cannot be deleted: the zone
   named no server any more. The warning about a name server without an address is no longer silenced by
   an address that is disabled.
+- Records that `$GENERATE` makes in an imported zone file take the `$TTL` of the file where the line names
+  none. They were given 3600 whatever the file said.
 
 #### CLI
 
