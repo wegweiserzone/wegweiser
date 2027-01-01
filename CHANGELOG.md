@@ -111,6 +111,9 @@ public API is unstable and may change without a deprecation period.
   a secret, such as that of a TSIG key, on the disk.
 - Stopping the server no longer waits for a client on port 53 that does not read its answer over TCP. It
   took the full five seconds and ended in an error in the log.
+- A secondary that answers a notification within microseconds, as one on the same machine does, is asked
+  for its serial afterwards. Now and then it was not asked about that zone again until the next change,
+  and was shown in the state of before.
 
 #### CLI
 

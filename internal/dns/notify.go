@@ -104,6 +104,11 @@ type Notifier struct {
 	pending map[zone.Name]*notification
 	closed  bool
 
+	// telling is held from a datagram's write until it was observed, and while an
+	// answer is taken, so that a secondary that answers at once is observed in
+	// that order. Taken before mu.
+	telling sync.Mutex
+
 	conn *net.UDPConn
 	// wake carries a nudge to the sender, and never blocks: a nudge already
 	// waiting says everything a second one would.
@@ -353,11 +358,6 @@ func (n *Notifier) send() {
 // round sends everything that is due and reports how long until the next thing
 // is. Nothing outstanding waits an hour, which a nudge cuts short.
 func (n *Notifier) round(now time.Time) time.Duration {
-	type datagram struct {
-		msg  []byte
-		apex zone.Name
-		addr netip.AddrPort
-	}
 	// A target that drops out, and why. The two reasons read differently: one
 	// never answered, the other could not be signed for.
 	type dropped struct {
@@ -403,7 +403,7 @@ func (n *Notifier) round(now time.Time) time.Duration {
 				}
 				msg = signed
 			}
-			out = append(out, datagram{msg: msg, apex: apex, addr: addr})
+			out = append(out, datagram{msg: msg, of: p, apex: apex, addr: addr})
 			p.waiting[addr] = sent + 1
 		}
 		if len(p.waiting) == 0 {
@@ -420,15 +420,38 @@ func (n *Notifier) round(now time.Time) time.Duration {
 		n.report(gone.err)
 	}
 	for _, d := range out {
-		if _, err := n.conn.WriteToUDPAddrPort(d.msg, d.addr); err != nil {
-			if !errors.Is(err, net.ErrClosed) {
-				n.report(fmt.Errorf("notify %s: %w", d.addr, err))
-			}
-			continue
-		}
-		n.observe(NotifyEvent{Zone: d.apex, Target: d.addr, Outcome: NotifySent})
+		n.tell(d)
 	}
 	return wait
+}
+
+// datagram is a notification on its way to one secondary.
+type datagram struct {
+	msg  []byte
+	of   *notification
+	apex zone.Name
+	addr netip.AddrPort
+}
+
+// tell writes one datagram, unless the secondary has answered meanwhile. The
+// last thing observed of it would be that it is being told, and for good.
+func (n *Notifier) tell(d datagram) {
+	n.telling.Lock()
+	defer n.telling.Unlock()
+
+	n.mu.Lock()
+	_, waiting := d.of.waiting[d.addr]
+	n.mu.Unlock()
+	if !waiting {
+		return
+	}
+	if _, err := n.conn.WriteToUDPAddrPort(d.msg, d.addr); err != nil {
+		if !errors.Is(err, net.ErrClosed) {
+			n.report(fmt.Errorf("notify %s: %w", d.addr, err))
+		}
+		return
+	}
+	n.observe(NotifyEvent{Zone: d.apex, Target: d.addr, Outcome: NotifySent})
 }
 
 // read takes the responses. A secondary answers with the request echoed back
@@ -460,6 +483,8 @@ func (n *Notifier) read() {
 func (n *Notifier) acknowledge(id uint16, from netip.AddrPort) {
 	var answered *NotifyEvent
 
+	n.telling.Lock()
+	defer n.telling.Unlock()
 	n.mu.Lock()
 	for apex, p := range n.pending {
 		if p.id != id {

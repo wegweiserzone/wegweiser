@@ -386,6 +386,51 @@ func TestNotifyReportsWhatBecameOfIt(t *testing.T) {
 	}
 }
 
+// Whoever follows the events takes a secondary for one still being told until
+// it has answered, so the answer has to come after the datagram it is to.
+func TestNotifyReportsAnAnswerLast(t *testing.T) {
+	t.Parallel()
+
+	z, snap := ixfrZone(t, 8)
+	sec := newSecondary(t, 0)
+	var seen steps
+	n := startNotifier(t, NotifyConfig{
+		Targets:  []NotifyTarget{{Addr: sec.addr}},
+		Interval: time.Hour,
+		Observe: func(ev NotifyEvent) {
+			if ev.Outcome == NotifySent {
+				// Long enough for the answer to be there.
+				time.Sleep(50 * time.Millisecond)
+			}
+			seen.observe(ev)
+		},
+	})
+	n.Notify(snap, z.Name)
+	waitFor(t, "both steps are reported", func() bool {
+		return seen.count(NotifySent) == 1 && seen.count(NotifyAnswered) == 1
+	})
+	if last := seen.got[1].Outcome; last != NotifyAnswered {
+		t.Errorf("the last step reported is %q, want %q", last, NotifyAnswered)
+	}
+}
+
+// A retransmission may be due just as the answer comes in.
+func TestNotifyDoesNotTellAgainAfterTheAnswer(t *testing.T) {
+	t.Parallel()
+
+	z, snap := ixfrZone(t, 8)
+	sec := newSecondary(t, 0)
+	var seen steps
+	n := NewNotifier(NotifyConfig{Targets: []NotifyTarget{{Addr: sec.addr}}, Observe: seen.observe})
+	n.Notify(snap, z.Name)
+	p := n.pending[z.Name]
+	n.acknowledge(p.id, sec.addr)
+	n.tell(datagram{msg: p.msg, of: p, apex: z.Name, addr: sec.addr})
+	if got := seen.count(NotifySent); got != 0 || seen.count(NotifyAnswered) != 1 {
+		t.Errorf("the steps are %+v, want the answer alone", seen.got)
+	}
+}
+
 func TestNotifyIsSignedWhereTheTargetNamesAKey(t *testing.T) {
 	t.Parallel()
 
