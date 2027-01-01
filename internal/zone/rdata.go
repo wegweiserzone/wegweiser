@@ -45,7 +45,7 @@ const (
 //
 // Data that parses and still could not be answered with is refused as well.
 func ParseRData(t RRType, c Class, s string) (RData, error) {
-	r, err := ParseReplicatedRData(t, c, s)
+	r, err := canonicalRData(t, c, s, nameFields)
 	if err != nil {
 		return RData{}, err
 	}
@@ -79,10 +79,16 @@ func sendable(t RRType, c Class, text string) error {
 }
 
 // ParseReplicatedRData is [ParseRData] for data another member has accepted,
-// possibly with an older build. It makes no check added since: a member that
-// refuses an entry of the log leaves the cluster
-// (docs/decisions/d29-a-node-that-cannot-apply.md).
+// possibly with an older build. It makes no check added since and folds no name
+// it did not fold then: a member that refuses an entry of the log leaves the
+// cluster (docs/decisions/d29-a-node-that-cannot-apply.md).
 func ParseReplicatedRData(t RRType, c Class, s string) (RData, error) {
+	return canonicalRData(t, c, s, domainNameFields)
+}
+
+// canonicalRData parses the data and renders it in the one form it is stored
+// in. names finds the fields of it that hold a name.
+func canonicalRData(t RRType, c Class, s string, names func(dns.RR) []reflect.Value) (RData, error) {
 	if !t.Storable() {
 		return RData{}, fmt.Errorf("%w: %s records cannot be stored in a zone", ErrInvalidRData, t)
 	}
@@ -105,7 +111,7 @@ func ParseReplicatedRData(t RRType, c Class, s string) (RData, error) {
 	// The origin can only reach the data through a name field, so the second
 	// parse is only needed when there is one. That skips it for A, AAAA and
 	// TXT, which is nearly every record.
-	fields := domainNameFields(rr)
+	fields := names(rr)
 	if len(fields) > 0 {
 		_, other, err := parseRDataOnce(t, c, s, probeOriginB)
 		if err != nil {
@@ -228,6 +234,36 @@ func extractRData(rr dns.RR) (string, error) {
 			RRType(rr.Header().Rrtype))
 	}
 	return text, nil
+}
+
+// nameFields returns every settable string of rr that holds a domain name: the
+// ones [domainNameFields] finds, and those of the four types that keep theirs
+// where it does not look.
+func nameFields(rr dns.RR) []reflect.Value {
+	var held []*string
+	switch rr := rr.(type) {
+	case *dns.HTTPS:
+		held = []*string{&rr.Target}
+	case *dns.IPSECKEY:
+		if rr.GatewayType == dns.IPSECGatewayHost {
+			held = []*string{&rr.GatewayHost}
+		}
+	case *dns.AMTRELAY:
+		if rr.GatewayType&0x7f == dns.AMTRELAYHost { // the top bit is a flag of its own (RFC 8777 §4.2)
+			held = []*string{&rr.GatewayHost}
+		}
+	case *dns.HIP:
+		for i := range rr.RendezvousServers {
+			held = append(held, &rr.RendezvousServers[i])
+		}
+	default:
+		return domainNameFields(rr)
+	}
+	fields := make([]reflect.Value, len(held))
+	for i, s := range held {
+		fields[i] = reflect.ValueOf(s).Elem()
+	}
+	return fields
 }
 
 // domainNameFields returns the settable string fields of rr that hold a domain

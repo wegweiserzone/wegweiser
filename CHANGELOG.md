@@ -117,6 +117,9 @@ public API is unstable and may change without a deprecation period.
   kept it.
 - Two changes made at the same time to the settings of one zone, or to one record, both last. Each
   was confirmed, and the later one put back what the earlier one had changed.
+- In `HTTPS`, `IPSECKEY`, `AMTRELAY` and `HIP` records a name without its final dot is refused, as in
+  every other type. It was stored and answered with `origin-probe-a.invalid.` at its end. A record
+  like that from before has to be corrected.
 
 #### Web
 

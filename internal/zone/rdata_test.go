@@ -36,6 +36,14 @@ func TestParseRDataCanonical(t *testing.T) {
 		{"ns target is folded", zone.TypeNS, "NS1.Example.COM.", "ns1.example.com."},
 		{"ptr target is folded", zone.TypePTR, "WWW.Example.COM.", "www.example.com."},
 
+		{"https target is folded", zone.TypeHTTPS, `1 Svc.Example.NET. alpn="h2"`, `1 svc.example.net. alpn="h2"`},
+		{"https without a name of its own", zone.TypeHTTPS, `1 . alpn="h2"`, `1 . alpn="h2"`},
+		{"ipseckey gateway is folded", zone.RRType(dns.TypeIPSECKEY), "10 3 2 GW.Example.COM. AQID", "10 3 2 gw.example.com. AQID"},
+		{"ipseckey gateway as an address", zone.RRType(dns.TypeIPSECKEY), "10 1 2 192.0.2.38 AQID", "10 1 2 192.0.2.38 AQID"},
+		{"amtrelay is folded", zone.RRType(dns.TypeAMTRELAY), "10 1 3 Relay.Example.COM.", "10 1 3 relay.example.com."},
+		{"hip servers are folded", zone.RRType(dns.TypeHIP), "2 200100107B1A74DF365639CC39F1D578 AQID RVS1.Example.COM. rvs2.example.com.",
+			"2 200100107B1A74DF365639CC39F1D578 AQID rvs1.example.com. rvs2.example.com."},
+
 		// Character data is not a name and keeps its case.
 		{"txt keeps case", zone.TypeTXT, `"Keep.This.Case."`, `"Keep.This.Case."`},
 		{"txt gains quotes", zone.TypeTXT, "hello", `"hello"`},
@@ -138,6 +146,10 @@ func TestParseRDataRejects(t *testing.T) {
 		// origin happened to be in scope.
 		{"relative cname target", zone.TypeCNAME, zone.ClassIN, "foo"},
 		{"relative mx target", zone.TypeMX, zone.ClassIN, "10 mail"},
+		{"relative https target", zone.TypeHTTPS, zone.ClassIN, "1 svc.example.com alpn=h2"},
+		{"relative ipseckey gateway", zone.RRType(dns.TypeIPSECKEY), zone.ClassIN, "10 3 2 gw AQID"},
+		{"relative amtrelay", zone.RRType(dns.TypeAMTRELAY), zone.ClassIN, "10 1 3 relay"},
+		{"relative hip server", zone.RRType(dns.TypeHIP), zone.ClassIN, "2 200100107B1A74DF365639CC39F1D578 AQID rvs1"},
 		{"partially qualified", zone.TypeCNAME, zone.ClassIN, "foo.example.com"},
 
 		// A smuggled newline must not turn one field into two records.
@@ -461,7 +473,9 @@ func BenchmarkParseName(b *testing.B) {
 // (docs/decisions/d29-a-node-that-cannot-apply.md).
 func TestReplicatedRDataIsReadAsItWasWritten(t *testing.T) {
 	t.Parallel()
-	for typ, in := range map[zone.RRType]string{zone.RRType(dns.TypeX25): `"`, zone.TypeTLSA: "3 1 1 d2a"} {
+	for typ, in := range map[zone.RRType]string{
+		zone.RRType(dns.TypeX25): `"`, zone.TypeTLSA: "3 1 1 d2a", zone.TypeHTTPS: `1 Svc.Example.NET. alpn="h2"`,
+	} {
 		if got, err := zone.ParseReplicatedRData(typ, zone.ClassIN, in); err != nil || got.String() != in {
 			t.Errorf("ParseReplicatedRData(%s, %q) = %q, %v; want it unchanged", typ, in, got, err)
 		}
