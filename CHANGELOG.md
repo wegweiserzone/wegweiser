@@ -8,6 +8,10 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.18.1] - 2027-01-02
+
 ### Fixed
 
 #### Server and API
@@ -2106,7 +2110,8 @@ public API is unstable and may change without a deprecation period.
 - Reverse automation is on for an applier that was never told either way. As a plain `bool`
   its zero value switched the headline feature off; it is a `*bool` now, nil meaning on.
 
-[Unreleased]: https://github.com/wegweiserzone/wegweiser/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/wegweiserzone/wegweiser/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/wegweiserzone/wegweiser/releases/tag/v0.18.1
 [0.18.0]: https://github.com/wegweiserzone/wegweiser/releases/tag/v0.18.0
 [0.17.0]: https://github.com/wegweiserzone/wegweiser/releases/tag/v0.17.0
 [0.16.1]: https://github.com/wegweiserzone/wegweiser/releases/tag/v0.16.1
