@@ -84,3 +84,6 @@ API is `setup_machine.go` beside it. `config.Set` changes the file. `scripts/set
 systemd, from the deb and from the rpm. A server that is a member already is asked nothing about its
 cluster, and offers the code for the next one instead. One whose file has a cluster section while it is
 stopped is refused, because only the running server says whether it is a member.
+
+A command that is given a token does not ask the server `weg login` kept. That one has a credential of
+its own, and the token may be another server's.

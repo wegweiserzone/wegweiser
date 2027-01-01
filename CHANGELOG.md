@@ -72,7 +72,8 @@ public API is unstable and may change without a deprecation period.
 #### CLI
 
 - `weg` asks the server `weg login` was last used with when neither `--server` nor `WEG_SERVER` names
-  one. That comes before the address in the configuration file and the default.
+  one. That comes before the address in the configuration file and the default. A command that is
+  given a token, in `--token` or `WEG_TOKEN`, does not send it there and goes on with those two.
 - `weg login --fingerprint` keeps the fingerprint with the login, so the commands that follow reach a
   server with a self-signed certificate without it.
 

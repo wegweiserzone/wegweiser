@@ -26,7 +26,9 @@ import (
 //
 // The precedence is D11's: the flag, then the environment, then the server weg
 // login was last used with (D69), then the configuration file's own API address
-// if there is one on this machine, then the default. The token is not among the
+// if there is one on this machine, then the default. Where a command is given a
+// token, what weg login kept is left out: that server has a credential of its
+// own, and this one may be another server's. The token is not among the
 // things the configuration file may hold: a
 // credential in /etc is readable by whoever can read /etc, and D5 keeps it in
 // the environment for the same reason it keeps it off the command line.
@@ -50,6 +52,8 @@ const clientTimeout = 5 * time.Minute
 type clientFlags struct {
 	server string
 	token  string
+	// takesToken is whether the command sends a token it is given.
+	takesToken bool
 
 	// fingerprint is the key to trust when the chain is not verified (D55).
 	fingerprint string
@@ -64,6 +68,7 @@ type clientFlags struct {
 // register adds the flags to a command. They are persistent, so a command
 // group declares them once and every subcommand inherits them.
 func (f *clientFlags) register(cmd *cobra.Command) {
+	f.takesToken = true
 	cmd.PersistentFlags().StringVar(&f.server, "server", "",
 		"address of the Wegweiser API (default $"+serverEnv+", the one weg login kept, or "+defaultServer+")")
 	cmd.PersistentFlags().StringVar(&f.token, "token", "",
@@ -123,7 +128,11 @@ func (f *clientFlags) openClient(timeout time.Duration) (*gen.ClientWithResponse
 // address is where the server is, by the precedence of D11, and what to check
 // when nothing answers there: the advice depends on which source named it.
 func (f *clientFlags) address() (server, check string) {
-	switch env, held, file := os.Getenv(serverEnv), f.opts.currentServer(), configuredServer(); {
+	env, held, file := os.Getenv(serverEnv), f.opts.currentServer(), configuredServer()
+	if f.givenToken() != "" {
+		held = ""
+	}
+	switch {
 	case f.server != "":
 		server, check = f.server, "is it running, and is --server right?"
 	case env != "":
@@ -145,6 +154,14 @@ func (f *clientFlags) address() (server, check string) {
 	return strings.TrimSuffix(server, "/"), check
 }
 
+// givenToken is the token this command was given, if it takes one.
+func (f *clientFlags) givenToken() string {
+	if !f.takesToken {
+		return ""
+	}
+	return firstNonEmpty(f.token, os.Getenv(tokenEnv))
+}
+
 // dial works out where the server is and how to authenticate to it.
 func (f *clientFlags) dial(timeout time.Duration) (string, []gen.ClientOption, error) {
 	server, check := f.address()
@@ -156,7 +173,7 @@ func (f *clientFlags) dial(timeout time.Duration) (string, []gen.ClientOption, e
 	// A token named for this command beats a session opened earlier, because
 	// it is what the person meant just now (D52).
 	var authenticate func(r *http.Request)
-	if token := firstNonEmpty(f.token, os.Getenv(tokenEnv)); token != "" {
+	if token := f.givenToken(); token != "" {
 		authenticate = func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
 	} else {
 		held, serr := f.opts.sessionAt(server, time.Now())

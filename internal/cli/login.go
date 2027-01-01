@@ -70,7 +70,8 @@ func newLoginCommand(opts *options) *cobra.Command {
 			"Either is kept per server address, in a file only you can read, and\n" +
 			"the server signed in at last is the one weg asks from then on. What\n" +
 			"another command is given in --server and --token, or in $" + serverEnv + " and\n" +
-			"$" + tokenEnv + ", still wins.",
+			"$" + tokenEnv + ", still wins. A token given that way goes only to a server\n" +
+			"that is named as well, or to the one on this machine.",
 		Args: usageArgs(cobra.MaximumNArgs(1)),
 		Example: "  weg login\n" +
 			"  weg login FreeIPA\n" +

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -425,6 +426,40 @@ func TestWegLoginKeepsTheFingerprintItWasGiven(t *testing.T) {
 	}
 	if _, errOut, err := runWith(t, &options{configDir: dir, stdin: strings.NewReader("")}, "zone", "list"); err != nil {
 		t.Errorf("without the fingerprint: %v; stderr: %s", err, errOut)
+	}
+}
+
+// The server weg login kept has a credential of its own. A token from somewhere
+// else may be another server's, and goes there only when somebody says so.
+func TestAGivenTokenIsNotSentToTheServerThatWasKept(t *testing.T) {
+	srv := newServer(t)
+	behind := httputil.NewSingleHostReverseProxy(mustParse(t, srv.addr))
+	var got atomic.Int32
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Bearer weg_other" {
+			got.Add(1)
+		}
+		behind.ServeHTTP(w, r)
+	}))
+	t.Cleanup(front.Close)
+	opts := &options{configDir: t.TempDir(), stdin: strings.NewReader(srv.token + "\n")}
+	if _, errOut, err := runWith(t, opts, "login", "--token", "--server", front.URL); err != nil {
+		t.Fatalf("login: %v; stderr: %s", err, errOut)
+	}
+
+	if _, _, err := runWith(t, opts, "zone", "list", "--token", "weg_other"); err == nil || got.Load() != 0 {
+		t.Errorf("--token: %v, and it was sent %d times", err, got.Load())
+	}
+	t.Setenv(tokenEnv, "weg_other")
+	if _, _, err := runWith(t, opts, "zone", "list"); err == nil || got.Load() != 0 {
+		t.Errorf("$%s: %v, and it was sent %d times", tokenEnv, err, got.Load())
+	}
+	if _, _, err := runWith(t, opts, "zone", "list", "--server", front.URL); err == nil || got.Load() == 0 {
+		t.Errorf("with the server named: %v, and it was sent %d times", err, got.Load())
+	}
+	// Neither of these sends a token it is given.
+	if out, _, err := runWith(t, opts, "logout"); err != nil || !strings.Contains(out, front.URL) {
+		t.Errorf("logout = %q %v, want it to forget what was kept", out, err)
 	}
 }
 
