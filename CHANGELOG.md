@@ -23,6 +23,9 @@ public API is unstable and may change without a deprecation period.
 
 - `weg serve --first-token-hash`, or `WEG_FIRST_TOKEN_HASH`, takes the hash of an administrator token
   made elsewhere. A first start with it stores that token and prints none, so none is in the journal.
+- In the history, each event of a commit says in `disabled` and `generated` whether the record was
+  disabled and whether the server had generated it. Both are absent in history from before the
+  upgrade. The answer to a rollback counts in `stateUnknown` the records it brought back from there.
 
 #### CLI
 
@@ -35,6 +38,9 @@ public API is unstable and may change without a deprecation period.
   a start that fails puts the old configuration back.
 - `weg login --token` keeps an API token until `weg logout`, in the file only you can read that
   sessions are kept in. The commands that follow need neither `--token` nor `WEG_TOKEN`.
+- `weg history show` marks a disabled record with `; disabled`. Disabling one used to show the same
+  line twice, once removed and once added. `weg zone rollback` says how many records came back
+  without the history knowing whether they were disabled.
 - `weg settings set --proxies` sets the trusted proxies, and `weg settings show` lists them. The line
   there for the resolvers now reads *trusted resolvers*, before *a client is named by*.
 
@@ -44,6 +50,8 @@ public API is unstable and may change without a deprecation period.
   trusted yet, adds it with one click, and points out what a trusted one leaves out. The *Overview*
   says so too, and *Certificate* says when the browser shows the proxy's certificate instead of this
   one.
+- *History* marks a disabled record in what a change did, and restoring a serial says how many records
+  came back without the history knowing whether they were disabled.
 
 ### Changed
 

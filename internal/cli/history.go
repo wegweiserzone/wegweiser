@@ -303,6 +303,8 @@ type commitEvent struct {
 	Class string `json:"class"`
 	Type  string `json:"type"`
 	Data  string `json:"data"`
+
+	Disabled bool `json:"disabled,omitempty"`
 }
 
 func newHistoryShowCommand(opts *options, f *clientFlags) *cobra.Command {
@@ -344,6 +346,7 @@ func runHistoryShow(ctx context.Context, opts *options, f *clientFlags, id strin
 		shown.Events = append(shown.Events, commitEvent{
 			Op: string(e.Op), Name: e.Name, TTL: e.Ttl,
 			Class: e.Class, Type: e.Type, Data: e.Data,
+			Disabled: opt(e.Disabled, false),
 		})
 	}
 
@@ -386,6 +389,9 @@ func runHistoryShow(ctx context.Context, opts *options, f *clientFlags, id strin
 				sign, colour = "-", output.ColorRed
 			}
 			line := fmt.Sprintf("%s%s %d %s %s %s", sign, e.Name, e.TTL, e.Class, e.Type, e.Data)
+			if e.Disabled {
+				line += " ; disabled"
+			}
 			if _, werr := fmt.Fprintln(w, p.Paint(colour, line)); werr != nil {
 				return werr
 			}

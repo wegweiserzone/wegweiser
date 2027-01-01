@@ -107,6 +107,9 @@ func (s *Server) RollbackZone(
 	if c := res.Commit(); c != nil {
 		out.Commit = ptr(commitToAPI(c))
 	}
+	if res.Unmarked > 0 {
+		out.StateUnknown = ptr(res.Unmarked)
+	}
 	return gen.RollbackZone200JSONResponse{
 		Body:    out,
 		Headers: gen.RollbackZone200ResponseHeaders{ETag: etagAfter(res, want)},

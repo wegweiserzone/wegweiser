@@ -121,6 +121,20 @@ func TestHistoryAndRollback(t *testing.T) {
 		}
 	})
 
+	t.Run("disabling a record reads as that", func(t *testing.T) {
+		mustRun(t, srv, "record", "disable", "example.com", "www", "A")
+		var newest []commitListed
+		if err := json.Unmarshal(
+			[]byte(mustRun(t, srv, "history", "list", "example.com", "--output", "json")), &newest,
+		); err != nil {
+			t.Fatalf("decode the history: %v", err)
+		}
+		out := mustRun(t, srv, "history", "show", newest[0].ID)
+		if !strings.Contains(out, "-www.example.com. 300 IN A 192.0.2.10\n+www.example.com. 300 IN A 192.0.2.10 ; disabled\n") {
+			t.Errorf("output = %q, want the record to go and to come back disabled", out)
+		}
+	})
+
 	t.Run("rolling back asks first", func(t *testing.T) {
 		code, _, errOut := run(t, srv, "zone", "rollback", "example.com", "2")
 		if code != ExitUsage {

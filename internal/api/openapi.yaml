@@ -3331,6 +3331,13 @@ components:
         missingZones:
           type: array
           items: { $ref: "#/components/schemas/MissingZone" }
+        stateUnknown:
+          type: integer
+          description: |
+            How many records came back without the history saying whether they
+            were disabled or generated, because they were removed before that
+            was recorded. They are enabled, and the reverse automation leaves
+            them alone. Absent when there are none.
 
     ReconcileResult:
       type: object
@@ -3369,6 +3376,18 @@ components:
         type: { type: string }
         ttl: { type: integer, format: int64 }
         data: { type: string }
+        disabled:
+          type: boolean
+          description: |
+            Whether the record was disabled, so that no query was answered with
+            it. Disabling one is the removal of an enabled record and the
+            addition of a disabled one. Absent in history from before this was
+            recorded.
+        generated:
+          type: boolean
+          description: |
+            Whether the server had generated the record from another one. Absent
+            in history from before this was recorded.
 
     CommitPage:
       type: object

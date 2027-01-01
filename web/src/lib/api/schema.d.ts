@@ -2576,6 +2576,13 @@ export interface components {
             commit?: components["schemas"]["Commit"];
             conflicts?: components["schemas"]["Conflict"][];
             missingZones?: components["schemas"]["MissingZone"][];
+            /**
+             * @description How many records came back without the history saying whether they
+             *     were disabled or generated, because they were removed before that
+             *     was recorded. They are enabled, and the reverse automation leaves
+             *     them alone. Absent when there are none.
+             */
+            stateUnknown?: number;
         };
         /** @description What filling a zone produced. */
         ReconcileResult: {
@@ -2604,6 +2611,18 @@ export interface components {
             /** Format: int64 */
             ttl: number;
             data: string;
+            /**
+             * @description Whether the record was disabled, so that no query was answered with
+             *     it. Disabling one is the removal of an enabled record and the
+             *     addition of a disabled one. Absent in history from before this was
+             *     recorded.
+             */
+            disabled?: boolean;
+            /**
+             * @description Whether the server had generated the record from another one. Absent
+             *     in history from before this was recorded.
+             */
+            generated?: boolean;
         };
         CommitPage: {
             items: components["schemas"]["Commit"][];

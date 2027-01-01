@@ -114,16 +114,16 @@ func commitToAPI(c *journal.Commit) gen.Commit {
 	if len(c.Events) > 0 {
 		events := make([]gen.Event, 0, len(c.Events))
 		for i := range c.Events {
-			events = append(events, eventToAPI(&c.Events[i]))
+			events = append(events, eventToAPI(&c.Events[i], c.Marked))
 		}
 		out.Events = &events
 	}
 	return out
 }
 
-// eventToAPI renders one record change.
-func eventToAPI(e *journal.Event) gen.Event {
-	return gen.Event{
+// eventToAPI renders one record change, of a commit that is marked or not.
+func eventToAPI(e *journal.Event, marked bool) gen.Event {
+	out := gen.Event{
 		Seq:   e.Seq,
 		Op:    gen.EventOp(e.Op),
 		Name:  e.Name.String(),
@@ -132,6 +132,10 @@ func eventToAPI(e *journal.Event) gen.Event {
 		Ttl:   int64(e.TTL),
 		Data:  e.RData.String(),
 	}
+	if marked {
+		out.Disabled, out.Generated = ptr(e.Disabled), ptr(e.Generated)
+	}
+	return out
 }
 
 // conflictsToAPI renders what reverse automation declined to overwrite.

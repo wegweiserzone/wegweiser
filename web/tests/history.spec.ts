@@ -109,6 +109,22 @@ test("restoring several addresses says what each of them lacks", async ({ page, 
   await expect(page.getByText("192.0.2.25 has no reverse here")).toBeVisible();
 });
 
+// On the wire both halves are the same record, so the line has to say it.
+test("disabling a record reads as that", async ({ page, server }) => {
+  const zone = (await seed(server, "POST", "/zones", { name: "paused.example" })) as { id: string };
+  const { record } = (await seed(server, "POST", `/zones/${zone.id}/records`, {
+    name: "www.paused.example.",
+    type: "TXT",
+    data: '"x"',
+  })) as { record: { id: string } };
+  await seed(server, "PATCH", `/records/${record.id}`, { disabled: true });
+
+  await signIn(page, server);
+  await page.goto(`${server.url}/history`);
+  await expect(page.getByText(/www\.paused\.example\..*IN TXT\s+"x"$/)).toBeVisible();
+  await expect(page.getByText(/www\.paused\.example\..*IN TXT\s+"x" +; disabled$/)).toBeVisible();
+});
+
 // One change to an address record writes the reverse entry too, in a zone the
 // person never named. Both are history and only one is something somebody did,
 // so the list opens on that one and the rest read as what followed.

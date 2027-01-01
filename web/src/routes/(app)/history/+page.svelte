@@ -86,6 +86,7 @@
     commit?: Commit;
     conflicts: Conflict[];
     missingZones: MissingZone[];
+    stateUnknown: number;
   } | null>(null);
 
   const writable = $derived(standing.writes.allowed);
@@ -211,6 +212,7 @@
         commit: result.commit,
         conflicts: result.conflicts ?? [],
         missingZones: result.missingZones ?? [],
+        stateUnknown: result.stateUnknown ?? 0,
       };
       reverting = null;
       restart();
@@ -444,6 +446,12 @@
                 Written forward as serial {reverted.commit.serialTo}, not rewound: a secondary
                 that has already seen a higher serial would never accept a jump back to a lower
                 one (RFC 1982).
+                {#if reverted.stateUnknown > 0}
+                  <p class="mt-2">
+                    {reverted.stateUnknown} {reverted.stateUnknown === 1 ? "record" : "records"} came back
+                    enabled. The history from then does not say which were disabled.
+                  </p>
+                {/if}
               {:else}
                 The zone was already at that serial, so nothing was written.
               {/if}

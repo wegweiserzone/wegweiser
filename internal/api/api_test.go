@@ -21,6 +21,7 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
 	"github.com/wegweiserzone/wegweiser/internal/apply"
 	"github.com/wegweiserzone/wegweiser/internal/dns"
+	"github.com/wegweiserzone/wegweiser/internal/journal"
 	"github.com/wegweiserzone/wegweiser/internal/metrics"
 	"github.com/wegweiserzone/wegweiser/internal/proxy"
 	"github.com/wegweiserzone/wegweiser/internal/publish"
@@ -1726,6 +1727,39 @@ func TestSessionTransport(t *testing.T) {
 	}
 }
 
+// What an older build removed comes back without the history saying whether it
+// was disabled, and the answer says for how many records that is so.
+func TestRollbackSaysWhereTheHistoryIsSilent(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	z := h.createZone("example.com.")
+	rec := h.createRecord(z.Id, gen.CreateRecord{Name: "www.example.com.", Type: "A", Data: "192.0.2.10"}).Record
+
+	b, _, err := h.applier.Plan(t.Context(), apply.Command{
+		ZoneID: zone.ZoneID(z.Id), Kind: journal.KindEdit, Source: journal.SourceAPI,
+		Ops: []apply.RecordOp{{Action: apply.ActionDelete, RecordID: zone.RecordID(rec.Id)}},
+	})
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	b.Commits[0].Marked = false
+	if aerr := h.applier.ApplyBatch(t.Context(), b); aerr != nil {
+		t.Fatalf("ApplyBatch: %v", aerr)
+	}
+
+	var old gen.Commit
+	h.decode(h.do(http.MethodGet, "/commits/"+string(b.Commits[0].ID), nil), http.StatusOK, &old)
+	if e := deref(old.Events, nil)[0]; e.Disabled != nil || e.Generated != nil {
+		t.Errorf("the event claims disabled %v and generated %v, and nobody recorded either", e.Disabled, e.Generated)
+	}
+
+	var out gen.RollbackResult
+	h.decode(h.do(http.MethodPost, "/zones/"+z.Id+"/rollback", gen.RollbackZone{Serial: 2}), http.StatusOK, &out)
+	if deref(out.StateUnknown, 0) != 1 {
+		t.Errorf("stateUnknown = %v, want the one record that came back", out.StateUnknown)
+	}
+}
+
 func TestRollbackZone(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1777,6 +1811,18 @@ func TestRollbackZone(t *testing.T) {
 		resp := h.do(http.MethodGet, "/records/"+added.Record.Id, nil)
 		if resp.StatusCode != http.StatusNotFound {
 			t.Errorf("status = %d, want 404", resp.StatusCode)
+		}
+	})
+
+	t.Run("its history says that nothing of it was disabled", func(t *testing.T) {
+		for _, e := range deref(out.Commit.Events, nil) {
+			if e.Disabled == nil || *e.Disabled || e.Generated == nil || *e.Generated {
+				t.Errorf("%s %s has disabled %v and generated %v, want both to be there and false",
+					e.Op, e.Name, e.Disabled, e.Generated)
+			}
+		}
+		if out.StateUnknown != nil {
+			t.Errorf("%d records are of unknown state, in a history that has it", *out.StateUnknown)
 		}
 	})
 

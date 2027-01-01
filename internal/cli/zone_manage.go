@@ -597,6 +597,7 @@ type zoneRolledBack struct {
 	Changed      int              `json:"changed"`
 	Conflicts    []recordConflict `json:"conflicts,omitempty"`
 	MissingZones []missingZoneRef `json:"missingZones,omitempty"`
+	StateUnknown int              `json:"stateUnknown,omitempty"`
 }
 
 func newZoneRollbackCommand(opts *options, f *clientFlags) *cobra.Command {
@@ -675,7 +676,10 @@ func runZoneRollback(
 	}
 	out := resp.JSON200
 
-	done := zoneRolledBack{Zone: z.Name, RestoredTo: serial, Serial: opt(z.Soa.Serial, 0)}
+	done := zoneRolledBack{
+		Zone: z.Name, RestoredTo: serial, Serial: opt(z.Soa.Serial, 0),
+		StateUnknown: opt(out.StateUnknown, 0),
+	}
 	if out.Commit != nil {
 		done.Commit = out.Commit.Id
 		done.Serial = out.Commit.SerialTo
@@ -718,6 +722,11 @@ func runZoneRollback(
 			if _, werr := fmt.Fprintf(w, "  %s\n", c); werr != nil {
 				return werr
 			}
+		}
+		if n := done.StateUnknown; n > 0 {
+			_, werr := fmt.Fprintf(w, "  %d %s came back enabled; the history from then does not say which were disabled\n",
+				n, plural(n, "record"))
+			return werr
 		}
 		return nil
 	})

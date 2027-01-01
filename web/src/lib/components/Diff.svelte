@@ -13,7 +13,7 @@
 
   /** width lines the columns up without a table, the way a zonefile does. */
   function line(event: Event): string {
-    return `${event.name.padEnd(34)} ${String(event.ttl).padStart(6)} ${event.class} ${event.type.padEnd(6)} ${event.data}`;
+    return `${event.name.padEnd(34)} ${String(event.ttl).padStart(6)} ${event.class} ${event.type.padEnd(6)} ${event.data}${event.disabled ? "  ; disabled" : ""}`;
   }
 </script>
 
