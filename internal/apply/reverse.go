@@ -226,6 +226,10 @@ func (a *Applier) generate(
 		// A record that answers nothing has nothing to reverse.
 		return nil
 	}
+	if label, ok := source.Name.FirstLabel(); ok && label == "*" {
+		// A wildcard stands for names rather than being one (RFC 4592 §2.1.1).
+		return nil
+	}
 
 	rev, err := tx.ReverseZoneFor(ctx, addr)
 	if errors.Is(err, store.ErrNotFound) {

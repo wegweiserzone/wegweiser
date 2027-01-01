@@ -135,6 +135,9 @@ public API is unstable and may change without a deprecation period.
 - With the reverse policy `multi`, an address that has an entry already is accepted after the default TTL
   of the reverse zone was changed. The new entry takes the TTL of the one beside it. It had another one,
   which an RRset must not have, and the address was refused over it.
+- An address at a wildcard, as in `*.example.com. A 192.0.2.10`, no longer gets a reverse entry. It was
+  answered in reverse as `*.example.com.`, and a host with the same address got no entry of its own. An
+  entry made before goes once its address record is changed or deleted.
 
 #### CLI
 

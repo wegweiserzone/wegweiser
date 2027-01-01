@@ -1660,6 +1660,37 @@ func TestAReverseEntryTakesTheTTLOfThoseBesideIt(t *testing.T) {
 	}
 }
 
+// An address at a wildcard belongs to every name below it, and none of them is
+// called "*".
+func TestAWildcardGetsNoReverseEntry(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	rev := f.reverseZone("2.0.192.in-addr.arpa.")
+
+	f.addA("*.example.com.", "192.0.2.10")
+	if got := f.ptrs(rev); len(got) != 0 {
+		t.Errorf("the reverse zone holds %v", got)
+	}
+	found, err := f.a.CheckReverse(t.Context(), f.z.ID)
+	if err != nil {
+		t.Fatalf("CheckReverse: %v", err)
+	}
+	if len(found) != 0 {
+		t.Errorf("the check asks for the entry: %+v", found)
+	}
+
+	res, err := f.a.Apply(t.Context(), f.command(apply.RecordOp{
+		Action: apply.ActionAdd, Record: f.record("www.example.com.", zone.TypeA, 3600, "192.0.2.10"),
+	}))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if got := f.ptrs(rev); len(res.Conflicts) != 0 || !slices.Equal(got,
+		[]string{"10.2.0.192.in-addr.arpa. -> www.example.com."}) {
+		t.Errorf("the reverse zone holds %v, with %d conflicts", got, len(res.Conflicts))
+	}
+}
+
 // An IPv4 address written as IPv6 is found by the reverse zone of its network,
 // and used to keep that zone from being filled at all.
 func TestAnIPv4AddressWrittenAsIPv6(t *testing.T) {
