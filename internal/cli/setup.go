@@ -1054,6 +1054,9 @@ func (s *setup) plan() [][2]string {
 			kept = " (the old one: " + filepath.Base(s.m.config) + ".old)"
 		}
 		add("Configuration", s.m.config+kept)
+		if s.after("cluster.secret", "") != "" && othersRead(s.m.config) {
+			add("", "every user of this machine can read it, and with it the cluster's secret")
+		}
 	}
 	switch {
 	case !s.running:
@@ -1094,7 +1097,7 @@ func (s *setup) restart(ctx context.Context, next []byte) (token string, err err
 				return "", werr
 			}
 		}
-		if werr := writePrivate(s.m.config, next); werr != nil {
+		if werr := writeConfig(s.m.config, next); werr != nil {
 			return "", werr
 		}
 	}
@@ -1199,7 +1202,7 @@ func (s *setup) undo(ctx context.Context) error {
 	case s.raw == nil:
 		err = errors.Join(err, os.Remove(s.m.config))
 	default:
-		err = errors.Join(err, writePrivate(s.m.config, s.raw))
+		err = errors.Join(err, writeConfig(s.m.config, s.raw))
 	}
 	is := "The configuration is as it was before."
 	s.set = nil

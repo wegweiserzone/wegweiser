@@ -450,6 +450,39 @@ func TestSetupAfterAStartThatFailed(t *testing.T) {
 	}
 }
 
+// Where the file is kept elsewhere, and who may read it, is somebody's choice.
+func TestSetupKeepsTheLinkAndTheMode(t *testing.T) {
+	t.Parallel()
+	h := newHost(t)
+	managed := filepath.Join(t.TempDir(), "managed.yaml")
+	if err := errors.Join(os.Rename(h.config, managed), os.Chmod(managed, 0o644), os.Symlink(managed, h.config)); err != nil {
+		t.Fatal(err)
+	}
+	as := func(when string) {
+		t.Helper()
+		link, lerr := os.Readlink(h.config)
+		info, serr := os.Stat(managed)
+		if lerr != nil || serr != nil || link != managed || info.Mode().Perm() != 0o644 {
+			t.Errorf("%s the file is at %q (%v), and %v (%v)", when, link, lerr, info, serr)
+		}
+	}
+
+	_, said, err := h.setup(map[string]string{
+		"alone or in a cluster?": "2", "answer DNS queries?": freeAddr(t), "do the other servers": freeAddr(t),
+		"This is what will happen": "y",
+	})
+	if err != nil || !strings.Contains(h.read(), "secret:") {
+		t.Fatalf("%v\n%s\n%s", err, said, h.read())
+	}
+	wantInOrder(t, said, "This is what will happen", "every user of this machine can read it")
+	as("after a change")
+
+	if _, said, err = h.setup(map[string]string{"answer DNS queries?": "192.0.2.1", "This is what will happen": "y"}); err == nil {
+		t.Fatalf("it started on an address this machine has not\n%s", said)
+	}
+	as("after a start that failed")
+}
+
 // A server that ran before has its token already, and it is not weg setup's to
 // make another.
 func TestSetupOfAServerThatRanBefore(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/netip"
 	"os"
@@ -98,6 +99,36 @@ func runTool(cmd *exec.Cmd) (string, error) {
 		return said, fmt.Errorf("%s: %w: %s", strings.Join(cmd.Args, " "), err, said)
 	}
 	return said, nil
+}
+
+// writeConfig puts raw where the configuration is. A link stays one, and a file
+// keeps its mode and owner: under a unit of the administrator's own the service
+// may read it as a user that is not root.
+func writeConfig(path string, raw []byte) error {
+	was, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return writePrivate(path, raw)
+	}
+	if err != nil {
+		return err
+	}
+	if path, err = filepath.EvalSymlinks(path); err != nil {
+		return err
+	}
+	err = writePrivate(path, raw)
+	if err != nil {
+		return err
+	}
+	if owner, ok := was.Sys().(*syscall.Stat_t); ok {
+		err = os.Chown(path, int(owner.Uid), int(owner.Gid))
+	}
+	return errors.Join(err, os.Chmod(path, was.Mode().Perm()))
+}
+
+// othersRead reports whether every user of this machine may read the file.
+func othersRead(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().Perm()&0o004 != 0
 }
 
 // loginHere runs weg login --token for root, and for the person who called
