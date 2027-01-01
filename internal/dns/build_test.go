@@ -268,15 +268,14 @@ func TestBuildSkipsWhatIsOutOfService(t *testing.T) {
 	})
 }
 
-func TestBuildErrors(t *testing.T) {
+// One record that cannot be read is no reason for a server not to start, which
+// is what a failed build comes to.
+func TestBuildLeavesOutWhatItCannotRead(t *testing.T) {
 	t.Parallel()
-
-	sentinel := errors.New("the read died")
 
 	tests := []struct {
 		name    string
 		records func(t *testing.T, zid zone.ZoneID) []*zone.Record
-		err     error
 		want    string
 	}{
 		{
@@ -308,34 +307,35 @@ func TestBuildErrors(t *testing.T) {
 			},
 			want: "not-an-address",
 		},
-		{
-			name:    "the store fails mid-stream",
-			records: func(t *testing.T, zid zone.ZoneID) []*zone.Record { return nil },
-			err:     sentinel,
-			want:    "read the records",
-		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			z := newZone(t, "example.com.")
-			src := source{
-				records: map[zone.ZoneID][]*zone.Record{z.ID: tc.records(t, z.ID)},
-				err:     tc.err,
-			}
+			src := source{records: map[zone.ZoneID][]*zone.Record{z.ID: append(
+				tc.records(t, z.ID), records(t, z.ID, "sound.example.com. 300 IN A 192.0.2.1")...)}}
 
-			_, err := Build(t.Context(), []*zone.Zone{z}, src)
-			if err == nil {
-				t.Fatal("build succeeded, want an error")
+			snap, err := Build(t.Context(), []*zone.Zone{z}, src)
+			if err != nil {
+				t.Fatalf("build: %v", err)
 			}
-			if !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("error %q does not mention %q", err, tc.want)
+			if n, _ := snap.Answering(z.Name); n != 2 {
+				t.Errorf("the zone answers from %d records, want its SOA and the sound one", n)
 			}
-			if tc.err != nil && !errors.Is(err, tc.err) {
-				t.Errorf("error %q does not wrap the store's own", err)
+			if left := snap.LeftOut()[z.Name]; left == nil || !strings.Contains(left.Error(), tc.want) {
+				t.Errorf("left out: %v, want it to mention %q", left, tc.want)
 			}
 		})
+	}
+}
+
+func TestBuildFailsWhereTheStoreDoes(t *testing.T) {
+	t.Parallel()
+	died := errors.New("the read died")
+	z := newZone(t, "example.com.")
+	if _, err := Build(t.Context(), []*zone.Zone{z}, source{err: died}); !errors.Is(err, died) {
+		t.Errorf("Build = %v, want the store's own error", err)
 	}
 }
 

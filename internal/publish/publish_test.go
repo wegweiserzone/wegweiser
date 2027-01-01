@@ -3,6 +3,7 @@ package publish_test
 import (
 	"net/netip"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -70,8 +71,14 @@ type fixture struct {
 	applier *apply.Applier
 }
 
-func newFixture(t *testing.T) *fixture {
+// newFixture builds one. A fault the publisher reports fails the test, unless
+// onError is given to take it.
+func newFixture(t *testing.T, onError ...func(error)) *fixture {
 	t.Helper()
+	report := func(err error) { t.Errorf("the publisher reported a fault: %v", err) }
+	if len(onError) > 0 {
+		report = onError[0]
+	}
 
 	st, err := sqlite.Open(t.Context(), sqlite.Options{Path: filepath.Join(t.TempDir(), "weg.db")})
 	if err != nil {
@@ -90,7 +97,7 @@ func newFixture(t *testing.T) *fixture {
 	f.pub, err = publish.New(publish.Config{
 		Store: st, Snapshots: f.snaps,
 		Transfers: f.sinks, Keyring: f.sinks, Notify: f.sinks, Cookies: f.sinks, Resolvers: f.sinks, Proxies: f.sinks,
-		OnError: func(err error) { t.Errorf("the publisher reported a fault: %v", err) },
+		OnError: report,
 	})
 	if err != nil {
 		t.Fatalf("build the publisher: %v", err)
@@ -415,5 +422,44 @@ func TestNothingIsBuiltBeforeTheFirstLoad(t *testing.T) {
 	f.load(t)
 	if got := f.snaps.Snapshot().Zones(); got != 1 {
 		t.Errorf("the first load built a snapshot of %d zones, want the one the store holds", got)
+	}
+}
+
+func TestARecordThatCannotBeReadIsReportedAndTheRestServed(t *testing.T) {
+	t.Parallel()
+	var faults []error
+	f := newFixture(t, func(err error) { faults = append(faults, err) })
+	z := f.storeZone(t, "example.com.")
+	x25, err := zone.ParseRRType("X25")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad, err := zone.RDataFromCanonical(`"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.update(t, func(tx store.Tx) error {
+		return tx.InsertRecord(t.Context(), &zone.Record{
+			ID: zone.RecordID(id.New()), ZoneID: z.ID, Name: zone.MustParseName("h.example.com."),
+			Class: zone.ClassIN, Type: x25, TTL: 300, RData: bad,
+		})
+	})
+
+	f.load(t)
+	if got := f.snaps.Snapshot().Zones(); got != 1 {
+		t.Errorf("the snapshot answers for %d zones, want the one with the bad record in it", got)
+	}
+	if len(faults) != 1 || !strings.Contains(faults[0].Error(), "h.example.com.") {
+		t.Errorf("after the load: %v, want the record named", faults)
+	}
+
+	other := f.storeZone(t, "example.net.")
+	f.pub.Applied(t.Context(), changed(other))
+	if len(faults) != 1 {
+		t.Errorf("a change to another zone reported it again: %v", faults[1:])
+	}
+	f.pub.Applied(t.Context(), changed(z))
+	if len(faults) != 2 {
+		t.Errorf("%d faults after a change to its own zone, want it named once more", len(faults))
 	}
 }

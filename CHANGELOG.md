@@ -91,6 +91,8 @@ public API is unstable and may change without a deprecation period.
   gone answers 404, as on a single server. Either one stopped every member before.
 - `weg cluster init` on a server that was in a cluster earlier, or on a backup of one, keeps the
   changes made after it. They were confirmed and then dropped.
+- A record whose data cannot be read no longer keeps the server from starting or its zone from being
+  updated. The server leaves it out, names it in the log and answers with the rest.
 
 #### Web
 

@@ -300,6 +300,13 @@ func TestIncrementalTransferFallsBackToTheWholeZone(t *testing.T) {
 		return askAXFR(t, s.Addr().String(), "example.com.")
 	}())
 
+	unreadable := commit(t, 7, 8, nil, []string{"a.example.com. 300 IN A 192.0.2.1"})
+	data, err := zone.RDataFromCanonical("not-an-address")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unreadable.Events[0].RData = data
+
 	tests := []struct {
 		name string
 		cfg  Config
@@ -320,6 +327,15 @@ func TestIncrementalTransferFallsBackToTheWholeZone(t *testing.T) {
 			cfg: Config{
 				Transfers: loopback,
 				History:   fixedHistory{err: errors.New("the database is gone")},
+				OnError:   func(error) {},
+			},
+			from: 7,
+		},
+		{
+			name: "one change in the history cannot be read",
+			cfg: Config{
+				Transfers: loopback,
+				History:   fixedHistory{held: true, commits: []*journal.Commit{unreadable}},
 				OnError:   func(error) {},
 			},
 			from: 7,

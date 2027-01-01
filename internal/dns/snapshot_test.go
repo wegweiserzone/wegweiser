@@ -1,6 +1,7 @@
 package dns
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -187,9 +188,7 @@ func TestSnapshotWithZone(t *testing.T) {
 		t.Parallel()
 		broken := newZone(t, "example.com.")
 		broken.ID = first.ID
-		bad := source{records: map[zone.ZoneID][]*zone.Record{
-			first.ID: records(t, first.ID, "www.elsewhere.test. 300 IN A 192.0.2.1"),
-		}}
+		bad := source{err: errors.New("the read died")}
 		if _, err := base.WithZone(t.Context(), broken, bad); err == nil {
 			t.Fatal("the build succeeded, want an error")
 		}

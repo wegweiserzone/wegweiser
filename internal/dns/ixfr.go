@@ -91,7 +91,9 @@ func (s *Server) ixfr(t *zoneTree, since zone.Serial, w *transferWriter) error {
 
 	steps, ok, err := t.steps(commits)
 	if err != nil {
-		return err
+		// Nothing has been sent yet, so this is the same case as above.
+		s.report(fmt.Errorf("send the history of %s as an incremental transfer: %w", t.name, err))
+		return t.axfr(w)
 	}
 	if !ok {
 		return t.axfr(w)

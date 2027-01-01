@@ -20,6 +20,7 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/apply"
 	"github.com/wegweiserzone/wegweiser/internal/dns"
 	"github.com/wegweiserzone/wegweiser/internal/store"
+	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
 
 // Snapshots is where the zones are answered from. A *dns.Server is one; the
@@ -126,6 +127,9 @@ func (p *Publisher) Load(ctx context.Context) error {
 		return fmt.Errorf("build the snapshot to answer from: %w", err)
 	}
 	p.cfg.Snapshots.SetSnapshot(snap)
+	for apex, lerr := range snap.LeftOut() {
+		p.leftOut(apex, lerr)
+	}
 
 	return errors.Join(p.keys(ctx), p.transfers(ctx), p.notify(ctx), p.cookies(ctx), p.resolvers(ctx), p.proxies(ctx))
 }
@@ -185,7 +189,20 @@ func (p *Publisher) zones(ctx context.Context, touched []apply.AppliedZone) erro
 		return fmt.Errorf("rebuild the zones a change touched: %w", err)
 	}
 	p.cfg.Snapshots.SetSnapshot(next)
+	left := next.LeftOut()
+	for _, z := range touched {
+		p.leftOut(z.Name, left[z.Name])
+	}
 	return nil
+}
+
+// leftOut tells the operator about records a zone does not answer with.
+func (p *Publisher) leftOut(apex zone.Name, err error) {
+	if err == nil || p.cfg.OnError == nil {
+		return
+	}
+	p.cfg.OnError(fmt.Errorf(
+		"%s is answered without records that cannot be read; correct or delete them: %w", apex, err))
 }
 
 // withZone returns the snapshot with one zone as the store now holds it. A zone

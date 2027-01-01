@@ -34,6 +34,10 @@ type zoneTree struct {
 	// count is the number of records the zone answers from, including the
 	// synthesised SOA.
 	count int
+
+	// leftOut is one error for each stored record the zone does not answer
+	// with, because it could not be read.
+	leftOut []error
 }
 
 // node is one owner name in a zone.

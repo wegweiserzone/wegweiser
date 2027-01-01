@@ -87,26 +87,17 @@ func buildZone(ctx context.Context, z *zone.Zone, src RecordSource) (*zoneTree, 
 		if rec.Type == zone.TypeSOA {
 			continue
 		}
-		if !z.Contains(rec.Name) {
-			return nil, fmt.Errorf("record %s at %q lies outside the zone %q",
-				rec.ID, rec.Name, z.Name)
-		}
-
-		rr, err := recordRR(rec)
+		rr, target, err := answerable(z, rec)
 		if err != nil {
-			return nil, err
+			// One record that cannot be read is left out and said so. Failing
+			// over it would keep every zone from being answered.
+			t.leftOut = append(t.leftOut, err)
+			continue
 		}
 		n := t.node(rec.Name)
 		set := n.add(rec.Class, rec.Type, rr)
 		t.count++
-
-		// The query path needs some targets as names rather than as text, so
-		// they are parsed here rather than on every query that follows one.
 		if pointsAtAName(rec.Type) {
-			target, err := targetName(rr)
-			if err != nil {
-				return nil, fmt.Errorf("record %s (%s): %w", rec.ID, rec, err)
-			}
 			set.targets = append(set.targets, target)
 		}
 
@@ -123,6 +114,23 @@ func buildZone(ctx context.Context, z *zone.Zone, src RecordSource) (*zoneTree, 
 
 	t.link(delegations)
 	return t, nil
+}
+
+// answerable returns a stored record as the zone answers with it, and the name
+// it points at for the types [pointsAtAName] admits. The query path needs those
+// as names rather than as text, so they are parsed here rather than on every
+// query that follows one.
+func answerable(z *zone.Zone, rec *zone.Record) (rr wire.RR, target zone.Name, err error) {
+	if !z.Contains(rec.Name) {
+		return nil, zone.Name{}, fmt.Errorf("record %s at %q lies outside the zone %q", rec.ID, rec.Name, z.Name)
+	}
+	if rr, err = recordRR(rec); err != nil || !pointsAtAName(rec.Type) {
+		return rr, zone.Name{}, err
+	}
+	if target, err = targetName(rr); err != nil {
+		return nil, zone.Name{}, fmt.Errorf("record %s (%s): %w", rec.ID, rec, err)
+	}
+	return rr, target, nil
 }
 
 // recordRR renders a stored record in the form the wire library packs, through

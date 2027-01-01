@@ -2,6 +2,7 @@ package dns
 
 import (
 	"context"
+	"errors"
 
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
@@ -99,6 +100,21 @@ func (s *Snapshot) Answering(apex zone.Name) (int, bool) {
 		return 0, false
 	}
 	return t.count, true
+}
+
+// LeftOut returns, for each zone that has any, the stored records it does not
+// answer with because they could not be read.
+func (s *Snapshot) LeftOut() map[zone.Name]error {
+	out := make(map[zone.Name]error)
+	if s == nil {
+		return out
+	}
+	for apex, t := range s.zones {
+		if len(t.leftOut) > 0 {
+			out[apex] = errors.Join(t.leftOut...)
+		}
+	}
+	return out
 }
 
 // Zones returns the number of zones the snapshot answers for.
