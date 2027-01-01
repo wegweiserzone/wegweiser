@@ -127,6 +127,8 @@ public API is unstable and may change without a deprecation period.
 - A rollback restores whether a record was disabled. One disabled since stayed disabled, and one
   deleted while it was disabled came back and was answered with. History from before the upgrade does
   not say which were disabled, so what was deleted there comes back enabled.
+- Rolling back a reverse zone no longer brings back the PTRs of hosts that are gone. They came back as
+  if somebody had written them, and the automation never took them away again.
 
 #### Web
 

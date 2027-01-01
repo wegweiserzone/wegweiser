@@ -106,6 +106,29 @@ func TestRollbackRestoresWhetherARecordWasDisabled(t *testing.T) {
 	}
 }
 
+// A reverse zone rolled back past the end of a host must not keep its entry:
+// nothing would ever take it away again.
+func TestRollbackOfAReverseZoneLeavesOutWhatWasGenerated(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	rev := f.reverseZone("2.0.192.in-addr.arpa.")
+	f.addA("www.example.com.", "192.0.2.10")
+	z, err := f.s.ZoneByID(t.Context(), rev.ID)
+	if err != nil {
+		t.Fatalf("ZoneByID: %v", err)
+	}
+	f.mustApply(f.command(apply.RecordOp{
+		Action: apply.ActionDelete, RecordID: f.recordID("www.example.com.", zone.TypeA),
+	}))
+
+	if res := f.rollback(rev, z.SOA.Serial); res.Changed() {
+		t.Errorf("the rollback wrote %v", eventLines(res.Commit()))
+	}
+	if got := f.ptrs(rev); len(got) != 0 {
+		t.Errorf("the reverse zone holds %v, and no host has that address", got)
+	}
+}
+
 // History from before the marks says of no record whether it was disabled.
 func TestRollbackIntoUnmarkedHistory(t *testing.T) {
 	t.Parallel()

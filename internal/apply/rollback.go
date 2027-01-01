@@ -320,6 +320,11 @@ func undoOne(
 
 	// It was removed inside the range, so at the target it was there.
 	if cur == nil {
+		if e.Generated {
+			// It follows from its source too. Put back here it would be
+			// somebody's own, and stay when that source is long gone.
+			return nil
+		}
 		rec, err := zone.NewRecord(z.ID, k.name, k.class, k.typ, e.TTL, k.rdata)
 		if err != nil {
 			return fmt.Errorf("the %s record recorded at %q cannot be restored: %w",
