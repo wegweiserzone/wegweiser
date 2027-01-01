@@ -303,3 +303,23 @@ func TestZoneNameServerAddress(t *testing.T) {
 		}
 	})
 }
+
+func TestZoneCreateWithABadNameServerAddress(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+
+	code, _, errOut := run(t, srv, "zone", "create", "example.com", "--ns-address", "192.0.2.300")
+	if code != ExitUsage || !strings.Contains(errOut, "is not an IP address") {
+		t.Errorf("exit code %d, stderr %q; want %d and what is wrong", code, errOut, ExitUsage)
+	}
+	if out := mustRun(t, srv, "zone", "list"); strings.Contains(out, "example.com.") {
+		t.Errorf("the zone was created all the same:\n%s", out)
+	}
+
+	// What only the server can refuse comes after the zone is there.
+	code, _, errOut = run(t, srv, "zone", "create", "example.com",
+		"--ns", "ns1.example.net.", "--ns-address", "192.0.2.10")
+	if code != ExitError || !strings.Contains(errOut, "example.com. was created") {
+		t.Errorf("exit code %d, stderr %q; want %d and that the zone is there", code, errOut, ExitError)
+	}
+}

@@ -9,6 +9,7 @@
   import { api, ApiError, NetworkError } from "#lib/api/index.ts";
   import type { Zone, ZoneImported } from "#lib/api/index.ts";
   import { ago, count, exact, relative } from "#lib/format.ts";
+  import { isIPv4, isIPv6 } from "#lib/rdata.ts";
   import { notSeconds } from "#lib/seconds.ts";
   import { standing } from "#lib/standing.svelte.ts";
   import Bar from "#lib/components/Bar.svelte";
@@ -45,6 +46,10 @@
   /** Left empty, the server's own default is used. */
   const ttlProblem = $derived(newTtl.trim() ? notSeconds(newTtl) : undefined);
   let newNsAddress = $state("");
+  const addressProblem = $derived.by(() => {
+    const typed = newNsAddress.trim();
+    return !typed || isIPv4(typed) || isIPv6(typed) ? undefined : `"${typed}" is not an IP address`;
+  });
   let refused = $state<string | null>(null);
   let working = $state(false);
 
@@ -239,14 +244,19 @@
       // what makes either of them revertible on its own.
       const address = newNsAddress.trim();
       if (address) {
-        await api.post("/zones/{zoneId}/records", {
-          path: { zoneId: made.id },
-          body: {
-            name: made.soa.primaryNs,
-            type: address.includes(":") ? "AAAA" : "A",
-            data: address,
-          },
-        });
+        try {
+          await api.post("/zones/{zoneId}/records", {
+            path: { zoneId: made.id },
+            body: {
+              name: made.soa.primaryNs,
+              type: address.includes(":") ? "AAAA" : "A",
+              data: address,
+            },
+          });
+        } catch {
+          // The zone is there, so this goes on to it: its page says that the
+          // name server has no address, and offers to add one.
+        }
       }
 
       creating = false;
@@ -524,6 +534,7 @@
       placeholder="192.0.2.10"
       autocomplete="off"
       spellcheck={false}
+      problem={addressProblem}
       hint="Optional, and nothing is invented for it: this server does not know which of its addresses the world reaches it on. Without one, the zone answers NXDOMAIN for its own name server and a delegation to it is lame."
     />
     {#if refused}
@@ -539,7 +550,12 @@
 
   {#snippet actions()}
     <Button weight="quiet" onclick={() => (creating = false)}>Cancel</Button>
-    <Button weight="primary" type="submit" form="create-zone" disabled={working || !newName.trim() || Boolean(ttlProblem)}>
+    <Button
+      weight="primary"
+      type="submit"
+      form="create-zone"
+      disabled={working || !newName.trim() || Boolean(ttlProblem ?? addressProblem)}
+    >
       {working ? "Creating…" : "Create zone"}
     </Button>
   {/snippet}

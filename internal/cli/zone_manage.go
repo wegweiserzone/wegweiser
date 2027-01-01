@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -398,6 +399,14 @@ func newZoneCreateCommand(opts *options, f *clientFlags) *cobra.Command {
 func runZoneCreate(
 	ctx context.Context, opts *options, f *clientFlags, in gen.CreateZone, addrs []string,
 ) error {
+	// Before the zone is created, which a mistake here would leave without its
+	// name server.
+	for _, addr := range addrs {
+		if ip, err := netip.ParseAddr(addr); err != nil || ip.Zone() != "" {
+			return usageError{fmt.Errorf("--ns-address %q is not an IP address", addr)}
+		}
+	}
+
 	client, err := f.client()
 	if err != nil {
 		return err
@@ -421,7 +430,8 @@ func runZoneCreate(
 	}
 
 	if created.NameServer, err = addNameServer(ctx, client, z, addrs); err != nil {
-		return err
+		return fmt.Errorf("%s was created, but not every address of %s was added: %w",
+			z.Name, z.Soa.PrimaryNs, err)
 	}
 
 	return opts.Printer().Print(created, func(w io.Writer) error {

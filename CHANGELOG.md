@@ -68,6 +68,9 @@ public API is unstable and may change without a deprecation period.
 - `weg health`, and every other command on the server's own machine, finds the API at the address in
   `WEG_API_LISTEN`. They read only the configuration file, and a container that set the port with the
   variable was reported as unhealthy.
+- `weg zone create` checks `--ns-address` before it creates the zone, and says that the zone was created when
+  adding the address fails after that. The new zone dialog in the web interface checks the address as well.
+  Both reported an error and left the zone behind, so a second try said that it exists.
 
 #### Web
 

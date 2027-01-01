@@ -188,3 +188,22 @@ test("a link to a zone leads there once signed in", async ({ page, server }) => 
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("button", { name: "+ New record" })).toBeVisible();
 });
+
+test("a zone is there even if its name server's address could not be added", async ({
+  page,
+  server,
+}) => {
+  await signIn(page, server);
+  await page.goto(`${server.url}/zones?new`);
+  await page.getByLabel("Name", { exact: true }).fill("half.example");
+  const create = page.getByRole("button", { name: "Create zone" });
+  await page.getByLabel("Address of the name server").fill("192.0.2.300");
+  await expect(page.getByText('"192.0.2.300" is not an IP address')).toBeVisible();
+  await expect(create).toBeDisabled();
+
+  await page.getByLabel("Address of the name server").fill("192.0.2.30");
+  await page.route(/\/records$/, (route) => route.abort(), { times: 1 });
+  await create.click();
+  await expect(page).toHaveURL(/\/zones\/half\.example\.$/);
+  await expect(page.getByText("A name server here has no address")).toBeVisible();
+});
