@@ -2,6 +2,7 @@
 
 - Decided: 2026-09-08
 - Amends: [D37](d37-under-load-is-when-the-readers-stop-idling.md)
+- Amended by: [D71](d71-under-load-is-a-full-receive-buffer.md)
 
 ## Context
 

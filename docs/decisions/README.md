@@ -98,6 +98,7 @@ before it gets a commit; see [CONTRIBUTING.md](../../CONTRIBUTING.md). Keep one 
 | **D68** | [A proxy is believed when it is named](d68-a-proxy-is-believed-when-it-is-named.md) |
 | **D69** | [A server is set up by answering questions on its own machine](d69-a-server-is-set-up-by-answering.md) |
 | **D70** | [The journal says what was served](d70-the-journal-says-what-was-served.md) |
+| **D71** | [Under load is a full receive buffer](d71-under-load-is-a-full-receive-buffer.md) |
 
 D18 through D28 were written as architecture decision records in a directory of their own.
 They are the same kind of document and were folded into one series, keeping the dates they
