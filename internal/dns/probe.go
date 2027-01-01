@@ -37,6 +37,14 @@ const (
 	// here and so nothing would ever become due.
 	probeFloor = time.Hour
 
+	// probeFirst is how long a prober takes to ask about every pair once. A
+	// member that has just come to lead knows nothing about any of them.
+	probeFirst = 5 * time.Minute
+
+	// probeTurn is how often a prober that may have to stop or start looks
+	// whether it has to.
+	probeTurn = time.Second
+
 	// probeBackoff is how long until the next ask after one that did not find
 	// the secondary in step, doubling up to the floor.
 	probeBackoff = 30 * time.Second
@@ -112,6 +120,11 @@ type ProbeConfig struct {
 	// answered now, not with what it was told at the time.
 	Snapshots Snapshots
 
+	// Asking says whether this prober asks at the moment: in a cluster the
+	// leader does, and no other member (D36). One that does not ask knows of no
+	// pair. Nil always asks.
+	Asking func() bool
+
 	// OnError is called for a query that could not be sent or built. Never for
 	// a secondary that is behind: that is what the probe is for, and it
 	// travels as an event rather than as a fault.
@@ -145,9 +158,9 @@ type Prober struct {
 	targets []NotifyTarget
 	pending map[probeKey]*probeState
 	closed  bool
-	// seed spreads the first ask for each pair across the floor window, so
-	// that a server holding many zones does not ask about all of them in the
-	// same second every time it restarts.
+	// seed spreads the asks about the pairs, so that a server holding many
+	// zones does not ask about all of them in the same second every time it
+	// restarts.
 	seed maphash.Seed
 
 	conn *net.UDPConn
@@ -412,10 +425,14 @@ func (p *Prober) round(now time.Time) time.Duration {
 		snap    = p.snapshot()
 		nextDue = time.Hour
 		held    bool
+		asking  = true
 	)
+	if p.cfg.Asking != nil {
+		asking, nextDue = p.cfg.Asking(), probeTurn
+	}
 
 	p.mu.Lock()
-	live := p.reconcile(snap, now, &gone)
+	live := p.reconcile(snap, now, asking, &gone)
 	for key, st := range p.pending {
 		switch {
 		case !live[key] || st.suppressed:
@@ -504,21 +521,26 @@ func (p *Prober) unanswered(key probeKey, st *probeState, now time.Time) ProbeEv
 
 // reconcile brings the pending set in line with the targets and the zones this
 // server holds, and reports which pairs are live. A pair that has stopped
-// existing is dropped and named, so that whatever is counting it can stop.
+// existing is dropped and named, so that whatever is counting it can stop. None
+// exists while another member asks.
 //
 // Called with the lock held.
-func (p *Prober) reconcile(snap *Snapshot, now time.Time, gone *[]probeKey) map[probeKey]bool {
-	live := make(map[probeKey]bool, len(p.targets)*snap.Zones())
-	for _, t := range p.targets {
+func (p *Prober) reconcile(snap *Snapshot, now time.Time, asking bool, gone *[]probeKey) map[probeKey]bool {
+	targets := p.targets
+	if !asking {
+		targets = nil
+	}
+	live := make(map[probeKey]bool, len(targets)*snap.Zones())
+	for _, t := range targets {
 		for apex := range snap.zones {
 			key := probeKey{zone: apex, addr: t.Addr}
 			live[key] = true
 			if _, known := p.pending[key]; known {
 				continue
 			}
-			// First sight. Spread it across the floor window rather than
-			// asking about every zone in the same second.
-			p.pending[key] = &probeState{due: now.Add(p.slot(key, p.cfg.Floor))}
+			// First sight. Spread out rather than asking about every zone in
+			// the same second.
+			p.pending[key] = &probeState{due: now.Add(p.slot(key, min(probeFirst, p.cfg.Floor)))}
 		}
 	}
 	for key := range p.pending {
@@ -617,6 +639,10 @@ func (p *Prober) answer(m *wire.Msg, from netip.AddrPort) {
 		if ev.Outcome == ProbeInStep {
 			st.backoff = 0
 			st.due = now.Add(p.cfg.Floor)
+			if st.last.at.IsZero() {
+				// From here on spread across the whole floor.
+				st.due = now.Add(p.slot(key, p.cfg.Floor))
+			}
 		} else {
 			p.retry(st, now)
 		}

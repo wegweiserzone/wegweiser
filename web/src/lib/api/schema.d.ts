@@ -1199,8 +1199,8 @@ export interface paths {
          *     secondary last said its serial was and how that compares with what this
          *     server publishes now.
          *
-         *     A secondary is asked once a notification to it has been answered or
-         *     given up on, and at least hourly whether anything changed or not. Until
+         *     A secondary is asked a few seconds after a notification to it has been
+         *     answered or given up on, and at least hourly whether anything changed or not. Until
          *     the first question about a pair has finished it is reported as unasked,
          *     which is a state of its own: reporting it as in step would be the one
          *     thing this is here to stop.
@@ -1208,6 +1208,10 @@ export interface paths {
          *     Nothing is reported while a notification is outstanding. A secondary
          *     that has just been told and has not fetched yet is in flight rather than
          *     behind, and a report that cannot tell those apart is one nobody reads.
+         *
+         *     In a cluster the leader asks the secondaries and no other member does.
+         *     A member that does not lead passes this request on to the one that does,
+         *     and answers 503 while there is none.
          */
         get: operations["getSecondaryStatus"];
         put?: never;

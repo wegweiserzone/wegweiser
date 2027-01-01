@@ -72,3 +72,6 @@ the others have confirmed a change answers with 503 too, and says that the chang
 made or not, because the next leader decides that. So does a member that has forwarded a write
 and got no answer. Only where no connection to the leader came about is it certain that nothing
 was sent, and the answer then says that the leader could not be reached.
+
+One read goes to the leader the same way, `GET /secondary-status`. Nobody else has the answer,
+because only the leader asks the secondaries ([D36](d36-probing-a-secondary.md)).

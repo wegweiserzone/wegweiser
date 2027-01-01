@@ -351,10 +351,14 @@ func runServe(
 	// including the first one, which no write is responsible for.
 	snapshots := &observedSnapshots{server: srv, metrics: met}
 
-	prober := dns.NewProber(dns.ProbeConfig{
+	probes := dns.ProbeConfig{
 		Snapshots: srv,
 		OnError:   report, Observe: met.ObserveProbe, Forget: met.ForgetProbe,
-	})
+	}
+	if port != nil {
+		probes.Asking = port.repl.Leads
+	}
+	prober := dns.NewProber(probes)
 	notifier := dns.NewNotifier(dns.NotifyConfig{
 		OnError: report,
 		// Two consumers of one stream of steps: the metrics count them, and

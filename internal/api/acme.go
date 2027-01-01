@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,7 +21,6 @@ import (
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
 	"github.com/wegweiserzone/wegweiser/internal/certs"
-	"github.com/wegweiserzone/wegweiser/internal/dns"
 	"github.com/wegweiserzone/wegweiser/internal/store"
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
@@ -295,12 +295,16 @@ func (c *challenges) settle(ctx context.Context, apex zone.Name, rid zone.Record
 // merely moved says nothing, the record being here does. Read together, the
 // serial beside it includes it.
 func (c *challenges) inStep(ctx context.Context, apex zone.Name, rid zone.RecordID) (bool, error) {
-	var theirs []dns.ProbeStanding
-	for _, st := range c.s.secondaries.Standing() {
-		if st.Zone.Equal(apex) {
-			theirs = append(theirs, st)
-		}
+	// Through the API, because in a cluster it is the leader that knows.
+	var all []gen.SecondaryStanding
+	code, err := c.call(ctx, http.MethodGet, "/secondary-status", nil, &all)
+	if code == http.StatusServiceUnavailable {
+		return false, nil // nobody leads at the moment
 	}
+	if err != nil {
+		return false, err
+	}
+	theirs := slices.DeleteFunc(all, func(st gen.SecondaryStanding) bool { return st.Zone != apex.String() })
 	if len(theirs) == 0 {
 		return true, nil
 	}
@@ -308,7 +312,7 @@ func (c *challenges) inStep(ctx context.Context, apex zone.Name, rid zone.Record
 		held bool
 		now  zone.Serial
 	)
-	err := c.s.store.View(ctx, func(r store.Reader) error {
+	err = c.s.store.View(ctx, func(r store.Reader) error {
 		_, rerr := r.RecordByID(ctx, rid)
 		if errors.Is(rerr, store.ErrNotFound) {
 			return nil
@@ -327,7 +331,8 @@ func (c *challenges) inStep(ctx context.Context, apex zone.Name, rid zone.Record
 		return false, err
 	}
 	for _, st := range theirs {
-		if st.Outcome != dns.ProbeInStep || !st.Known || now.After(st.Serial) {
+		if st.State != gen.SecondaryStandingStateInStep || st.Serial == nil ||
+			now.After(zone.NewSerial(uint32(*st.Serial))) { //nolint:gosec // a serial has 32 bits
 			return false, nil
 		}
 	}

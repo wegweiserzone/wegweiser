@@ -553,6 +553,37 @@ func TestProbeStandingSaysWhenNothingHasBeenAskedYet(t *testing.T) {
 	}
 }
 
+// In a cluster the leader asks and nobody else does (D36), and who leads
+// changes. A member that has stopped asking has nothing to say about a
+// secondary any more.
+func TestProbeAsksOnlyWhileItIsItsTurn(t *testing.T) {
+	t.Parallel()
+
+	z, snap := ixfrZone(t, 12)
+	sec := newAnswerer(t, 9, false)
+	c := new(probeLog)
+	var leads atomic.Bool
+	p := startProber(t, ProbeConfig{
+		Targets:   []NotifyTarget{{Addr: sec.addr}},
+		Snapshots: holder{snap},
+		Asking:    leads.Load,
+		Observe:   c.observe,
+		Forget:    c.forget,
+		Floor:     20 * time.Millisecond,
+	})
+	p.Notified(NotifyEvent{Zone: z.Name, Target: sec.addr, Outcome: NotifyAnswered})
+	time.Sleep(200 * time.Millisecond)
+	if got := p.Standing(); sec.questions() > 0 || len(got) > 0 {
+		t.Errorf("a member that does not lead asked %d questions and reports %+v", sec.questions(), got)
+	}
+
+	leads.Store(true)
+	settled(t, c)
+
+	leads.Store(false)
+	waitFor(t, "the pair is forgotten", func() bool { return len(p.Standing()) == 0 && len(c.forgotten()) > 0 })
+}
+
 // swapped is a snapshot that can be replaced, which is how a zone goes away.
 type swapped struct{ snap atomic.Pointer[Snapshot] }
 

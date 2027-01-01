@@ -85,6 +85,11 @@ public API is unstable and may change without a deprecation period.
 - A secondary that holds a newer serial than this server is reported as that, in the gauge
   `weg_secondary_zones_ahead`, the signal `secondary.ahead` and a finding after ten minutes. It was
   counted among the secondaries that do not answer, in `weg_secondary_zones_unanswered`.
+- In a cluster only the leader asks the secondaries what they hold, as was decided for it. Every member
+  did, so a fault at one secondary was found once for each of them. A member that does not lead has no
+  `weg_secondary_*` gauges any more, and passes `GET /secondary-status` on to the leader. One that
+  comes to lead has asked about every zone within five minutes, and so has a server after a restart,
+  which took up to an hour.
 
 #### CLI
 

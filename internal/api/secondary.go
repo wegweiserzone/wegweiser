@@ -242,6 +242,11 @@ func (s *Server) GetSecondaryStatus(
 	if s.secondaries == nil {
 		return gen.GetSecondaryStatus200JSONResponse{}, nil
 	}
+	// Passed on by another member, and the lead has moved since. An empty list
+	// would say that there are no secondaries.
+	if c := s.cluster; c != nil && c.Replicating() && !c.IsLeader() {
+		return nil, nobodyAsks()
+	}
 
 	standing := s.secondaries.Standing()
 	out := make([]gen.SecondaryStanding, 0, len(standing))

@@ -52,6 +52,13 @@ var writes = map[string]bool{
 	"POST /identity-providers/{providerId}/end-sessions": true,
 }
 
+// leaderKnows are the reads that go the same way, because only the leader has
+// the answer: no other member asks the secondaries
+// (docs/decisions/d36-probing-a-secondary.md).
+var leaderKnows = map[string]bool{
+	"GET /secondary-status": true,
+}
+
 // forwardedHeader carries who a forwarded write is from. It is read on the
 // cluster port only, where every connection has proved it holds the
 // cluster's secret; the API's own listener never looks at it.
@@ -100,7 +107,8 @@ func route(r *http.Request) string {
 func (s *Server) forwarding(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c := s.cluster
-		if c == nil || !writes[route(r)] || !c.Replicating() || c.IsLeader() {
+		at := route(r)
+		if c == nil || (!writes[at] && !leaderKnows[at]) || !c.Replicating() || c.IsLeader() {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -113,6 +121,9 @@ func (s *Server) forwarding(next http.Handler) http.Handler {
 		}
 		leaderID, leader := c.Leader()
 		switch {
+		case leaderKnows[at] && (leader == "" || cluster.IsWitness(leaderID)):
+			writeProblem(w, r, nobodyAsks())
+			return
 		case leader == "":
 			writeProblem(w, r, noLeader())
 			return
@@ -141,6 +152,10 @@ func (s *Server) forwarding(next http.Handler) http.Handler {
 			},
 			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 				var unsent dialError
+				if leaderKnows[at] {
+					writeProblem(w, r, unasked(fmt.Sprintf("it could not be reached at %s: %v", leader, err)))
+					return
+				}
 				if !errors.As(err, &unsent) {
 					writeProblem(w, r, unconfirmed(fmt.Sprintf("this member forwarded the write to the "+
 						"leader at %s and got no answer (%v)", leader, err)))
@@ -256,6 +271,19 @@ func unconfirmed(why string) *apiError {
 		detail: why + ", so the change may have been made or not; look at what is there before trying again",
 	}
 }
+
+// unasked is a question only the leader can answer, and why it has not.
+func unasked(why string) *apiError {
+	return &apiError{
+		status: http.StatusServiceUnavailable,
+		kind:   typeUnavailable,
+		title:  "The cluster's leader did not say where the secondaries stand",
+		detail: "only the member that leads asks the secondaries what they hold, and " + why,
+	}
+}
+
+// nobodyAsks is [unasked] while no member that holds data leads.
+func nobodyAsks() *apiError { return unasked("none is leading at the moment; try again shortly") }
 
 // witnessLeads is a write while a witness leads, for the moment it takes to
 // hand leadership to a member that holds data

@@ -95,6 +95,12 @@ unless something says so: `weg_secondary_zones_unanswered` is what says so. A fo
 cannot be ordered against ours. It answers, and it fetches nothing until this server has passed
 that serial.
 
+**In a cluster the leader asks**, as decided above. Another member knows nothing about the
+secondaries: it exports none of the gauges, and passes `GET /secondary-status` on to the leader,
+which is where the wait of an ACME challenge looks as well. One that comes to lead has asked about
+every pair within five minutes, and a server that has restarted does too, where it took the hour of
+the floor.
+
 **A notification is answered before the zone has been fetched.** This record made a pair due
 once its notification finished, on the reading that a secondary which answered has had its
 chance. Against BIND 9.20 that is eleven milliseconds too early: it acknowledges the

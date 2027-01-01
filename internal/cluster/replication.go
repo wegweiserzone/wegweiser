@@ -30,6 +30,13 @@ func (r *Replication) Replicating() bool {
 	return n != nil && n.Replicating()
 }
 
+// Leads reports whether this node does what one server does for the whole
+// cluster. One that is in no cluster does.
+func (r *Replication) Leads() bool {
+	n := r.node.Load()
+	return n == nil || !n.Replicating() || n.IsLeader()
+}
+
 // Settle implements [apply.Replication].
 func (r *Replication) Settle(ctx context.Context) error {
 	n := r.node.Load()

@@ -202,6 +202,42 @@ func TestAFollowerHandsTheChallengeToTheLeader(t *testing.T) {
 	}
 }
 
+// Only the leader knows whether the secondaries hold the challenge (D36). A
+// follower that took its own empty list for the answer would have the CA ask
+// them too early.
+func TestAFollowerWaitsForWhatTheLeaderKnowsOfTheSecondaries(t *testing.T) {
+	t.Parallel()
+	outcome := atomic.Pointer[dns.ProbeOutcome]{}
+	outcome.Store(ptr(dns.ProbeBehind))
+	leader := newLeading(t, func(cfg *Config) {
+		cfg.Secondaries = standings(func() []dns.ProbeStanding {
+			return []dns.ProbeStanding{{
+				Zone: zone.MustParseName("example.com."), Outcome: *outcome.Load(), Serial: zone.NewSerial(1000), Known: true,
+			}}
+		})
+	})
+	member := &follower{leader: leader.port}
+	f := newHarness(t, func(cfg *Config) { cfg.Cluster, cfg.Secondaries = member, standing{} })
+	f.api.cluster = nil // for the one write that is here through the log
+	z := f.createZone("example.com.")
+	made := f.createRecord(z.Id, gen.CreateRecord{Name: "_acme-challenge.example.com.", Type: "TXT", Data: `"v"`})
+	f.api.cluster = member
+
+	p, apex, rid := presenterOf(t, f), zone.MustParseName("example.com."), zone.RecordID(made.Record.Id)
+	if done, err := p.inStep(t.Context(), apex, rid); err != nil || done {
+		t.Errorf("in step = %v, %v with the secondary behind; want not yet", done, err)
+	}
+	member.leader = ""
+	if done, err := p.inStep(t.Context(), apex, rid); err != nil || done {
+		t.Errorf("in step = %v, %v with nobody leading; want not yet", done, err)
+	}
+	member.leader = leader.port
+	outcome.Store(ptr(dns.ProbeInStep))
+	if done, err := p.inStep(t.Context(), apex, rid); err != nil || !done {
+		t.Errorf("in step = %v, %v with the secondary in step; want done", done, err)
+	}
+}
+
 func TestPresentWaitsForTheSecondaries(t *testing.T) {
 	t.Parallel()
 	var asked atomic.Int32

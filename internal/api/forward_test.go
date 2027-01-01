@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -15,7 +16,9 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
 	"github.com/wegweiserzone/wegweiser/internal/apply"
 	"github.com/wegweiserzone/wegweiser/internal/cluster"
+	"github.com/wegweiserzone/wegweiser/internal/dns"
 	"github.com/wegweiserzone/wegweiser/internal/store"
+	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
 
 // follower stands in for a member that does not lead. It reaches the leader
@@ -225,6 +228,42 @@ func TestAWriteWithNoLeaderToTakeIt(t *testing.T) {
 	}
 }
 
+// Only the leader asks the secondaries (D36), so the question goes to it, and
+// an empty list would say that there are none.
+func TestAFollowerAsksTheLeaderWhereTheSecondariesStand(t *testing.T) {
+	t.Parallel()
+	found := standing{{
+		Zone: zone.MustParseName("example.com."), Target: netip.MustParseAddrPort("192.0.2.53:53"),
+		Outcome: dns.ProbeInStep, Serial: zone.NewSerial(4), Known: true, At: time.Now(),
+	}}
+	leader := newLeading(t, func(cfg *Config) { cfg.Secondaries = found })
+	f := newHarness(t, func(cfg *Config) {
+		cfg.Cluster, cfg.Secondaries = &follower{leader: leader.port}, standing{}
+	})
+	if got := f.secondaryStatus(t); len(got) != 1 || got[0].Zone != "example.com." {
+		t.Errorf("the follower answers %+v, want what the leader found", got)
+	}
+
+	// The cluster port of a member that led until a moment ago.
+	late := newLeading(t, func(cfg *Config) { cfg.Cluster, cfg.Secondaries = &follower{}, standing{} })
+	for name, member := range map[string]*follower{
+		"no member leads":              {},
+		"a witness leads":              {leader: late.port, leaderID: cluster.WitnessPrefix + "w"},
+		"the leader cannot be reached": {leader: unreachableAddr(t)},
+		"the lead has moved meanwhile": {leader: late.port},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newHarness(t, func(cfg *Config) { cfg.Cluster, cfg.Secondaries = member, standing{} })
+			var problem gen.Problem
+			f.decode(f.do(http.MethodGet, "/secondary-status", nil), http.StatusServiceUnavailable, &problem)
+			if problem.Detail == nil || !strings.Contains(*problem.Detail, "only the member that leads asks") {
+				t.Errorf("problem = %+v, want it to say whose question this is", problem)
+			}
+		})
+	}
+}
+
 // Only a member forwards writes, and only to a member: a node that has not
 // joined would write a forwarded change to its own store and nowhere else.
 func TestOnlyAMemberTakesAForwardedWrite(t *testing.T) {
@@ -300,6 +339,11 @@ func TestEveryRouteIsSortedForForwarding(t *testing.T) {
 	for key := range writes {
 		if !seen[key] {
 			t.Errorf("%s is listed as forwarded and is not in the specification", key)
+		}
+	}
+	for key := range leaderKnows {
+		if !seen[key] || !strings.HasPrefix(key, http.MethodGet+" ") {
+			t.Errorf("%s is listed as a read for the leader, and the specification has no such read", key)
 		}
 	}
 }
