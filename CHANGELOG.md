@@ -120,6 +120,9 @@ public API is unstable and may change without a deprecation period.
   says that the clock is the cause. The signature left out that of the request.
 - A signed answer over UDP is never larger than what the client takes. With a long key name or
   `hmac-sha512` it could be, and where such a packet is dropped on the way no answer came at all.
+- A signed query to a server without any TSIG key is refused with `NOTAUTH` and `BADKEY`, as one signed
+  with an unknown key is. It was answered without a signature, which the client discards without saying
+  that the key is missing here.
 
 #### CLI
 

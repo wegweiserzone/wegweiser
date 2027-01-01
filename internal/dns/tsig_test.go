@@ -284,6 +284,16 @@ func TestAServerWithNoKeysRefusesASignedRequest(t *testing.T) {
 	if rr := tsigOf(t, msgs[0]); rr.Error != wire.RcodeBadKey {
 		t.Errorf("TSIG error is %d, want BADKEY", rr.Error)
 	}
+
+	// A query for the serial comes first, and is no different.
+	query := packQuery(t, "example.com.", zone.TypeSOA, func(m *wire.Msg) {
+		m.SetTsig(key.Name.String(), key.Algorithm.String(), tsigFudge, time.Now().Unix())
+	})
+	m := parse(t, askUDP(t, s.Addr().String(), query))
+	if rr := tsigOf(t, m); m.Rcode != wire.RcodeNotAuth || rr.Error != wire.RcodeBadKey || len(m.Answer) > 0 {
+		t.Errorf("a signed query is answered %s with the TSIG error %d and %d records, want NOTAUTH, BADKEY and none",
+			wire.RcodeToString[m.Rcode], rr.Error, len(m.Answer))
+	}
 }
 
 func TestASignedTransferSpansMessages(t *testing.T) {

@@ -304,15 +304,15 @@ func (r *Responder) begin() {
 //
 // A query carrying none is the ordinary case and costs a nil check.
 func (r *Responder) checkTSIG(query []byte) error {
-	if r.keys == nil {
-		return nil
-	}
-	holder := r.keys.Load()
-	if holder == nil || len(holder.ring) == 0 {
-		return nil
+	// Without any key a signature is refused as one by an unknown key is.
+	var ring Keyring
+	if r.keys != nil {
+		if holder := r.keys.Load(); holder != nil {
+			ring = holder.ring
+		}
 	}
 
-	signed, err := verifyTSIG(holder.ring, query, &r.req)
+	signed, err := verifyTSIG(ring, query, &r.req)
 	if err != nil {
 		return err
 	}
