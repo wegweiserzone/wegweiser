@@ -7,6 +7,7 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/apply"
 	"github.com/wegweiserzone/wegweiser/internal/id"
 	"github.com/wegweiserzone/wegweiser/internal/journal"
+	"github.com/wegweiserzone/wegweiser/internal/store"
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
 
@@ -106,4 +107,25 @@ func TestAMemberCannotStartASecondCluster(t *testing.T) {
 	if err := f.applier.Exclusive(t.Context(), f.node.Init); !errors.Is(err, ErrMember) {
 		t.Errorf("a second Init = %v, want it refused as a member already", err)
 	}
+}
+
+// A store that was in a cluster before says how far into that cluster's log it
+// got. The new log begins at one, and everything up to there would be taken
+// for carried out.
+func TestAFounderForgetsTheLogItFollowedBefore(t *testing.T) {
+	t.Parallel()
+	f := startMember(t, "f")
+	if err := f.store.Update(t.Context(), func(tx store.Tx) error {
+		return tx.SetAppliedIndex(t.Context(), 9001)
+	}); err != nil {
+		t.Fatalf("SetAppliedIndex: %v", err)
+	}
+
+	if err := f.applier.Exclusive(t.Context(), f.node.Init); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	if err := createZoneVia(t, f, "example.com."); err != nil {
+		t.Fatalf("CreateZone: %v", err)
+	}
+	holds(t, f, 1)
 }

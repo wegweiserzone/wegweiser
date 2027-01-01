@@ -42,3 +42,9 @@ func (t *txn) SetAppliedIndex(ctx context.Context, index uint64) error {
 		int64(index), t.stamp().UnixMilli())
 	return err
 }
+
+// ClearAppliedIndex forgets how far into a replicated log this node got.
+func (t *txn) ClearAppliedIndex(ctx context.Context) error {
+	_, err := t.q.ExecContext(ctx, `DELETE FROM applied_index`)
+	return err
+}

@@ -89,6 +89,8 @@ public API is unstable and may change without a deprecation period.
   token. It was stored and never shown, and the next start printed none.
 - In a cluster, creating a TSIG key under a name that is taken answers 409, and deleting one that is
   gone answers 404, as on a single server. Either one stopped every member before.
+- `weg cluster init` on a server that was in a cluster earlier, or on a backup of one, keeps the
+  changes made after it. They were confirmed and then dropped.
 
 #### Web
 

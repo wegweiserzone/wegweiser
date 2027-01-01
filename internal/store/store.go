@@ -239,6 +239,10 @@ type Writer interface {
 	// it that way: the store records what it is told.
 	SetAppliedIndex(ctx context.Context, index uint64) error
 
+	// ClearAppliedIndex forgets the position, for a node about to start a log
+	// of its own. The old one counted the entries of another.
+	ClearAppliedIndex(ctx context.Context) error
+
 	// SetMemberID records the identifier this node is a member of a cluster
 	// by. It is written once: setting the one already held again changes
 	// nothing, and setting another returns [ErrConflict], because a member

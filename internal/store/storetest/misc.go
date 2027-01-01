@@ -478,6 +478,24 @@ func testAppliedIndex(t *testing.T, open Open) {
 		}
 	})
 
+	t.Run("it is forgotten when asked to", func(t *testing.T) {
+		t.Parallel()
+		s := open(t)
+
+		mustUpdate(t, s, func(tx store.Tx) error { return tx.SetAppliedIndex(ctxOf(t), 4) })
+		// Twice, because a store that never followed a log has none to forget.
+		for range 2 {
+			mustUpdate(t, s, func(tx store.Tx) error { return tx.ClearAppliedIndex(ctxOf(t)) })
+		}
+		got, err := s.AppliedIndex(ctxOf(t))
+		if err != nil {
+			t.Fatalf("AppliedIndex: %v", err)
+		}
+		if got != 0 {
+			t.Errorf("AppliedIndex = %d once cleared, want 0", got)
+		}
+	})
+
 	t.Run("zero is not a position and is refused", func(t *testing.T) {
 		t.Parallel()
 		s := open(t)

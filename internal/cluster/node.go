@@ -357,6 +357,14 @@ func (n *Node) Init(ctx context.Context) error {
 	if n.Replicating() {
 		return ErrMember
 	}
+	// A store that was in a cluster before still holds its position in that
+	// log, and every entry of the new one up to there would be taken for
+	// carried out.
+	if err := n.machine.store.Update(ctx, func(tx store.Tx) error {
+		return tx.ClearAppliedIndex(ctx)
+	}); err != nil {
+		return fmt.Errorf("cluster: forget the position in an earlier log: %w", err)
+	}
 	if err := n.Bootstrap(); err != nil {
 		return fmt.Errorf("cluster: start a cluster: %w", err)
 	}
