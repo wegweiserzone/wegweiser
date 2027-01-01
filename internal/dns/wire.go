@@ -160,6 +160,10 @@ func (r *Responder) Respond(
 
 	// A header this long always parses, so whatever else fails below, the ID
 	// and the flags are readable and a response can name the query it answers.
+	//
+	// It fills the sections up to the one that fails and leaves the rest as they
+	// are, which is as the query before this one had them.
+	r.req.Answer, r.req.Ns, r.req.Extra = nil, nil, nil
 	unpackErr := r.req.Unpack(query)
 	if len(r.req.Question) == 1 {
 		q := r.req.Question[0]

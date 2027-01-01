@@ -125,6 +125,8 @@ public API is unstable and may change without a deprecation period.
   that the key is missing here.
 - A query with more than one `OPT` record is answered with `FORMERR`, as RFC 6891 asks for. The server
   took the last of them.
+- The `FORMERR` for a query that cannot be read no longer carries an `OPT` record left from the query
+  before it.
 
 #### CLI
 

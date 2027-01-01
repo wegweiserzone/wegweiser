@@ -331,6 +331,21 @@ func TestRespondRejects(t *testing.T) {
 	}
 }
 
+// A reader answers one query after the other, and what one of them carried is
+// no part of the next.
+func TestRespondForgetsTheQueryBefore(t *testing.T) {
+	t.Parallel()
+
+	snap, r := resolveFixture(t), NewResponder(DefaultLimits())
+	respond(t, r, snap, packQuery(t, "www.example.com.", zone.TypeA, withEDNS(1232, 0)), UDP)
+
+	broken := append(packQuery(t, "www.example.com.", zone.TypeA), 0xC0)
+	binary.BigEndian.PutUint16(broken[6:8], 1)
+	if got, _ := respond(t, r, snap, broken, UDP); got.IsEdns0() != nil {
+		t.Error("a query without an OPT got one back, which the query before it had brought")
+	}
+}
+
 // extendedError returns the RFC 8914 option in an OPT record, or nil.
 func extendedError(opt *wire.OPT) *wire.EDNS0_EDE {
 	for _, o := range opt.Option {
