@@ -267,10 +267,10 @@ func pragmas(busy time.Duration, writer bool) []pragma {
 	if writer {
 		return append(ps, pragma{
 			name: "synchronous",
-			set:  "synchronous(NORMAL)",
-			want: "1", // NORMAL
-			why: "with write-ahead logging this survives a process crash intact and loses at " +
-				"most the last transaction on power loss; FULL would cost an fsync per commit",
+			set:  "synchronous(FULL)",
+			want: "2", // FULL
+			why: "with write-ahead logging anything less is synced at a checkpoint only, and a power " +
+				"cut takes every change confirmed since (docs/decisions/d72-a-confirmed-change-is-on-the-disk.md)",
 		})
 	}
 	return append(ps, pragma{

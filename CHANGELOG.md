@@ -53,6 +53,9 @@ public API is unstable and may change without a deprecation period.
   `weg serve` created it readable by everybody on the machine, and it holds the TLS key, the TSIG
   secrets and the keys of the sessions. One that exists keeps its permissions, so run `chmod 600` on
   the database and the `-wal` and `-shm` files beside it. Installed from the packages it was never open.
+- A change that was confirmed survives a power cut. On a server that is in no cluster, everything since
+  the last time the database was brought in order could be missing afterwards. Each change now waits for
+  the disk once more, which takes a few milliseconds.
 
 #### CLI
 

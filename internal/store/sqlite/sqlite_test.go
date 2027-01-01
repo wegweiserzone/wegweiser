@@ -153,7 +153,7 @@ func TestDataSourceName(t *testing.T) {
 		// query-string characters.
 		"foreign_keys%281%29",
 		"busy_timeout%282500%29",
-		"synchronous%28NORMAL%29",
+		"synchronous%28FULL%29",
 		"_txlock=immediate",
 	} {
 		if !strings.Contains(writer, want) {
@@ -212,7 +212,7 @@ func TestOpenConfiguresEveryConnection(t *testing.T) {
 			"journal_mode": "wal",
 			"foreign_keys": "1",
 			"busy_timeout": "2500",
-			"synchronous":  "1",
+			"synchronous":  "2",
 			"query_only":   "0",
 		},
 	}
