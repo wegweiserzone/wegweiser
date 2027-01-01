@@ -23,7 +23,9 @@ const streamPath = basePath + "/queries/stream"
 
 // streamHeartbeat is how often a stream says something when nothing is being
 // asked. It keeps a proxy from deciding the connection is dead, and it is what
-// carries the sampling ratio to a watcher whose traffic has not changed.
+// carries the sampling ratio to a watcher whose traffic has not changed. It is
+// also how long a watcher has to take what was written, and how often it is asked
+// whether the watcher may still watch.
 const streamHeartbeat = 10 * time.Second
 
 // StreamQueries carries a live tail of the exchanges matching the filter, as
@@ -52,7 +54,12 @@ func (s *Server) StreamQueries(
 		}
 		return nil, internal(err)
 	}
-	return &queryStream{ctx: ctx, over: s.stream.Done(), sub: sub}, nil
+	may, ok := ctx.Value(stillMayKey{}).(func() bool)
+	if !ok {
+		sub.Close()
+		return nil, internal(errors.New("the query stream cannot tell who is watching"))
+	}
+	return &queryStream{ctx: ctx, over: s.stream.Done(), sub: sub, beat: s.streamBeat, stillMay: may}, nil
 }
 
 // streamFilter turns the query parameters into the filter the stream applies.
@@ -137,12 +144,14 @@ func statusDue(last, now stream.Stats, said, at time.Time) bool {
 	return now != last && at.Unix() != said.Unix()
 }
 
-// queryStream writes the events out until the client goes away or the server
-// stops.
+// queryStream writes the events out until the client goes away or may no longer
+// watch, or the server stops.
 type queryStream struct {
-	ctx  context.Context
-	over <-chan struct{}
-	sub  *stream.Subscription
+	ctx      context.Context
+	over     <-chan struct{}
+	sub      *stream.Subscription
+	beat     time.Duration
+	stillMay func() bool
 }
 
 func (q *queryStream) VisitStreamQueriesResponse(w http.ResponseWriter) error {
@@ -155,29 +164,34 @@ func (q *queryStream) VisitStreamQueriesResponse(w http.ResponseWriter) error {
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
+	rc := http.NewResponseController(w)
 
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		// Nothing in this server's own wiring produces one, but a middleware
-		// that wraps the writer might, and a stream nobody can see arriving is
-		// worse than a refusal.
-		return errors.New("api: the query stream needs a response writer that can flush")
+	// send gives the watcher until the next heartbeat to take what write writes.
+	// One that stops reading would keep its place for good, and there are few.
+	send := func(write func() error) error {
+		if err := rc.SetWriteDeadline(time.Now().Add(q.beat)); err != nil {
+			return err
+		}
+		if err := write(); err != nil {
+			return err
+		}
+		return rc.Flush()
 	}
+	// The end of this answer is not late, and neither is the next one on the
+	// connection.
+	defer rc.SetWriteDeadline(time.Time{}) //nolint:errcheck // a connection that is gone needs none
 
 	// The first message is the status, so a watcher knows from the outset
 	// whether it is being shown everything: rather than after the first
 	// exchange, which on a quiet server may be minutes away.
 	last := q.sub.Stats()
 	said := time.Now()
-	if err := writeStatus(w, last); err != nil {
-		return err
-	}
-	flusher.Flush()
+	err := send(func() error { return writeStatus(w, last) })
 
-	beat := time.NewTicker(streamHeartbeat)
+	beat := time.NewTicker(q.beat)
 	defer beat.Stop()
 
-	for {
+	for err == nil {
 		select {
 		case <-q.ctx.Done():
 			return nil
@@ -188,25 +202,31 @@ func (q *queryStream) VisitStreamQueriesResponse(w http.ResponseWriter) error {
 
 		case ev := <-q.sub.Events():
 			// The status first, so that it still belongs to the second it is about.
-			if now := q.sub.Stats(); statusDue(last, now, said, ev.At) {
-				if err := writeStatus(w, now); err != nil {
-					return err
+			err = send(func() error {
+				if now := q.sub.Stats(); statusDue(last, now, said, ev.At) {
+					if serr := writeStatus(w, now); serr != nil {
+						return serr
+					}
+					last, said = now, ev.At
 				}
-				last, said = now, ev.At
-			}
-			if err := writeEvent(w, "query", queryEvent(ev)); err != nil {
-				return err
-			}
-			flusher.Flush()
+				return writeEvent(w, "query", queryEvent(ev))
+			})
 
 		case <-beat.C:
-			last, said = q.sub.Stats(), time.Now()
-			if err := writeStatus(w, last); err != nil {
-				return err
+			if !q.stillMay() {
+				return nil
 			}
-			flusher.Flush()
+			last, said = q.sub.Stats(), time.Now()
+			err = send(func() error { return writeStatus(w, last) })
 		}
 	}
+	// Nothing in this server's own wiring produces a writer that cannot do this,
+	// but a middleware that wraps one might. Any other error is a watcher that
+	// left or stopped reading, and that is no fault.
+	if errors.Is(err, http.ErrNotSupported) {
+		return fmt.Errorf("api: the query stream needs a response writer that can flush: %w", err)
+	}
+	return nil
 }
 
 // queryEvent is one exchange in the shape the spec describes.

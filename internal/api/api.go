@@ -231,6 +231,7 @@ type Server struct {
 	stream           *stream.Hub
 	onError          func(error)
 	now              func() time.Time
+	streamBeat       time.Duration
 
 	limiter *authLimiter
 
@@ -297,6 +298,7 @@ func New(cfg Config) (*Server, http.Handler, error) {
 		stream:      cfg.Stream,
 		onError:     cfg.OnError,
 		now:         cfg.Now,
+		streamBeat:  streamHeartbeat,
 		limiter:     newAuthLimiter(),
 		dialLDAP:    cfg.dialLDAP,
 		activity:    activity.New(cfg.Now),

@@ -386,9 +386,21 @@ func (s *Server) authenticator(next http.Handler) http.Handler {
 			return
 		}
 
+		// A stream outlasts the moment its caller was let in by hours.
+		if r.URL.Path == streamPath {
+			ctx = context.WithValue(ctx, stillMayKey{}, func() bool {
+				_, _, err := s.credential(r)
+				return !isTokenInvalid(err)
+			})
+		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
+
+// stillMayKey holds the question whether the caller of a request that goes on for
+// long is still somebody this server lets in: the token may have been revoked
+// since, or the session ended.
+type stillMayKey struct{}
 
 // unauthenticated reports whether a route may be reached without a credential:
 // the health check, and the ways a browser comes to have one.

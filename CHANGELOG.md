@@ -23,6 +23,9 @@ public API is unstable and may change without a deprecation period.
 - Strangers who open connections to the cluster port and say nothing no longer keep its members from
   each other. Sixty-four of them were enough. A connection turned away there is logged once a minute
   at most.
+- The live view ends within ten seconds once its token is revoked or has run out, or its session has
+  ended. It used to go on showing who asks for what. One that is no longer read from ends as well and
+  gives its place to somebody else.
 
 ## [0.18.0] - 2027-01-01
 

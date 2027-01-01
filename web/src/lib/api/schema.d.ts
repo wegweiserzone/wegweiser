@@ -242,6 +242,9 @@ export interface paths {
          *     How many watchers may be open at once is bounded, because each one
          *     costs the query path a filter evaluation per query. A request past the
          *     bound is refused with 503.
+         *
+         *     The stream ends when the client goes away or stops reading, when its
+         *     token is revoked or its session ends, and when the server stops.
          */
         get: operations["streamQueries"];
         put?: never;
@@ -3635,7 +3638,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The stream, until the client goes away. */
+            /** @description The stream, until it ends. */
             200: {
                 headers: {
                     [name: string]: unknown;
