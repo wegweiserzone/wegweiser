@@ -96,6 +96,8 @@ const (
 	ColorGreen  Color = "32"
 	ColorYellow Color = "33"
 	ColorDim    Color = "2"
+	// ColorBold is for what the eye should find first: a question, a choice.
+	ColorBold Color = "1"
 )
 
 // Paint wraps s in c, or returns it unchanged when colour is not appropriate.

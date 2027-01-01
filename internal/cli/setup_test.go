@@ -152,27 +152,35 @@ func (h *host) systemctl(_ context.Context, args ...string) (string, error) {
 	return "", nil
 }
 
-// person answers what weg setup asks: with the answer to the first question
-// that begins like one of theirs, and with Enter otherwise.
+// person answers what weg setup asks: by what the question says, and with
+// Enter where they have no answer for it.
 type person struct {
 	syncBuffer
 
 	answers map[string]string
-	asked   map[string]int
 	in      *io.PipeWriter
+
+	reading string // since the last answer
+	answer  string
+	tries   int
 }
 
 func (p *person) Write(b []byte) (int, error) {
 	n, err := p.syncBuffer.Write(b)
-	if q := string(b); strings.HasSuffix(q, ": ") {
-		p.asked[q]++
-		refused := p.asked[q] > 3
-		answer := ""
-		for begins, a := range p.answers {
-			if strings.HasPrefix(q, begins) {
-				answer = a
+	p.reading += string(b)
+	if strings.HasSuffix(string(b), "): ") || strings.HasSuffix(string(b), staysHidden+": ") {
+		// A prompt that comes back without its question was not answered well.
+		p.tries++
+		if strings.Contains(p.reading, "\n\n") {
+			p.answer, p.tries = "", 1
+			for says, a := range p.answers {
+				if strings.Contains(p.reading, says) {
+					p.answer = a
+				}
 			}
 		}
+		p.reading = ""
+		answer, refused := p.answer, p.tries > 3
 		go func() {
 			if refused {
 				p.in.Close() // the answer is refused, and will be again
@@ -187,7 +195,7 @@ func (p *person) Write(b []byte) (int, error) {
 func (h *host) setup(answers map[string]string) (done setupDone, said string, err error) {
 	h.t.Helper()
 	pr, pw := io.Pipe()
-	p := &person{answers: answers, asked: map[string]int{}, in: pw}
+	p := &person{answers: answers, in: pw}
 	defer pr.Close()
 
 	var out syncBuffer
@@ -236,17 +244,19 @@ func TestSetup(t *testing.T) {
 	at := freeAddr(t)
 
 	done, said, err := h.setup(map[string]string{
-		"Answer DNS on":       at,
-		"First zone":          "example.com",
-		"Second name servers": "10.20.30.5",
-		"Resolvers in front":  "10.20.30.6, 10.20.30.7",
-		"Go ahead?":           "y",
+		"answer DNS queries?":      at,
+		"Which domain":             "example.com",
+		"Do other DNS servers":     "10.20.30.5",
+		"Does a resolver":          "10.20.30.6, 10.20.30.7",
+		"This is what will happen": "y",
 	})
 	if err != nil {
 		t.Fatalf("%v\n%s", err, said)
 	}
-	wantInOrder(t, said, "Another program answers on port 53", "[10.20.30.4:53]", "This will:", "write "+h.config,
-		"dns.listen: "+at, "start wegweiser", "create the reverse zones for 10.20.30.0/24", "create the zone example.com")
+	wantInOrder(t, said, "1  Alone", "2  First of a cluster", "3  Join a cluster", "(Enter for 1)",
+		"another program already uses port 53", "(Enter for 10.20.30.4)", "(Enter for none)",
+		"This is what will happen", "answers on "+at, "example.com, with ns1 at 10.20.30.4", "10.20.30.0/24",
+		h.config+" (the old one: config.yaml.old)", "wegweiser starts now", "(Enter to stop here)")
 
 	t.Run("what it reports", func(t *testing.T) {
 		if done.Address != at || done.Server != "http://"+h.api || done.SignedIn != "somebody" ||
@@ -300,14 +310,15 @@ func TestSetup(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%v\n%s", err, said)
 		}
-		wantInOrder(t, said, "["+at+"]", "Zones may be copied by 10.20.30.5", "[10.20.30.6, 10.20.30.7]", "Nothing to change")
+		wantInOrder(t, said, "(Enter for "+at+")", "Zones may be copied by 10.20.30.5",
+			"or none (Enter for 10.20.30.6, 10.20.30.7)", "Nothing to change")
 		if h.read() != before || h.starts != starts || done.Token != "" {
 			t.Errorf("something changed: %+v, %d starts, was %d", done, h.starts, starts)
 		}
 	})
 	t.Run("a start that fails puts everything back", func(t *testing.T) {
 		before := h.read()
-		_, said, err := h.setup(map[string]string{"Answer DNS on": "192.0.2.1:53", "Go ahead?": "y"})
+		_, said, err := h.setup(map[string]string{"answer DNS queries?": "192.0.2.1", "This is what will happen": "y"})
 		if err == nil || !strings.Contains(err.Error(), "did not start") || !strings.Contains(err.Error(), "192.0.2.1:53") {
 			t.Errorf("err = %v\n%s", err, said)
 		}
@@ -319,7 +330,7 @@ func TestSetup(t *testing.T) {
 		}
 	})
 	t.Run("behind a proxy", func(t *testing.T) {
-		_, said, err := h.setup(map[string]string{"Who opens": "proxy", "Address the proxy": "", "Go ahead?": "y"})
+		_, said, err := h.setup(map[string]string{"Who can open": "3", "This is what will happen": "y"})
 		if err != nil {
 			t.Fatalf("%v\n%s", err, said)
 		}
@@ -339,8 +350,8 @@ func TestSetupOfACluster(t *testing.T) {
 	dnsA, dnsB := freeAddr(t), freeAddr(t)
 
 	first, said, err := a.setup(map[string]string{
-		"Run alone": "start", "Answer DNS on": dnsA, "Address the other members": freeAddr(t),
-		"First zone": "example.com", "Go ahead?": "y",
+		"alone or in a cluster?": "2", "answer DNS queries?": dnsA, "do the other servers": freeAddr(t),
+		"Which domain": "example.com", "This is what will happen": "y",
 	})
 	if err != nil {
 		t.Fatalf("%v\n%s", err, said)
@@ -353,19 +364,19 @@ func TestSetupOfACluster(t *testing.T) {
 	a.weg("settings", "set", "--proxies", "10.20.30.9")
 
 	joins := map[string]string{
-		"Run alone": "join", "Answer DNS on": dnsB, "Address the other members": freeAddr(t),
-		"Code the first": joinCode(member, clusterSecret),
-		"Who opens":      "proxy", "One of them": first.Token, "Go ahead?": "y",
+		"alone or in a cluster?": "join", "answer DNS queries?": dnsB, "do the other servers": freeAddr(t),
+		"Which cluster": joinCode(member, clusterSecret),
+		"Who can open":  "3", "administrator token of the cluster?": first.Token, "This is what will happen": "y",
 	}
 	if _, said, err = b.setup(joins); err == nil || strings.Contains(b.read(), "cluster:") || b.active() {
 		t.Fatalf("with another cluster's secret: %v\n%s\n%s", err, said, b.read())
 	}
-	joins["Code the first"] = first.JoinCode
+	joins["Which cluster"] = first.JoinCode
 	second, said, err := b.setup(joins)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, said)
 	}
-	if second.Token != "" || second.JoinCode != "" || strings.Contains(said, "First zone") {
+	if second.Token != "" || second.JoinCode != "" || strings.Contains(said, "Which domain") {
 		t.Errorf("a server that joins was given %+v\n%s", second, said)
 	}
 	if got := ask(t, dnsB, "example.com.", zone.TypeSOA); got.Rcode != wire.RcodeSuccess || !got.Authoritative {
@@ -385,11 +396,11 @@ func TestSetupOfACluster(t *testing.T) {
 	}
 
 	t.Run("a member hands out the code again", func(t *testing.T) {
-		done, said, err := b.setup(map[string]string{"Show the code": "y"})
+		done, said, err := b.setup(map[string]string{"Is another server": "y"})
 		if err != nil {
 			t.Fatalf("%v\n%s", err, said)
 		}
-		if strings.Contains(said, "Run alone") || !strings.HasSuffix(done.JoinCode, "#"+secret) || done.JoinCode == first.JoinCode {
+		if strings.Contains(said, "alone or in a cluster?") || !strings.HasSuffix(done.JoinCode, "#"+secret) || done.JoinCode == first.JoinCode {
 			t.Errorf("the code of the second member is %q, want its own address and the cluster's secret\n%s", done.JoinCode, said)
 		}
 	})
@@ -414,7 +425,7 @@ func TestSetupAfterAStartThatFailed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, said, err := h.setup(map[string]string{"Answer DNS on": freeAddr(t), "Go ahead?": "y"})
+			_, said, err := h.setup(map[string]string{"answer DNS queries?": freeAddr(t), "This is what will happen": "y"})
 			if err == nil || !strings.Contains(err.Error(), "for the API") {
 				t.Errorf("err = %v\n%s", err, said)
 			}
@@ -425,7 +436,7 @@ func TestSetupAfterAStartThatFailed(t *testing.T) {
 			t.Parallel()
 			h := newHost(t)
 			fails(t, h)()
-			done, said, err := h.setup(map[string]string{"Answer DNS on": freeAddr(t), "First zone": "example.com", "Go ahead?": "y"})
+			done, said, err := h.setup(map[string]string{"answer DNS queries?": freeAddr(t), "Which domain": "example.com", "This is what will happen": "y"})
 			if err != nil || done.Token == "" || len(done.Zones) != 2 {
 				t.Errorf("it reported %+v, %v\n%s", done, err, said)
 			}
@@ -447,7 +458,7 @@ func TestSetupOfAServerThatRanBefore(t *testing.T) {
 	h.stop()
 
 	done, said, err := h.setup(map[string]string{
-		"Administrator token": token, "First zone": "example.com", "Go ahead?": "y",
+		tokenOfThis: token, "Which domain": "example.com", "This is what will happen": "y",
 	})
 	if err != nil {
 		t.Fatalf("%v\n%s", err, said)
@@ -484,7 +495,7 @@ func TestSetupRefuses(t *testing.T) {
 			h := newHost(t)
 			tc.change(h)
 			before := h.read()
-			answers := map[string]string{"Answer DNS on": freeAddr(t)}
+			answers := map[string]string{"answer DNS queries?": freeAddr(t)}
 			_, said, err := h.setup(answers)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("err = %v, want %q in it\n%s", err, tc.want, said)
@@ -525,6 +536,33 @@ func TestSuggestedNetwork(t *testing.T) {
 		got, ok := suggestedNetwork(netip.MustParsePrefix(in))
 		if ok != (want != "") || (ok && got.String() != want) {
 			t.Errorf("%s suggests %s, %t, want %q", in, got, ok, want)
+		}
+	}
+}
+
+// What is shown for an address means the same when it is typed.
+func TestShownListen(t *testing.T) {
+	t.Parallel()
+	for listen, want := range map[string]string{
+		":53": "all", "192.0.2.1:53": "192.0.2.1", "192.0.2.1:5353": "192.0.2.1:5353", ":5353": ":5353",
+		"[2001:db8::1]:53": "2001:db8::1", "localhost:53": "localhost:53",
+	} {
+		got := shownListen(listen)
+		if back, err := listenAt(got); got != want || back != listen || err != nil {
+			t.Errorf("%q is shown as %q and read as %q, %v, want %q", listen, got, back, err, want)
+		}
+	}
+}
+
+// The others would look for this server and find themselves.
+func TestSetupWantsAnAddressOfThisServer(t *testing.T) {
+	t.Parallel()
+	for _, at := range []string{":8054", "0.0.0.0", "::", "127.0.0.1", "[::1]:8054"} {
+		_, said, err := newHost(t).setup(map[string]string{
+			"alone or in a cluster?": "2", "answer DNS queries?": freeAddr(t), "do the other servers": at,
+		})
+		if err == nil || !strings.Contains(said, "finds itself") {
+			t.Errorf("%s: %v\n%s", at, err, said)
 		}
 	}
 }

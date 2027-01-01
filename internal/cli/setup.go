@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,18 +30,18 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
 
-// How a server can stand, as weg setup asks for it.
+// How a server can stand, in the words weg setup offers it in.
 const (
-	standsAlone = "alone"
-	standsFirst = "start"
-	standsJoins = "join"
+	standsAlone = "Alone"
+	standsFirst = "First of a cluster"
+	standsJoins = "Join a cluster"
 )
 
-// Who opens the web interface, as weg setup asks for it.
+// Who opens the web interface, in the words weg setup offers it in.
 const (
-	openHere    = "machine"
-	openNetwork = "network"
-	openProxy   = "proxy"
+	openHere    = "Only this machine"
+	openNetwork = "The whole network"
+	openProxy   = "Through a reverse proxy"
 )
 
 // packagedDatabase is where the unit lets the service keep its database.
@@ -110,6 +111,7 @@ type setup struct {
 
 	// What was answered.
 	stands   string
+	proxied  bool
 	set      []config.Setting
 	joinAddr string
 	zone     string
@@ -129,7 +131,9 @@ func runSetup(ctx context.Context, opts *options, m *machine) error {
 	}
 	s := &setup{opts: opts, m: m, in: newPrompter(opts), p: opts.Printer()}
 
-	s.say("Enter takes the answer in brackets, and none leaves one out. Nothing changes until you agree to it.\n")
+	s.say("This sets up Wegweiser on this machine. It asks a few questions and then\n" +
+		"shows what it is going to do. Nothing changes before you agree to that, and\n" +
+		"Ctrl+C stops it at any time.")
 	if err := s.look(ctx); err != nil {
 		return err
 	}
@@ -143,58 +147,94 @@ func runSetup(ctx context.Context, opts *options, m *machine) error {
 // output, and that is the report at the end.
 func (s *setup) say(format string, args ...any) { fmt.Fprintf(s.opts.stderr, format+"\n", args...) }
 
-// note is something said beside a question.
-func (s *setup) note(format string, args ...any) {
-	s.say("%s", s.p.Paint(output.ColorDim, fmt.Sprintf(format, args...)))
+// question says what is asked next, and what it takes to answer it. The prompt
+// itself comes from ask, choose or yes, and says what Enter does.
+func (s *setup) question(title, about string) {
+	s.say("\n%s\n%s\n", s.p.Paint(output.ColorBold, title), about)
 }
 
-// ask puts a question until check accepts the answer. Enter takes def, and
-// none empties one that has a default.
-func (s *setup) ask(ctx context.Context, question, def string, check func(string) error) (string, error) {
+// wrong is what keeps an answer from being taken.
+func (s *setup) wrong(format string, args ...any) {
+	s.say("  %s", s.p.Paint(output.ColorYellow, fmt.Sprintf(format, args...)))
+}
+
+// ask prompts until check accepts the answer. Enter takes def.
+func (s *setup) ask(ctx context.Context, prompt, def string, check func(string) error) (string, error) {
 	if def != "" {
-		question += " [" + def + "]"
+		prompt += " (Enter for " + def + ")"
 	}
 	for {
-		answer, err := s.in.line(ctx, question+": ")
+		answer, err := s.in.line(ctx, prompt+": ")
 		if err != nil {
 			return "", err
 		}
-		switch answer = strings.TrimSpace(answer); {
-		case answer == "":
+		if answer = strings.TrimSpace(answer); answer == "" {
 			answer = def
-		case strings.EqualFold(answer, "none"):
-			answer = ""
 		}
 		if cerr := check(answer); cerr != nil {
-			s.say("  %v", cerr)
+			s.wrong("%v", cerr)
 			continue
 		}
 		return answer, nil
 	}
 }
 
-// choose asks for one of a few words, and takes the beginning of one.
-func (s *setup) choose(ctx context.Context, question, def string, words ...string) (string, error) {
+// askOr is ask for something that may be left out, which none does.
+func (s *setup) askOr(ctx context.Context, prompt, def string, check func(string) error) (string, error) {
+	const none = "none"
+	if def == "" {
+		def = none
+	} else {
+		prompt += ", or " + none
+	}
+	left := func(answer string) string {
+		if strings.EqualFold(answer, none) {
+			return ""
+		}
+		return answer
+	}
+	got, err := s.ask(ctx, prompt, def, func(answer string) error { return check(left(answer)) })
+	return left(got), err
+}
+
+// choice is one of the answers choose offers.
+type choice struct{ title, about string }
+
+// choose lists the answers there are and asks for the number of one. The
+// beginning of its title does as well.
+func (s *setup) choose(ctx context.Context, def string, choices ...choice) (string, error) {
+	width, first := 0, ""
+	for i, c := range choices {
+		width = max(width, len(c.title))
+		if c.title == def {
+			first = strconv.Itoa(i + 1)
+		}
+	}
+	for i, c := range choices {
+		s.say("  %d  %s%s  %s", i+1, s.p.Paint(output.ColorBold, c.title), strings.Repeat(" ", width-len(c.title)), c.about)
+	}
+	s.say("")
 	pick := func(answer string) string {
-		for _, w := range words {
-			if answer != "" && strings.HasPrefix(w, strings.ToLower(answer)) {
-				return w
+		for i, c := range choices {
+			if answer != "" && (answer == strconv.Itoa(i+1) || strings.HasPrefix(strings.ToLower(c.title), strings.ToLower(answer))) {
+				return c.title
 			}
 		}
 		return ""
 	}
-	got, err := s.ask(ctx, question, def, func(answer string) error {
+	prompt := fmt.Sprintf("Type a number from 1 to %d", len(choices))
+	got, err := s.ask(ctx, prompt, first, func(answer string) error {
 		if pick(answer) == "" {
-			return fmt.Errorf("answer with one of: %s", strings.Join(words, ", "))
+			return fmt.Errorf("%q is none of the choices above", answer)
 		}
 		return nil
 	})
 	return pick(got), err
 }
 
-// yes asks a question that is answered no unless somebody says otherwise.
-func (s *setup) yes(ctx context.Context, question string) (bool, error) {
-	answer, err := s.in.line(ctx, question+" [y/N]: ")
+// yes takes y for a yes and everything else for a no.
+func (s *setup) yes(ctx context.Context, does, enter string) (bool, error) {
+	answer, err := s.in.line(ctx, "Type y to "+does+" (Enter to "+enter+"): ")
 	if err != nil {
 		return false, err
 	}
@@ -235,8 +275,9 @@ func (s *setup) look(ctx context.Context) error {
 	if err := s.reachAt(ctx, s.cfg.APIListen.Value); err != nil {
 		return fmt.Errorf("%s is running and does not answer at %s: %w", serviceUnit, s.server, err)
 	}
-	s.say("wegweiser is running here, so the answers in brackets are what is set now.")
-	if err := s.signIn(ctx, "Administrator token of this server, or empty to leave zones and settings alone: "); err != nil || s.cred == nil {
+	s.say("\nWegweiser already runs here. Press Enter wherever it should stay as it is.")
+	if err := s.signIn(ctx, tokenOfThis, "weg setup needs it to read and change zones and settings. Without it, only\n"+
+		"the configuration file can be changed."); err != nil || s.cred == nil {
 		return err
 	}
 	return s.readServer(ctx)
@@ -311,9 +352,11 @@ func (s *setup) signedIn(ctx context.Context, cred *heldSession) (bool, error) {
 	return false, nil
 }
 
+const tokenOfThis = "What is the administrator token of this server?"
+
 // signIn uses what weg login kept, or asks for a token. Without one, what goes
 // through the API is left out.
-func (s *setup) signIn(ctx context.Context, question string) error {
+func (s *setup) signIn(ctx context.Context, title, about string) error {
 	for _, whose := range []*options{s.m.kept(s.opts), s.opts} {
 		if held, err := whose.sessionAt(s.server, time.Now()); err == nil {
 			if ok, serr := s.signedIn(ctx, held); ok || serr != nil {
@@ -321,8 +364,9 @@ func (s *setup) signIn(ctx context.Context, question string) error {
 			}
 		}
 	}
+	s.question(title, about)
 	for {
-		token, err := s.in.secret(ctx, question)
+		token, err := s.in.secret(ctx, "Administrator token, "+staysHidden+" (Enter for none): ")
 		if err != nil || strings.TrimSpace(token) == "" {
 			return err
 		}
@@ -330,9 +374,13 @@ func (s *setup) signIn(ctx context.Context, question string) error {
 		if ok || err != nil {
 			return err
 		}
-		s.say("  %s does not know that token as an administrator's", s.server)
+		s.wrong("the server does not know that token as an administrator's")
 	}
 }
+
+// staysHidden is said where nothing shows while somebody types or pastes, which
+// otherwise looks as if nothing had arrived.
+const staysHidden = "which stays hidden as you paste it"
 
 // readServer asks a running server what weg setup would otherwise ask for.
 func (s *setup) readServer(ctx context.Context) error {
@@ -386,7 +434,7 @@ func readSettings(ctx context.Context, client *gen.ClientWithResponses) (*gen.Se
 
 func (s *setup) askAll(ctx context.Context) error {
 	steps := []func(context.Context) error{
-		s.askStanding, s.askDNS, s.askCluster, s.askInterface, s.askZones, s.askNeighbours,
+		s.askStanding, s.askCluster, s.askDNS, s.askInterface, s.askZones, s.askNeighbours,
 	}
 	for _, step := range steps {
 		if err := step(ctx); err != nil {
@@ -405,19 +453,25 @@ func (s *setup) askStanding(ctx context.Context) error {
 		def = standsFirst
 	}
 	for {
-		got, err := s.choose(ctx, "Run "+standsAlone+", "+standsFirst+" a cluster, or "+standsJoins+" one?", def,
-			standsAlone, standsFirst, standsJoins)
+		s.question("Does this server run alone or in a cluster?",
+			"A cluster is several servers that hold the same zones. If one of them fails,\n"+
+				"the others still answer.")
+		got, err := s.choose(ctx, def,
+			choice{standsAlone, "One server. It can start a cluster later."},
+			choice{standsFirst, "The other servers join this one afterwards."},
+			choice{standsJoins, "The cluster runs already, and you have its code."})
 		if err != nil {
 			return err
 		}
 		if got == standsJoins && s.running {
-			s.say("  a server joins with an empty database, and this one has data of its own already. " +
-				"The cluster's would replace it: stop the service, move " +
-				s.cfg.Database.Value + " and the files beside it away, and run weg setup again")
+			s.wrong("This server has data of its own already, and only an empty one can join: the\n"+
+				"  cluster's data replaces what is here. To give it up, stop the service, move\n"+
+				"  %s and the files beside it away, and run\n"+
+				"  weg setup again.", s.cfg.Database.Value)
 			continue
 		}
 		if got == standsFirst && s.running && s.cred == nil {
-			s.say("  starting a cluster takes the administrator token")
+			s.wrong("Starting a cluster takes the administrator token. Ctrl+C, then run weg setup again.")
 			continue
 		}
 		s.stands = got
@@ -426,18 +480,19 @@ func (s *setup) askStanding(ctx context.Context) error {
 }
 
 func (s *setup) askDNS(ctx context.Context) error {
-	def := s.cfg.DNSListen.Value
+	def, more := s.cfg.DNSListen.Value, "Type "+allAddresses+" for every address this machine has."
 	if !s.running {
 		if err := s.m.free(ctx, def); err != nil {
-			s.explainPort53(ctx, def)
+			more = s.whyNot(ctx, def)
 			def = ""
 			if len(s.addresses) > 0 {
 				def = net.JoinHostPort(s.addresses[0].Addr().String(), "53")
 			}
 		}
 	}
-	got, err := s.ask(ctx, "Answer DNS on, as address:port, or :53 for every address", def, func(answer string) error {
-		at, err := withPort(answer, "53")
+	s.question("At which address does this server answer DNS queries?", "Clients send their queries there. "+more)
+	got, err := s.ask(ctx, "Address", shownListen(def), func(answer string) error {
+		at, err := listenAt(answer)
 		if err != nil || s.running {
 			return err
 		}
@@ -449,28 +504,57 @@ func (s *setup) askDNS(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	at, err := withPort(got, "53")
+	at, err := listenAt(got)
 	if err == nil {
 		s.change("dns.listen", at, s.cfg.DNSListen.Value)
 	}
 	return err
 }
 
-// explainPort53 says why the address the file has cannot be had, where that is
-// the usual reason.
-func (s *setup) explainPort53(ctx context.Context, wanted string) {
-	if host, port, err := net.SplitHostPort(wanted); err != nil || port != "53" || host != "" {
-		return
+// allAddresses is how weg setup calls what the file writes as :53.
+const allAddresses = "all"
+
+// shownListen is an address to answer DNS on without what goes without saying.
+func shownListen(listen string) string {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil || port != "53" {
+		return listen
+	}
+	if host == "" {
+		return allAddresses
+	}
+	if _, err := netip.ParseAddr(host); err != nil {
+		return listen
+	}
+	return host
+}
+
+// listenAt is what an answer means in the file.
+func listenAt(answer string) (string, error) {
+	if strings.EqualFold(answer, allAddresses) {
+		return ":53", nil
+	}
+	return withPort(answer, "53")
+}
+
+// whyNot says why the address the file has cannot be had.
+func (s *setup) whyNot(ctx context.Context, wanted string) string {
+	if at := shownListen(wanted); at != allAddresses {
+		return at + " from the configuration\ncannot be used here."
 	}
 	// Its stub listens on that one loopback address and leaves the others alone.
 	if s.m.free(ctx, "127.0.0.53:53") == nil || s.m.free(ctx, "127.0.0.2:53") != nil {
-		s.note("Another program answers on port 53 here, so it cannot be every address; ss -lntup 'sport = :53' names it.")
-		return
+		return "It can be one address only, because\n" +
+			"another program already uses port 53 here. This shows which one:\n\n" +
+			"  ss -lntup 'sport = :53'"
 	}
-	s.note("systemd-resolved holds port 53 on 127.0.0.53, so it cannot be every address.")
+	why := "It can be one address only, because\n" +
+		"systemd-resolved already uses port 53 on 127.0.0.53."
 	if len(s.addresses) > 1 {
-		s.note("One address is IPv4 or IPv6. For both, set DNSStubListener=no in /etc/systemd/resolved.conf first.")
+		why += " To answer on IPv4 and\n" +
+			"IPv6, stop here and set DNSStubListener=no in /etc/systemd/resolved.conf first."
 	}
+	return why
 }
 
 // withPort is an address and port out of an answer that may leave the port
@@ -505,8 +589,12 @@ func (s *setup) askCluster(ctx context.Context) error {
 		}
 		secret = base64.StdEncoding.EncodeToString(raw)
 	} else {
+		s.question("Which cluster does it join?",
+			"On the first server, weg setup ended with a code that begins with an address,\n"+
+				"such as 192.0.2.1:8054#. Running sudo weg setup there again shows it once\n"+
+				"more.")
 		for secret == "" {
-			code, err := s.in.secret(ctx, "Code the first server's weg setup ended with (not shown): ")
+			code, err := s.in.secret(ctx, "The code, "+staysHidden+": ")
 			if err != nil {
 				return err
 			}
@@ -514,10 +602,11 @@ func (s *setup) askCluster(ctx context.Context) error {
 				err = reachable(ctx, s.joinAddr)
 			}
 			if err != nil {
-				s.say("  %v", err)
+				s.wrong("%v", err)
 				secret = ""
 			}
 		}
+		s.say("  %s", s.p.Paint(output.ColorGreen, "The cluster answers at "+s.joinAddr+"."))
 	}
 
 	def := ""
@@ -528,9 +617,24 @@ func (s *setup) askCluster(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	at, err := s.ask(ctx, "Address the other members reach this server at", def, func(answer string) error {
-		_, aerr := withPort(answer, port)
-		return aerr
+	s.question("At which address do the other servers of the cluster reach this one?",
+		"They talk to each other on port "+port+", so a firewall has to let that port\n"+
+			"through between them.")
+	at, err := s.ask(ctx, "Address", def, func(answer string) error {
+		full, aerr := withPort(answer, port)
+		if aerr != nil {
+			return aerr
+		}
+		// On one machine two servers need a port each, so with the usual one
+		// this names every other server too.
+		host, p, aerr := net.SplitHostPort(full)
+		if aerr != nil {
+			return aerr
+		}
+		if ip := net.ParseIP(host); host == "" || ip.IsUnspecified() || (isLoopback(host) && p == port) {
+			return fmt.Errorf("another server that looks for %s finds itself; enter this one's own address", full)
+		}
+		return nil
 	})
 	if err != nil {
 		return err
@@ -538,7 +642,9 @@ func (s *setup) askCluster(ctx context.Context) error {
 	if at, err = withPort(at, port); err != nil {
 		return err
 	}
-	name, err := s.ask(ctx, "Name of this server in the cluster, which never changes", s.m.hostname, func(answer string) error {
+	s.question("What is this server called in the cluster?",
+		"Each server has a name of its own. It cannot be changed later.")
+	name, err := s.ask(ctx, "Name", s.m.hostname, func(answer string) error {
 		switch {
 		case answer == "" || strings.ContainsAny(answer, " \t\"'"):
 			return errors.New("it needs a name, without spaces")
@@ -574,7 +680,7 @@ func parseJoinCode(code string) (addr, secret string, err error) {
 	raw, derr := base64.StdEncoding.DecodeString(secret)
 	_, _, aerr := net.SplitHostPort(addr)
 	if !found || derr != nil || aerr != nil || len(raw) < 32 {
-		return "", "", errors.New("that is not a whole code: it is a member's address and port, a #, and the cluster's secret")
+		return "", "", errors.New("that is not the whole code, which is an address, a port, a # and a secret")
 	}
 	return addr, secret, nil
 }
@@ -584,7 +690,7 @@ func parseJoinCode(code string) (addr, secret string, err error) {
 func reachable(ctx context.Context, addr string) error {
 	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return fmt.Errorf("no member answers at %s (%s); is it running, and does a firewall let this machine in?", addr, why(err))
+		return fmt.Errorf("no server answers at %s (%s); is it running, and does its firewall let this machine in?", addr, why(err))
 	}
 	return conn.Close()
 }
@@ -594,29 +700,47 @@ func (s *setup) askInterface(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("api.listen in %s: %w", s.m.config, err)
 	}
+	onThis := func(proxy string) bool { return strings.HasPrefix(proxy, "127.") || strings.HasPrefix(proxy, "::1") }
 	def := openNetwork
-	switch {
-	case s.have != nil && len(s.have.Proxies) > 0:
-		def = openProxy
-	case isLoopback(host):
+	if isLoopback(host) {
 		def = openHere
 	}
-	got, err := s.choose(ctx, "Who opens the web interface: this "+openHere+", the "+openNetwork+", or a "+openProxy+"?", def,
-		openHere, openNetwork, openProxy)
+	// The list is the whole cluster's. The one in front of this server is one
+	// that finds it where it listens.
+	if s.have != nil && slices.ContainsFunc(s.have.Proxies, func(a string) bool { return onThis(a) == isLoopback(host) }) {
+		def = openProxy
+	}
+	outside := "At https:// and an address of this machine."
+	if len(s.addresses) > 0 {
+		outside = "At https://" + net.JoinHostPort(s.addresses[0].Addr().String(), port) + "."
+	}
+	s.question("Who can open the web interface?", "Whoever opens it still has to sign in.")
+	got, err := s.choose(ctx, def,
+		choice{openHere, "At http://" + net.JoinHostPort("127.0.0.1", port) + ", or by SSH tunnel."},
+		choice{openNetwork, outside},
+		choice{openProxy, "Caddy, nginx or Traefik stands in front."})
 	if err != nil {
 		return err
 	}
 	here := got == openHere
 	if got == openProxy {
-		const same = "this machine"
-		was := same
+		s.proxied = true
+		was, def := "", "127.0.0.1"
 		if s.have != nil && len(s.have.Proxies) > 0 {
 			was = strings.Join(s.have.Proxies, ", ")
+			def = was
 		}
-		answer, err := s.ask(ctx, "Address the proxy reaches this server from", was, func(answer string) error {
-			if answer == same {
-				return nil
-			}
+		about := ""
+		if s.member && was != "" {
+			about = "\n\nThe other servers of the cluster trust the same proxies, so keep theirs in\n" +
+				"the list."
+		}
+		s.question("Which address does the reverse proxy have?",
+			"127.0.0.1 if it runs on this machine. Wegweiser trusts this address to say\n"+
+				"who is really asking, so the proxy has to pass on the Host header and set\n"+
+				"X-Forwarded-For and X-Forwarded-Proto. How Caddy, nginx and Traefik do that:\n"+
+				"https://wegweiser.zone/docs/proxy-in-front/"+about)
+		answer, err := s.ask(ctx, "Address", def, func(answer string) error {
 			list, perr := apply.ParseAddresses(split(answer))
 			if perr == nil && len(list) == 0 {
 				return errors.New("a proxy has an address")
@@ -626,15 +750,11 @@ func (s *setup) askInterface(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if answer == same {
-			answer = "127.0.0.1"
-		}
 		list := split(answer)
-		here = !slices.ContainsFunc(list, func(a string) bool { return !strings.HasPrefix(a, "127.") && !strings.HasPrefix(a, "::1") })
-		s.note("The proxy has to pass on the Host header, and set X-Forwarded-For and X-Forwarded-Proto.")
+		here = !slices.ContainsFunc(list, func(a string) bool { return !onThis(a) })
 		if answer == was {
-			// The list is the whole cluster's, so it does not say which of its
-			// proxies is in front of this server, nor where that one has to listen.
+			// Which of a cluster's proxies is in front of this server the list does
+			// not say, nor where the server has to listen for it.
 			return nil
 		}
 		s.settings.Proxies = &list
@@ -659,7 +779,10 @@ func (s *setup) askZones(ctx context.Context) error {
 		return nil
 	}
 	var err error
-	if s.zone, err = s.ask(ctx, "First zone, such as example.com, or empty for none", "", func(answer string) error {
+	s.question("Which domain does this server answer for?",
+		"It creates the zone for it, with itself as the name server. More can follow\n"+
+			"later.")
+	if s.zone, err = s.askOr(ctx, "A domain such as example.com", "", func(answer string) error {
 		if answer == "" {
 			return nil
 		}
@@ -678,7 +801,10 @@ func (s *setup) askZones(ctx context.Context) error {
 		if a, perr := netip.ParseAddrPort(s.dnsListen()); perr == nil && !a.Addr().IsUnspecified() && !a.Addr().IsLoopback() {
 			at = []string{a.Addr().String()}
 		}
-		got, aerr := s.ask(ctx, "Address of its name server ns1."+strings.TrimSuffix(s.zone, ".")+", as clients reach it",
+		s.question("At which address do clients reach ns1."+strings.TrimSuffix(s.zone, ".")+"?",
+			"That is the name this server has in the new zone. Behind NAT it is the address\n"+
+				"seen from outside.")
+		got, aerr := s.askOr(ctx, "Address",
 			strings.Join(at, ", "), func(answer string) error {
 				for _, a := range split(answer) {
 					if _, perr := netip.ParseAddr(a); perr != nil {
@@ -699,7 +825,10 @@ func (s *setup) askZones(ctx context.Context) error {
 			private = append(private, n.String())
 		}
 	}
-	got, err := s.ask(ctx, "Networks whose reverse entries belong here, such as 192.0.2.0/24", strings.Join(private, ", "),
+	s.question("For which networks does it answer reverse lookups?",
+		"A reverse lookup finds the name that belongs to an address. Wegweiser keeps\n"+
+			"these entries up to date by itself.")
+	got, err := s.askOr(ctx, "Networks such as 192.0.2.0/24", strings.Join(private, ", "),
 		func(answer string) error {
 			for _, n := range split(answer) {
 				p, perr := netip.ParsePrefix(n)
@@ -753,10 +882,14 @@ func (s *setup) askNeighbours(ctx context.Context) error {
 		return nil
 	}
 	if s.have != nil && len(s.have.TransferAllow)+len(s.have.NotifyTargets) > 0 {
-		s.note("Zones may be copied by %s, and %s is told of changes; weg settings set changes that.",
+		s.say("\n%s\nZones may be copied by %s, and %s is told of changes.\nweg settings set changes that.",
+			s.p.Paint(output.ColorBold, "Other DNS servers copy the zones"),
 			listOr(s.have.TransferAllow, "nobody"), listOr(s.have.NotifyTargets, "nobody"))
 	} else {
-		got, err := s.ask(ctx, "Second name servers that copy the zones, or empty for none", "", func(answer string) error {
+		s.question("Do other DNS servers copy the zones?",
+			"Secondary servers fetch every zone from this one and are told of changes.\n"+
+				"Servers of a Wegweiser cluster do that by themselves and do not belong here.")
+		got, err := s.askOr(ctx, "Addresses of secondary servers", "", func(answer string) error {
 			for _, a := range split(answer) {
 				if _, perr := netip.ParseAddr(a); perr != nil {
 					return fmt.Errorf("%q is not an address", a)
@@ -776,7 +909,11 @@ func (s *setup) askNeighbours(ctx context.Context) error {
 	if s.have != nil {
 		was = strings.Join(s.have.Resolvers, ", ")
 	}
-	got, err := s.ask(ctx, "Resolvers in front that say whom they ask for, such as Unbound, or empty for none", was,
+	s.question("Does a resolver such as Unbound ask this server for its clients?",
+		"Then the query stream and the statistics show only the resolver. If it sends\n"+
+			"its clients' addresses along (EDNS Client Subnet), enter its address to see\n"+
+			"them.")
+	got, err := s.askOr(ctx, "Addresses of resolvers", was,
 		func(answer string) error {
 			_, perr := apply.ParseAddresses(split(answer))
 			return perr
@@ -819,23 +956,26 @@ func (s *setup) carryOut(ctx context.Context) error {
 
 	plan := s.plan()
 	if len(plan) == 0 {
-		s.say("Nothing to change.")
+		s.say("\nNothing to change.")
 	} else {
-		s.say("\nThis will:")
-		for _, line := range plan {
-			s.say("  %s", line)
+		s.say("\n%s\n", s.p.Paint(output.ColorBold, "This is what will happen"))
+		if err := pairs(s.opts.stderr, plan); err != nil {
+			return err
 		}
-		ok, err := s.yes(ctx, "Go ahead?")
+		s.say("")
+		ok, err := s.yes(ctx, "go ahead", "stop here")
 		if err != nil {
 			return err
 		}
 		if !ok {
+			s.say("Nothing was changed.")
 			return errCancelled
 		}
 	}
 
 	done := setupDone{Address: s.dnsListen()}
 	if !s.running || len(s.set) > 0 {
+		s.say("\nStarting wegweiser…")
 		token, err := s.restart(ctx, next)
 		if err != nil {
 			return err
@@ -849,50 +989,88 @@ func (s *setup) carryOut(ctx context.Context) error {
 	return errors.Join(s.fill(ctx, &done), s.report(&done))
 }
 
-// plan is what is about to happen, a line for each.
-func (s *setup) plan() []string {
-	var out []string
-	if len(s.set) > 0 {
-		line := "write " + s.m.config
-		for _, c := range s.set {
-			value := c.Value
-			if c.Path == "cluster.secret" {
-				value = "(the cluster's)"
-			}
-			line += "\n    " + c.Path + ": " + value
+// plan is what is about to happen: what it is about, and what becomes of it.
+func (s *setup) plan() [][2]string {
+	var out [][2]string
+	add := func(what, becomes string) { out = append(out, [2]string{what, becomes}) }
+	had := s.have
+	if had == nil {
+		had = &gen.Settings{}
+	}
+	trusts := func(list, until []string) string {
+		line := "trusted: " + listOr(list, "none")
+		if len(until) > 0 {
+			line += " (until now: " + strings.Join(until, ", ") + ")"
 		}
-		out = append(out, line)
+		return line
 	}
-	switch {
-	case !s.running && s.stands == standsJoins:
-		out = append(out, "start wegweiser, now and at every boot, and join the cluster at "+s.joinAddr)
-	case !s.running:
-		out = append(out, "start wegweiser, now and at every boot")
-	case len(s.set) > 0:
-		out = append(out, "restart wegweiser, which does not answer for a moment")
+
+	as := " as " + s.after("cluster.id", "") + " at " + s.after("cluster.advertise", "")
+	switch s.stands {
+	case standsFirst:
+		if s.cfg.Cluster != nil {
+			as = "" // the file has it, and nobody was asked
+		}
+		add("Cluster", "starts with this server"+as)
+	case standsJoins:
+		add("Cluster", "joins the one at "+s.joinAddr+","+as)
 	}
-	if s.stands == standsFirst {
-		out = append(out, "start a cluster with this server as its first member")
+	// All of it on a first start, and later what changes.
+	if at := s.dnsListen(); !s.running || at != s.cfg.DNSListen.Value {
+		add("DNS", "answers on "+s.dnsAt())
 	}
-	if n := len(s.networks); n > 0 {
-		out = append(out, "create the reverse zones for "+strings.Join(s.networks, ", "))
+	if at := s.after("api.listen", s.cfg.APIListen.Value); !s.running || at != s.cfg.APIListen.Value {
+		where := "opens on this machine only"
+		if s.open() {
+			where = "opens for the whole network"
+		}
+		add("Web interface", where)
+	}
+	if s.settings.Proxies != nil {
+		add("Reverse proxy", trusts(*s.settings.Proxies, had.Proxies))
 	}
 	if s.zone != "" {
-		out = append(out, "create the zone "+s.zone)
-	}
-	for _, set := range []struct {
-		what string
-		to   *[]string
-	}{
-		{"let these copy the zones, and tell them of changes: ", s.settings.TransferAllow},
-		{"believe these resolvers about whom they ask for: ", s.settings.Resolvers},
-		{"believe these proxies about who opens the interface: ", s.settings.Proxies},
-	} {
-		if set.to != nil {
-			out = append(out, set.what+listOr(*set.to, "nobody"))
+		as := ""
+		if len(s.nsAddrs) > 0 {
+			as = ", with ns1 at " + strings.Join(s.nsAddrs, ", ")
 		}
+		add("New zone", s.zone+as)
+	}
+	if len(s.networks) > 0 {
+		add("Reverse lookups", strings.Join(s.networks, ", "))
+	}
+	if s.settings.TransferAllow != nil {
+		add("Secondary servers", "may copy the zones: "+strings.Join(*s.settings.TransferAllow, ", "))
+	}
+	if s.settings.Resolvers != nil {
+		add("Resolvers", trusts(*s.settings.Resolvers, had.Resolvers))
+	}
+	if at := s.after("database.path", ""); at != "" {
+		add("Database", "kept in "+at)
+	}
+	if len(s.set) > 0 {
+		kept := ""
+		if s.raw != nil {
+			kept = " (the old one: " + filepath.Base(s.m.config) + ".old)"
+		}
+		add("Configuration", s.m.config+kept)
+	}
+	switch {
+	case !s.running:
+		add("Service", "wegweiser starts now, and at every boot")
+	case len(s.set) > 0:
+		add("Service", "wegweiser restarts, and does not answer for a moment")
 	}
 	return out
+}
+
+// pairs writes names with what belongs to them.
+func pairs(w io.Writer, rows [][2]string) error {
+	t := newRows(w, 2)
+	for _, r := range rows {
+		t.row("  "+r[0], r[1])
+	}
+	return t.flush()
 }
 
 // restart puts the configuration in place and starts the service with it. It
@@ -991,7 +1169,7 @@ func (s *setup) await(ctx context.Context, since time.Time) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-slow:
-			s.say("Still starting; journalctl -u wegweiser says what it is doing.")
+			s.say("It is still starting. In another terminal, journalctl -u wegweiser says what it does.")
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
@@ -1042,8 +1220,12 @@ func (s *setup) undo(ctx context.Context) error {
 func (s *setup) takeToken(ctx context.Context, token string, done *setupDone) error {
 	switch {
 	case s.stands == standsJoins:
-		s.say("This server is a member now, and the cluster's tokens work here too.")
-		return s.signIn(ctx, "One of them for weg on this machine, or empty for none: ")
+		about := "This server is in the cluster now, and the cluster's tokens work here too.\n" +
+			"With one, weg commands on this machine are signed in from now on."
+		if s.settings.Proxies != nil {
+			about += "\nTrusting the reverse proxy takes one too."
+		}
+		return s.signIn(ctx, "Do you have an administrator token of the cluster?", about)
 	case token == "":
 		return nil
 	}
@@ -1052,8 +1234,9 @@ func (s *setup) takeToken(ctx context.Context, token string, done *setupDone) er
 		done.Token = token
 		return err
 	}
-	s.say("This server has been started before and has its tokens already.")
-	return s.signIn(ctx, "Administrator token of this server, or empty to leave zones and settings alone: ")
+	return s.signIn(ctx, tokenOfThis,
+		"This server ran before and has its tokens already. weg setup needs one that\n"+
+			"administers to create zones and change settings.")
 }
 
 // fill does what goes through the API.
@@ -1159,7 +1342,10 @@ func (s *setup) addToSettings(ctx context.Context, client *gen.ClientWithRespons
 // that was just started, or of one there was where somebody asks for it.
 func (s *setup) offerCode(ctx context.Context, done *setupDone) error {
 	if s.member {
-		ok, err := s.yes(ctx, "Show the code another server joins this cluster with?")
+		s.question("Is another server going to join this cluster?",
+			"weg setup asks for a code on the new server. Whoever has it can join, so\n"+
+				"treat it like a password.")
+		ok, err := s.yes(ctx, "see the code", "go on without it")
 		if err != nil || !ok {
 			return err
 		}
@@ -1192,33 +1378,62 @@ func createZone(ctx context.Context, client *gen.ClientWithResponses, name strin
 
 func (s *setup) report(done *setupDone) error {
 	return s.p.Print(done, func(w io.Writer) error {
-		var b strings.Builder
+		heading := func(title string) { fmt.Fprintf(w, "\n%s\n", s.p.Paint(output.ColorBold, title)) }
 		if done.Server != "" {
-			fmt.Fprintf(&b, "\nwegweiser is answering on %s, the web interface is on %s\n", done.Address, s.interfaceAt())
-		}
-		if done.Fingerprint != "" || s.open() {
-			fmt.Fprint(&b, "Its certificate is its own until it is given another, so a browser warns once: weg certificate show\n")
-		}
-		if len(done.Zones) > 0 {
-			fmt.Fprintf(&b, "It answers for %s\n", strings.Join(done.Zones, ", "))
-		}
-		if done.SignedIn != "" {
-			fmt.Fprintf(&b, "weg is signed in for %s: weg zone list\n", done.SignedIn)
+			heading("Wegweiser is running")
+			fmt.Fprintln(w)
+			if err := pairs(w, s.standing(done)); err != nil {
+				return err
+			}
 		}
 		if done.Token != "" {
-			fmt.Fprintf(&b, "\nAdministrator token, shown this once. It opens the web interface; keep it somewhere safe:\n\n    %s\n", done.Token)
+			heading("Administrator token")
+			fmt.Fprintf(w, "It signs you in to the web interface. It is not shown again, so keep it in a\n"+
+				"safe place such as a password manager.\n\n  %s\n", done.Token)
 		}
 		if done.JoinCode != "" {
-			fmt.Fprintf(&b, "\nCode for sudo weg setup on the other servers. Whoever holds it can join, so treat it like a password:\n\n    %s\n",
-				done.JoinCode)
+			heading("Code for the other servers of the cluster")
+			fmt.Fprintf(w, "Run sudo weg setup on each of them, choose %q and paste this\n"+
+				"code. Whoever has it can join, so treat it like a password.\n\n  %s\n", standsJoins, done.JoinCode)
 		}
-		if done.Server != "" && !s.running {
-			fmt.Fprintf(&b, "\nA firewall on this machine has to let in %s.\n"+
-				"People sign in with accounts they have once a provider is added: weg idp add --help\n", s.ports())
+		if done.Server == "" || s.running {
+			return nil
 		}
-		_, err := io.WriteString(w, b.String())
-		return err
+		heading("What comes next")
+		fmt.Fprintln(w)
+		return pairs(w, s.next())
 	})
+}
+
+// standing is what there is now.
+func (s *setup) standing(done *setupDone) [][2]string {
+	out := [][2]string{{"Web interface", s.interfaceAt()}}
+	if !s.proxied && s.open() {
+		out = append(out, [2]string{"", "A browser warns about the certificate, which is self-signed."},
+			[2]string{"", "How to use another: https://wegweiser.zone/docs/certificates/"})
+	}
+	out = append(out, [2]string{"DNS", s.dnsAt()})
+	if len(done.Zones) > 0 {
+		out = append(out, [2]string{"New zones", strings.Join(done.Zones, ", ")})
+	}
+	if done.SignedIn != "" {
+		out = append(out, [2]string{"weg commands", "signed in for " + done.SignedIn})
+	}
+	return out
+}
+
+// next is what somebody does after a first start.
+func (s *setup) next() [][2]string {
+	out := [][2]string{{"Open the firewall for", s.ports()}}
+	switch {
+	case s.stands == standsJoins:
+		return append(out, [2]string{"See the whole cluster", "weg cluster status"})
+	case s.zone != "":
+		out = append(out, [2]string{"Add a record", "weg record add " + strings.TrimSuffix(s.zone, ".") + " www A 192.0.2.10"})
+	default:
+		out = append(out, [2]string{"Create a zone", "weg zone create example.com"})
+	}
+	return append(out, [2]string{"Use existing accounts", "weg idp add --help"})
 }
 
 // open reports whether the interface is served to other machines.
@@ -1227,27 +1442,40 @@ func (s *setup) open() bool {
 	return err == nil && !isLoopback(host)
 }
 
+// dnsAt is where the server answers DNS queries, for somebody to read.
+func (s *setup) dnsAt() string {
+	if at := shownListen(s.dnsListen()); at != allAddresses {
+		return at
+	}
+	return "every address of this machine, port 53"
+}
+
 // interfaceAt is where a browser finds the interface.
 func (s *setup) interfaceAt() string {
-	if s.open() && strings.HasPrefix(s.server, "http://") && len(s.addresses) > 0 {
+	at := s.server
+	if s.open() && strings.HasPrefix(at, "http://") && len(s.addresses) > 0 {
 		if _, port, err := net.SplitHostPort(s.after("api.listen", s.cfg.APIListen.Value)); err == nil {
-			return "https://" + net.JoinHostPort(s.addresses[0].Addr().String(), port)
+			at = "https://" + net.JoinHostPort(s.addresses[0].Addr().String(), port)
 		}
 	}
-	return s.server
+	if s.proxied {
+		_, at, _ = strings.Cut(at, "://")
+		return "through your reverse proxy, in front of " + at
+	}
+	return at
 }
 
 // ports are what other machines need to reach.
 func (s *setup) ports() string {
 	_, dns, _ := net.SplitHostPort(s.dnsListen()) //nolint:errcheck // it was checked when it was answered
-	list := []string{dns + "/udp", dns + "/tcp"}
+	list := dns + "/udp, " + dns + "/tcp"
 	if s.open() {
 		_, port, _ := net.SplitHostPort(s.after("api.listen", s.cfg.APIListen.Value)) //nolint:errcheck // as above
-		list = append(list, port+"/tcp")
+		list += ", " + port + "/tcp"
 	}
 	if at := s.after("cluster.advertise", ""); at != "" {
 		_, port, _ := net.SplitHostPort(at) //nolint:errcheck // as above
-		list = append(list, port+"/tcp from the other members")
+		list += ", and " + port + "/tcp in the cluster"
 	}
-	return strings.Join(list, ", ")
+	return list
 }

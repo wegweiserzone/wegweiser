@@ -163,7 +163,7 @@ func loginWithToken(ctx context.Context, opts *options, server string) (*heldSes
 	if err := checkCredentialTransport(server, "a token"); err != nil {
 		return nil, err
 	}
-	token, err := newPrompter(opts).secret(ctx, "API token for "+server+": ")
+	token, err := newPrompter(opts).secret(ctx, "API token for "+server+", "+staysHidden+": ")
 	if err != nil {
 		return nil, err
 	}
