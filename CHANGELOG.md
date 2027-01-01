@@ -118,6 +118,8 @@ public API is unstable and may change without a deprecation period.
   long as the changes went on, it was shown in the state it was last found in.
 - A secondary whose clock is off can check the signature of the refusal that tells it so, `BADTIME`, and
   says that the clock is the cause. The signature left out that of the request.
+- A signed answer over UDP is never larger than what the client takes. With a long key name or
+  `hmac-sha512` it could be, and where such a packet is dropped on the way no answer came at all.
 
 #### CLI
 

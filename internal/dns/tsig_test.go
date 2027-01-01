@@ -559,3 +559,63 @@ func TestVerifyingASignatureLeavesTheQueryAlone(t *testing.T) {
 		t.Error("checking the signature rewrote the query")
 	}
 }
+
+// A signature takes room as well, and a long key name or a long MAC a lot of
+// it. What a client said it takes holds for the signed answer.
+func TestASignedAnswerFitsTheClient(t *testing.T) {
+	t.Parallel()
+
+	key := testKey("a-rather-long-name-for-the-key-of-the-secondary.transfer.keys.example.com.", zone.HMACSHA512)
+	lines := make([]string, 0, 210)
+	for i := range 200 {
+		lines = append(lines, fmt.Sprintf("many.example.com. 300 IN A 192.0.2.%d", i))
+	}
+	for i := range 10 {
+		lines = append(lines, fmt.Sprintf("few.example.com. 300 IN A 192.0.2.%d", i))
+	}
+	s := startServer(t, build(t, newZone(t, "example.com."), lines...), Config{Keys: ring(key)})
+
+	for _, tc := range []struct {
+		name    string
+		edns    uint16
+		answers bool
+		cut     bool
+	}{
+		{"many.example.com.", 0, false, true},
+		{"many.example.com.", 512, false, true},
+		{"many.example.com.", 1232, true, true},
+		// What fits with its signature is not cut off over a guess at the room.
+		{"few.example.com.", 0, true, false},
+	} {
+		t.Run(fmt.Sprintf("%s in %d", tc.name, tc.edns), func(t *testing.T) {
+			t.Parallel()
+			m := new(wire.Msg)
+			m.SetQuestion(tc.name, wire.TypeA)
+			m.Id = queryID
+			if tc.edns > 0 {
+				m.SetEdns0(tc.edns, false)
+			}
+			m.SetTsig(key.Name.String(), key.Algorithm.String(), tsigFudge, time.Now().Unix())
+			query, requestMAC, err := wire.TsigGenerate(m, key.base64Secret(), "", false)
+			if err != nil {
+				t.Fatalf("sign the query: %v", err)
+			}
+			raw := askUDP(t, s.Addr().String(), query)
+			got := parse(t, raw)
+
+			if limit := max(int(tc.edns), wire.MinMsgSize); len(raw) > limit {
+				t.Errorf("the answer is %d octets, and the client takes %d", len(raw), limit)
+			}
+			if got.Truncated != tc.cut || len(got.Answer) > 0 != tc.answers || got.Rcode != wire.RcodeSuccess {
+				t.Errorf("%d answers, truncated %v, %s; want answers %v, truncated %v, NOERROR",
+					len(got.Answer), got.Truncated, wire.RcodeToString[got.Rcode], tc.answers, tc.cut)
+			}
+			if len(got.Question) != 1 || (got.IsEdns0() != nil) != (tc.edns > 0) {
+				t.Errorf("it carries %d questions and the OPT %v", len(got.Question), got.IsEdns0())
+			}
+			if verr := wire.TsigVerify(slices.Clone(raw), key.base64Secret(), requestMAC, false); verr != nil {
+				t.Errorf("the answer does not verify: %v", verr)
+			}
+		})
+	}
+}

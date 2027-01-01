@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -413,6 +414,17 @@ func hasUpper(s string) bool {
 	return false
 }
 
+// askAgainOverTCP cuts the response down to what RFC 8945 §5.3 leaves of one
+// that has no room for its signature: the question, and NOERROR with TC set. An
+// OPT stays, since a query that brought one is owed one (RFC 6891 §6.1.1).
+func (r *Responder) askAgainOverTCP() {
+	r.resp.Rcode, r.resp.Truncated = wire.RcodeSuccess, true
+	r.resp.Answer, r.resp.Ns = r.resp.Answer[:0], r.resp.Ns[:0]
+	r.resp.Extra = slices.DeleteFunc(r.resp.Extra, func(rr wire.RR) bool {
+		return rr.Header().Rrtype != wire.TypeOPT
+	})
+}
+
 // finish attaches EDNS0 where the query asked for it, cuts the response down to
 // what the transport carries, and packs it.
 func (r *Responder) finish(reqOPT *wire.OPT, tr Transport, out []byte) ([]byte, error) {
@@ -473,9 +485,17 @@ func (r *Responder) finish(reqOPT *wire.OPT, tr Transport, out []byte) ([]byte, 
 	if r.signer != nil {
 		// A signature is not itself something to truncate, so the room it needs
 		// comes off the budget before the sections are cut to fit.
-		budget -= tsigReserve
+		budget -= r.signer.room()
 	}
 	r.resp.Truncate(budget)
+	// Truncate takes no budget below the 512 octets every client has room for, and
+	// does not compress what fits in that.
+	if r.signer != nil && r.resp.Len() > budget {
+		r.resp.Compress = true
+		if r.resp.Len() > budget {
+			r.askAgainOverTCP()
+		}
+	}
 
 	if r.signer != nil {
 		signed, serr := r.signer.sign(&r.resp)

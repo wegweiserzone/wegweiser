@@ -17,12 +17,6 @@ import (
 // implementation uses.
 const tsigFudge = 300
 
-// tsigReserve is the room a signature takes in a response, in octets: a key
-// name, an algorithm name, the timers and a 32 octet MAC. Rounded up, and
-// taken off the budget before truncation because a TSIG is not itself
-// something to truncate.
-const tsigReserve = 160
-
 // TSIGKey is what signing and verifying need, and nothing else.
 //
 // The query path may not reach the database (invariant 2), so the wiring
@@ -160,6 +154,12 @@ type tsigSigner struct {
 	// sent is whether the first message has gone. From the second on only the
 	// timers are covered rather than every TSIG variable (RFC 8945 §5.3.1).
 	sent bool
+}
+
+// room is how many octets the record takes that sign appends: both names, 26 of
+// fixed length, and a MAC as long as the secret is to be (RFC 8945 §4.2, §8).
+func (s *tsigSigner) room() int {
+	return s.key.Name.WireLen() + len(s.key.Algorithm) + 1 + 26 + s.key.Algorithm.SecretBytes()
 }
 
 // sign packs a message with a TSIG record appended.
