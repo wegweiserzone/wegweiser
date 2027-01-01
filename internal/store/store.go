@@ -173,6 +173,11 @@ type Reader interface {
 // nothing writes outside a transaction. Methods taking a pointer write back the
 // timestamps the store owns.
 type Writer interface {
+	// StampAs is the time the rest of this transaction stores as its own, in place
+	// of the store's clock. Every member of a cluster carries out a change, each
+	// at another moment, and what it stores has to be the same.
+	StampAs(at time.Time)
+
 	// CreateZone stores a new zone. It returns [ErrConflict] if the apex is
 	// already taken.
 	CreateZone(ctx context.Context, z *zone.Zone) error

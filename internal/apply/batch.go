@@ -184,7 +184,11 @@ func (b *Batch) validate(ctx context.Context, tx store.Tx) error {
 // follower has to be unable to disagree with the node that planned the change,
 // so everything that could be objected to was objected to by [Batch.planned].
 func (b *Batch) write(ctx context.Context, tx store.Tx) error {
-	// First, so that anything below reading a setting reads the one this batch
+	if len(b.Commits) > 0 {
+		tx.StampAs(b.Commits[0].CreatedAt)
+	}
+
+	// Next, so that anything below reading a setting reads the one this batch
 	// carries. Nothing does today, and the day something does it should not
 	// depend on where in this function it sits.
 	for _, c := range b.Settings {

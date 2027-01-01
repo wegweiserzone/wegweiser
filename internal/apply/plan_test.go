@@ -1,13 +1,17 @@
 package apply_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wegweiserzone/wegweiser/internal/apply"
 	"github.com/wegweiserzone/wegweiser/internal/journal"
+	"github.com/wegweiserzone/wegweiser/internal/store/sqlite"
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
 
@@ -408,6 +412,90 @@ func TestAReplicatedBatchRecordsWhereItCameFrom(t *testing.T) {
 	}
 	if got := f.index(); got != 7 {
 		t.Errorf("index = %d after a batch that was never replicated, want 7", got)
+	}
+}
+
+// Each member carries an entry out at a moment of its own, and one that was away
+// does so days later. What they hold is the same for all that (D24).
+func TestEveryMemberStoresTheSameTimes(t *testing.T) {
+	t.Parallel()
+
+	type member struct {
+		*sqlite.Store
+		*apply.Applier
+	}
+	start := func(clock time.Time) member {
+		now := func() time.Time {
+			clock = clock.Add(time.Second)
+			return clock
+		}
+		s, err := sqlite.Open(t.Context(), sqlite.Options{Path: filepath.Join(t.TempDir(), "weg.db"), Now: now})
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		t.Cleanup(func() {
+			if cerr := s.Close(); cerr != nil {
+				t.Errorf("Close: %v", cerr)
+			}
+		})
+		if merr := s.Migrate(t.Context()); merr != nil {
+			t.Fatalf("Migrate: %v", merr)
+		}
+		return member{s, newApplier(t, s, apply.Options{Now: now})}
+	}
+	began := time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
+	leader, away := start(began), start(began.AddDate(0, 0, 7))
+
+	index := apply.Index(0)
+	carryOut := func(b *apply.Batch, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("plan: %v", err)
+		}
+		entry, err := json.Marshal(b)
+		if err != nil {
+			t.Fatalf("encode: %v", err)
+		}
+		index++
+		for _, m := range []member{leader, away} {
+			var got apply.Batch
+			if err := json.Unmarshal(entry, &got); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if err := m.ApplyBatchAt(t.Context(), &got, index); err != nil {
+				t.Fatalf("ApplyBatchAt: %v", err)
+			}
+		}
+	}
+	holds := func(m member) string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := apply.WriteSnapshot(&out, apply.SnapshotHeader{Index: uint64(index), Writer: apply.WriterStore},
+			m.ExportReplicated(t.Context())); err != nil {
+			t.Fatalf("WriteSnapshot: %v", err)
+		}
+		return out.String()
+	}
+
+	z := newZone(t, "example.com.")
+	ns, err := zone.NewRecord(z.ID, z.Name, zone.ClassIN, zone.TypeNS, 3600, "ns1.example.com.")
+	if err != nil {
+		t.Fatalf("NewRecord: %v", err)
+	}
+	b, _, err := leader.PlanCreateZone(t.Context(), z, []zone.Record{ns}, testMeta())
+	carryOut(b, err)
+	www, err := zone.NewRecord(z.ID, zone.MustParseName("www.example.com."), zone.ClassIN, zone.TypeA, 300, "192.0.2.1")
+	if err != nil {
+		t.Fatalf("NewRecord: %v", err)
+	}
+	b, _, err = leader.Plan(t.Context(), apply.Command{
+		ZoneID: z.ID, Kind: journal.KindEdit, Source: journal.SourceAPI,
+		Ops: []apply.RecordOp{{Action: apply.ActionAdd, Record: &www}},
+	})
+	carryOut(b, err)
+
+	if one, two := holds(leader), holds(away); one != two {
+		t.Errorf("the members hold\n%s\nand\n%s", one, two)
 	}
 }
 

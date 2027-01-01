@@ -38,6 +38,7 @@ type reader struct {
 // txn implements [store.Tx] by adding the write side to the read side.
 type txn struct {
 	reader
+	at time.Time // see [txn.StampAs]
 }
 
 // Update runs fn inside one write transaction on the single write connection.
@@ -212,10 +213,20 @@ func oneRow(res sql.Result, err error, what string, which any) error {
 	}
 }
 
-// stamp is the current time at the resolution the database stores.
+// StampAs implements [store.Writer].
+func (t *txn) StampAs(at time.Time) { t.at = at }
+
+// stamp is the current time, or the one given to [txn.StampAs], at the
+// resolution the database stores.
 //
 // Timestamps are written back into the caller's struct, and a nanosecond value
 // there would never equal the millisecond value any later read produces —
 // making "what I stored is what I get back" false in a way that only shows up
 // in a comparison.
-func (t *txn) stamp() time.Time { return fromMillis(t.now().UnixMilli()) }
+func (t *txn) stamp() time.Time {
+	at := t.at
+	if at.IsZero() {
+		at = t.now()
+	}
+	return fromMillis(at.UnixMilli())
+}

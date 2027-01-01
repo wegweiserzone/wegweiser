@@ -138,6 +138,9 @@ public API is unstable and may change without a deprecation period.
 - An address at a wildcard, as in `*.example.com. A 192.0.2.10`, no longer gets a reverse entry. It was
   answered in reverse as `*.example.com.`, and a host with the same address got no entry of its own. An
   entry made before goes once its address record is changed or deleted.
+- Every member of a cluster has the same dates for when a zone or a record was made and last changed: those
+  of the change. Each took its own clock, and one that had been away dated what it caught up on to its
+  return.
 
 #### CLI
 
