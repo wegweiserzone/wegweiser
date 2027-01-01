@@ -399,6 +399,7 @@ func TestProbeAsksAboutAZoneThatKeepsChanging(t *testing.T) {
 		Floor:     time.Hour,
 	})
 	waitFor(t, "a question between the changes", func() bool {
+		time.Sleep(20 * time.Millisecond) // for the prober to get a turn
 		p.Notified(NotifyEvent{Zone: z.Name, Target: sec.addr, Outcome: NotifyAnswered})
 		return sec.questions() > 0
 	})

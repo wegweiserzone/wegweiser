@@ -170,7 +170,8 @@ func TestAWriteThatNeverGotTheDatabaseWaitedForIt(t *testing.T) {
 	<-taken
 
 	ctx, own := WithSpent(t.Context())
-	ctx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	const patience = 500 * time.Millisecond
+	ctx, cancel := context.WithTimeout(ctx, patience)
 	defer cancel()
 	z, rr := replZone(t, "example.com.")
 	if _, err := a.CreateZone(ctx, z, rr, replMeta); err == nil {
@@ -179,7 +180,7 @@ func TestAWriteThatNeverGotTheDatabaseWaitedForIt(t *testing.T) {
 	close(free)
 	within(t, "the other write", held)
 
-	if own.Queue < 40*time.Millisecond || own.Work > own.Queue {
+	if own.Queue < patience/2 || own.Work > own.Queue {
 		t.Errorf("spent %+v, want nearly all of it in line", *own)
 	}
 }

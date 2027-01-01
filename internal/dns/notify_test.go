@@ -369,7 +369,9 @@ func TestNotifyReportsWhatBecameOfIt(t *testing.T) {
 	})
 
 	n.Notify(snap, z.Name)
-	waitFor(t, "both secondaries are done with", func() bool { return outstanding(n) == 0 })
+	waitFor(t, "both secondaries are done with", func() bool {
+		return outstanding(n) == 0 && seen.count(NotifyAnswered)+seen.count(NotifyAbandoned) >= 2
+	})
 
 	if got := seen.count(NotifyAnswered); got != 1 {
 		t.Errorf("%d secondaries answered, want one", got)
