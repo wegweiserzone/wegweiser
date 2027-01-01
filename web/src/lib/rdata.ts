@@ -15,6 +15,8 @@ export interface Part {
    * should have to think about.
    */
   quoted?: boolean;
+  /** Any number of such strings in a row, which are read as one text. */
+  several?: boolean;
   /** Suggestions, when the part has a small set of usual values. */
   options?: string[];
   /**
@@ -143,6 +145,7 @@ export const shapes: Record<string, Shape> = {
         hint: "Written as you mean it; the quoting is added.",
         placeholder: "v=spf1 mx -all",
         quoted: true,
+        several: true,
       },
     ],
     example: '"v=spf1 mx -all"',
@@ -154,6 +157,7 @@ export const shapes: Record<string, Shape> = {
         hint: "Written as you mean it; the quoting is added.",
         placeholder: "v=spf1 mx -all",
         quoted: true,
+        several: true,
       },
     ],
     example: '"v=spf1 mx -all"',
@@ -238,13 +242,28 @@ export function shapeOf(type: string): Shape | undefined {
   return shapes[type.toUpperCase()];
 }
 
+/** A character-string holds this many octets (RFC 1035 §3.3). */
+const longestString = 255;
+
 /**
- * quote wraps a character-string the way the presentation format wants it.
+ * quote writes a text the way the server writes it back: what is not printable
+ * ASCII as the number of its octet, and a long one as several strings, where
+ * the type has room for them.
  */
-function quote(value: string): string {
+function quote(value: string, several = false): string {
   const text = value.trim();
   if (text.startsWith('"') && text.endsWith('"') && text.length >= 2) return text;
-  return `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  const octets = Array.from(new TextEncoder().encode(text), (octet) => {
+    const char = String.fromCharCode(octet);
+    if (char === '"' || char === "\\") return `\\${char}`;
+    return octet < 32 || octet > 126 ? `\\${String(octet).padStart(3, "0")}` : char;
+  });
+  const strings: string[] = [];
+  const length = several ? longestString : octets.length;
+  for (let i = 0; i < octets.length; i += length) {
+    strings.push(`"${octets.slice(i, i + length).join("")}"`);
+  }
+  return strings.join(" ");
 }
 
 /** assemble turns the parts back into one line of presentation format. */
@@ -253,42 +272,57 @@ export function assemble(shape: Shape, values: string[]): string {
     .map((part, i) => {
       const value = (values[i] ?? "").trim();
       if (!value) return "";
-      return part.quoted ? quote(value) : value;
+      return part.quoted ? quote(value, part.several) : value;
     })
     .filter((piece) => piece !== "")
     .join(" ");
 }
 
+/** One string in quotes, with whatever is escaped inside it. */
+const string = String.raw`"(?:[^"\\]|\\.)*"`;
+const firstWord = new RegExp(`^(?:${string}|\\S+)`);
+const onlyStrings = new RegExp(`^${string}(?:\\s+${string})*$`);
+
 /**
- * disassemble splits a line back into the parts, for editing.
+ * disassemble splits a line back into the parts, for editing. It returns
+ * nothing where the parts would not put the same line together again: an edit
+ * to one of them would change what nobody touched.
  */
-export function disassemble(shape: Shape, data: string): string[] {
+export function disassemble(shape: Shape, data: string): string[] | undefined {
+  const line = data.trim();
+  let rest = line;
   const values: string[] = [];
-  let rest = data.trim();
-
-  shape.parts.forEach((part, i) => {
+  for (const [i, part] of shape.parts.entries()) {
     const last = i === shape.parts.length - 1;
-    if (last) {
-      values.push(part.quoted ? unquote(rest) : rest);
-      rest = "";
-      return;
-    }
-    const space = rest.indexOf(" ");
-    if (space < 0) {
-      values.push(part.quoted ? unquote(rest) : rest);
-      rest = "";
-      return;
-    }
-    values.push(part.quoted ? unquote(rest.slice(0, space)) : rest.slice(0, space));
-    rest = rest.slice(space + 1).trimStart();
-  });
-
+    const word = last ? rest : (rest.match(firstWord)?.[0] ?? "");
+    rest = rest.slice(word.length).trimStart();
+    const value = part.quoted ? unquote(word) : word;
+    if (value === undefined) return undefined;
+    values.push(value);
+  }
+  // Without either of these it is a line somebody is typing, not one the
+  // server wrote, and the parts are free to add the quotes.
+  if (/["\\]/.test(line) && assemble(shape, values) !== line) return undefined;
   return values;
 }
 
-/** unquote is quote's opposite, for showing a stored value in a field. */
-function unquote(value: string): string {
-  const text = value.trim();
-  if (!text.startsWith('"') || !text.endsWith('"') || text.length < 2) return text;
-  return text.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+/**
+ * unquote is quote's opposite, for showing a stored value in a field. It
+ * returns nothing for what a field cannot show: octets that are no text, and
+ * control characters, which an input drops without a word.
+ */
+function unquote(value: string): string | undefined {
+  if (!/["\\]/.test(value)) return value;
+  if (!onlyStrings.test(value)) return undefined;
+  const octets = (value.match(new RegExp(string, "g")) ?? []).flatMap((quoted) =>
+    Array.from(quoted.slice(1, -1).matchAll(/\\(\d{3})|\\?([^])/gu)).flatMap(([, code, char]) =>
+      code ? [Number(code)] : Array.from(new TextEncoder().encode(char)),
+    ),
+  );
+  if (octets.some((octet) => octet < 32 || octet === 127 || octet > 255)) return undefined;
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(new Uint8Array(octets));
+  } catch {
+    return undefined;
+  }
 }

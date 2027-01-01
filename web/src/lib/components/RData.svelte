@@ -23,6 +23,15 @@
   /** Whether the person asked for the line itself rather than the parts. */
   let raw = $state(false);
 
+  /** Whether the parts can show the value and give it back unchanged. */
+  const fits = $derived(!shape || disassemble(shape, value) !== undefined);
+
+  /**
+   * Set once a value came that does not fit. It stays until somebody asks for
+   * the parts, or the line would turn into them under the cursor.
+   */
+  let whole = $state(false);
+
   /** The parts, kept separately so an empty one does not lose its place. */
   let parts = $state<string[]>([]);
 
@@ -40,10 +49,12 @@
   let lastValue = $state("");
   $effect(() => {
     if (type === lastType && value === lastValue) return;
+    if (type !== lastType) whole = false;
     lastType = type;
     lastValue = value;
-    parts = shape ? disassemble(shape, value) : [];
+    parts = (shape && disassemble(shape, value)) ?? [];
     left = [];
+    if (!fits) whole = true;
   });
 
   function edit(index: number, next: string) {
@@ -56,7 +67,7 @@
   const preview = $derived(value.trim());
 
   const problems = $derived(
-    shape && !raw
+    shape && !raw && !whole
       ? shape.parts.map((part, i) => {
           const typed = (parts[i] ?? "").trim();
           return left[i] && typed && part.check ? part.check(typed) : undefined;
@@ -69,7 +80,7 @@
   });
 </script>
 
-{#if shape && !raw}
+{#if shape && !raw && !whole}
   <div class="flex flex-col gap-3">
     <div class="grid gap-3 {shape.parts.length > 2 ? 'sm:grid-cols-2' : ''}">
       {#each shape.parts as part, i (part.label)}
@@ -140,13 +151,15 @@
       placeholder={shape?.example ?? "in presentation format"}
       autocomplete="off"
       spellcheck={false}
-      hint="In presentation format, the way a zonefile writes it."
+      hint={fits
+        ? "In presentation format, the way a zonefile writes it."
+        : "The fields cannot show all of this value, so it is one line here, the way a zonefile writes it."}
     />
-    {#if shape}
+    {#if shape && fits}
       <button
         type="button"
         onclick={() => {
-          raw = false;
+          raw = whole = false;
           lastValue = "";
         }}
         {disabled}

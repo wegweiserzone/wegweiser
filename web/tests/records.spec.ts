@@ -4,6 +4,8 @@
 
 import { request } from "@playwright/test";
 
+import { assemble, disassemble, shapes } from "#lib/rdata.ts";
+
 import { expect, meanwhile, reset, seed, signIn, test } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
@@ -14,9 +16,11 @@ const at = (base: string, apex: string) => `${base}/zones/${encodeURIComponent(a
 // The suite shares one server, so this file says what it starts from: a
 // forward zone, and the reverse zone for one of the two networks used below —
 // so both "the PTR was written" and "there is no zone for it" are reachable.
+let example: string;
+
 test.beforeAll(async ({ server }) => {
   await reset(server);
-  await seed(server, "POST", "/zones", { name: "example.com", defaultTtl: 3600 });
+  example = String((await seed(server, "POST", "/zones", { name: "example.com", defaultTtl: 3600 })).id);
   await seed(server, "POST", "/zones", { name: "0.168.192.in-addr.arpa" });
 });
 
@@ -253,6 +257,69 @@ test("editing an existing record opens it as its parts", async ({ page, server }
   await page.getByLabel("Port").fill("5061");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("cell", { name: "10 60 5061 pbx.example.com." })).toBeVisible();
+});
+
+test("the parts give back the line they came from, or are not offered", () => {
+  const long = `v=DKIM1; k=rsa; p=${"A".repeat(400)}`;
+  for (const [type, line, parts] of [
+    ["TXT", `"${long.slice(0, 255)}" "${long.slice(255)}"`, [long]],
+    ["TXT", String.raw`"gr\195\188n \"and\" a \\"`, ['grün "and" a \\']],
+    ["HINFO", '"Intel Xeon" "Debian GNU/Linux"', ["Intel Xeon", "Debian GNU/Linux"]],
+    ["CAA", '0 issue "ca.example; account=1"', ["0", "issue", "ca.example; account=1"]],
+    ["HTTPS", '1 . alpn="h2,h3" port="8443"', ["1", ".", 'alpn="h2,h3" port="8443"']],
+    ["MX", "10 mail.example.com.", ["10", "mail.example.com."]],
+  ] as const) {
+    const shape = shapes[type]!;
+    expect(disassemble(shape, line), line).toEqual(parts);
+    expect(assemble(shape, [...parts]), line).toBe(line);
+  }
+
+  // Two strings that are not one cut at the limit, octets that are no text, a
+  // line break, a space at the end, nothing at all, and quotes of the text's own.
+  for (const line of ['"one" "two"', String.raw`"\255"`, String.raw`"a\010b"`, '"a "', '""', String.raw`"\"a\""`]) {
+    expect(disassemble(shapes.TXT!, line), line).toBeUndefined();
+  }
+  // A line without quotes is one somebody typed, and the field adds them.
+  expect(disassemble(shapes.TXT!, "v=spf1 mx -all")).toEqual(["v=spf1 mx -all"]);
+});
+
+test("a long text is edited without its seams", async ({ page, server }) => {
+  const long = `v=DKIM1; k=rsa; p=${"A".repeat(400)}`;
+  await seed(server, "POST", `/zones/${example}/records`, {
+    name: "key._domainkey.example.com.",
+    type: "TXT",
+    data: `"${long}"`,
+  });
+  await signIn(page, server);
+  await page.goto(at(server.url, "example.com."));
+
+  await page.getByRole("button", { name: /^Edit key\._domainkey/ }).click();
+  await expect(page.getByLabel("Text")).toHaveValue(long);
+  await page.getByLabel("Text").fill(`${long}B`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const now = `${long}B`;
+  await expect(
+    page.getByRole("cell", { name: `"${now.slice(0, 255)}" "${now.slice(255)}"` }),
+  ).toBeVisible();
+});
+
+test("a text the field cannot show whole is edited as its line", async ({ page, server }) => {
+  await seed(server, "POST", `/zones/${example}/records`, {
+    name: "parts.example.com.",
+    type: "TXT",
+    data: '"one" "two"',
+  });
+  await signIn(page, server);
+  await page.goto(at(server.url, "example.com."));
+
+  await page.getByRole("button", { name: /^Edit parts\.example/ }).click();
+  await expect(page.getByLabel("Data", { exact: true })).toHaveValue('"one" "two"');
+  await expect(page.getByText("The fields cannot show all of this value")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to the fields" })).toHaveCount(0);
+
+  await page.getByLabel("Data", { exact: true }).fill('"one" "three"');
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("cell", { name: '"one" "three"' })).toBeVisible();
 });
 
 // A type this interface has never heard of still works, which is the case that

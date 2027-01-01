@@ -125,6 +125,9 @@ public API is unstable and may change without a deprecation period.
 
 - In a window lower than its list of sections, the rail on the left scrolls. Its foot with the way
   to sign out used to be cut off, and a jump to a part of *Settings* pushed the whole page up.
+- A `TXT` record longer than 255 characters, such as a DKIM key, or one with characters outside ASCII
+  can be edited in its field. An edit used to leave quotation marks in the middle of the text. A value
+  the fields cannot show in full is edited as one line.
 
 ## [0.17.0] - 2026-12-31
 
