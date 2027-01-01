@@ -340,6 +340,84 @@ func TestDeleteZone(t *testing.T) {
 	})
 }
 
+// A secondary takes only what is newer than the copy it holds, and the one it
+// kept of a deleted zone is at the serial that zone ended at (RFC 1982 §3.2).
+func TestAZoneCreatedAgainIsNewerThanTheOneBefore(t *testing.T) {
+	t.Parallel()
+
+	// gone deletes the fixture's zone and returns the serial it ended at.
+	gone := func(f *fixture) zone.Serial {
+		f.t.Helper()
+		for _, n := range []string{"a", "b", "c"} {
+			f.add(n)
+		}
+		res, err := f.a.DeleteZone(f.t.Context(), f.z.ID, testMeta())
+		if err != nil {
+			f.t.Fatalf("DeleteZone: %v", err)
+		}
+		return res.Commit().SerialTo
+	}
+	create := func(f *fixture, apex string, serial zone.Serial, more ...zone.Record) *zone.Zone {
+		f.t.Helper()
+		z := newZone(f.t, apex)
+		z.SOA.Serial = serial
+		res, err := f.a.CreateZone(f.t.Context(), z,
+			append([]zone.Record{apexNS(f.t, z, "ns1.example.net.")}, more...), testMeta())
+		if err != nil {
+			f.t.Fatalf("CreateZone(%s): %v", apex, err)
+		}
+		if got := res.Commit().SerialTo; got != z.SOA.Serial || got != f.stored(z).SOA.Serial {
+			f.t.Errorf("the commit says %s, the caller is told %s, and the zone is at %s",
+				got, z.SOA.Serial, f.stored(z).SOA.Serial)
+		}
+		return z
+	}
+
+	t.Run("it goes on from there, every time", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		last := gone(f)
+		z := create(f, "example.com.", zone.NewSerial(1))
+		if z.SOA.Serial != last.Next() {
+			t.Errorf("the zone ended at %s and came back at %s, want %s", last, z.SOA.Serial, last.Next())
+		}
+		f.z = z
+		last = gone(f)
+		if z = create(f, "example.com.", zone.NewSerial(1)); z.SOA.Serial != last.Next() {
+			t.Errorf("the second time it ended at %s and came back at %s, want %s", last, z.SOA.Serial, last.Next())
+		}
+	})
+
+	t.Run("a serial that is newer is kept", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		gone(f)
+		want := zone.NewSerial(2027010101)
+		if z := create(f, "example.com.", want); z.SOA.Serial != want {
+			t.Errorf("the zone came back at %s, want the %s it was given", z.SOA.Serial, want)
+		}
+	})
+
+	// The zone above held a record at the name, and is no zone of that name.
+	t.Run("a zone that is new starts where it is told", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		above := newZone(t, "example.org.")
+		cut, err := zone.NewRecord(above.ID, zone.MustParseName("sub.example.org."), zone.ClassIN, zone.TypeNS, 3600, "ns1.example.net.")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if z := create(f, "example.org.", zone.NewSerial(50), cut); z != nil {
+			if _, err := f.a.DeleteZone(t.Context(), z.ID, testMeta()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if z := create(f, "sub.example.org.", zone.NewSerial(1)); z.SOA.Serial != zone.NewSerial(1) {
+			t.Errorf("a zone nobody had before starts at %s, want 1", z.SOA.Serial)
+		}
+	})
+}
+
 // stored is a zone as the store holds it.
 func (f *fixture) stored(z *zone.Zone) *zone.Zone {
 	f.t.Helper()

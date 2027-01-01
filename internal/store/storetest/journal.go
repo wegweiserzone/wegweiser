@@ -229,6 +229,27 @@ func testJournal(t *testing.T, open Open) {
 		}
 	})
 
+	t.Run("listing what happened to the zones of one name", func(t *testing.T) {
+		t.Parallel()
+		s := open(t)
+		sub := createZone(t, s, "sub.example.com.")
+		made := newCommit(sub, 1, journal.KindEdit, event(0, journal.OpAdd, "sub.example.com.", zone.TypeTXT, `"x"`))
+		// The zone above holds a record at the same name.
+		above := newCommit(createZone(t, s, "example.com."), 1, journal.KindEdit,
+			event(0, journal.OpAdd, "sub.example.com.", zone.TypeNS, "ns1.example.com."))
+		for _, c := range []*journal.Commit{made, above} {
+			mustUpdate(t, s, func(tx store.Tx) error { return tx.AppendCommit(ctxOf(t), c) })
+		}
+
+		page, err := s.ListCommits(ctxOf(t), store.CommitFilter{Name: sub.Name, ZoneName: sub.Name})
+		if err != nil {
+			t.Fatalf("ListCommits: %v", err)
+		}
+		if len(page.Items) != 1 || page.Items[0].ID != made.ID {
+			t.Errorf("the zones called %s have the commits %v, want the one commit %s", sub.Name, page.Items, made.ID)
+		}
+	})
+
 	t.Run("the commit that led to a serial", func(t *testing.T) {
 		t.Parallel()
 		s := open(t)

@@ -36,6 +36,9 @@ public API is unstable and may change without a deprecation period.
   raises the finding that the API is failing. In the metrics it has the code 499. One that runs out of
   time, which is mostly a change waiting behind a large import, is answered with a 503 that says so
   instead of a 500.
+- A zone that is deleted and then created or imported again goes on from the serial it ended at, unless
+  the serial it is given is newer. It used to start at 1, and secondaries that still had the old copy
+  took no notice of the new one.
 - An `AAAA` record that holds an IPv4 address, such as `::ffff:192.0.2.1`, no longer keeps the
   reverse zone of that network from being filled.
 - The `ETag` after `POST /records/{recordId}/canonical` and `POST /zones/{zoneId}/reconcile` is the

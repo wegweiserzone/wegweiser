@@ -44,7 +44,8 @@ func (m Meta) Validate() error {
 //
 // The zone's own serial is where the journal starts counting. An import
 // therefore keeps the serial the zone already had elsewhere, which its
-// secondaries have seen; see docs/decisions/ D2.
+// secondaries have seen; see docs/decisions/ D2. Where this server had a zone of
+// that name before and got further with it, counting goes on from there instead.
 func (a *Applier) CreateZone(
 	ctx context.Context, z *zone.Zone, records []zone.Record, meta Meta,
 ) (*Result, error) {
@@ -146,6 +147,14 @@ func (a *Applier) PlanCreateZone(
 func (a *Applier) createZoneIn(
 	ctx context.Context, tx store.Tx, z *zone.Zone, records []zone.Record, meta Meta, res *Result,
 ) (*Batch, error) {
+	last, served, err := lastSerial(ctx, tx, z.Name)
+	if err != nil {
+		return nil, err
+	}
+	if served && !z.SOA.Serial.After(last) {
+		z.SOA.Serial = last.Next()
+	}
+
 	cs := &changeSet{}
 	ch := cs.in(z)
 	for i := range records {
@@ -153,8 +162,8 @@ func (a *Applier) createZoneIn(
 	}
 	// The zone is not in the store yet, so the automation works from the
 	// queued records. RFC 1034 §4.2.1 means there is always at least one.
-	if err := a.expandReverse(ctx, tx, cs, z, res); err != nil {
-		return nil, err
+	if xerr := a.expandReverse(ctx, tx, cs, z, res); xerr != nil {
+		return nil, xerr
 	}
 
 	b, err := a.plan(cs, z, journal.KindZoneCreate, nil, meta, true)
@@ -168,6 +177,31 @@ func (a *Applier) createZoneIn(
 	}
 	res.wrote(z, b)
 	return b, nil
+}
+
+// lastSerial returns the serial a deleted zone of this name ended at, if there
+// was one. Its secondaries may still hold that, and take nothing that is not
+// newer.
+func lastSerial(
+	ctx context.Context, r store.Reader, name zone.Name,
+) (last zone.Serial, served bool, err error) {
+	// The commit that deleted it touches no record, and the journal is indexed
+	// by the names of those. The one that created it does, at the apex.
+	created, err := r.ListCommits(ctx, store.CommitFilter{
+		Name: name, ZoneName: name, Kinds: []journal.Kind{journal.KindZoneCreate},
+		Paging: store.Paging{Limit: 1},
+	})
+	if err != nil || len(created.Items) == 0 {
+		return zone.Serial{}, false, err
+	}
+	deleted, err := r.ListCommits(ctx, store.CommitFilter{
+		ZoneID: created.Items[0].ZoneID, Kinds: []journal.Kind{journal.KindZoneDelete},
+		Paging: store.Paging{Limit: 1},
+	})
+	if err != nil || len(deleted.Items) == 0 {
+		return zone.Serial{}, false, err
+	}
+	return deleted.Items[0].SerialTo, true, nil
 }
 
 // UpdateZone replaces a zone's own settings, leaving its records alone.

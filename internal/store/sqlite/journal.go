@@ -84,6 +84,9 @@ func (r reader) ListCommits(ctx context.Context, f store.CommitFilter) (store.Pa
 		// EXISTS walked every commit in the journal to test each one.
 		w.add(`id IN (SELECT commit_id FROM journal_events WHERE name = ?)`, f.Name.String())
 	}
+	if !f.ZoneName.IsZero() {
+		w.add(`zone_name = ?`, f.ZoneName.String())
+	}
 
 	if f.SerialTo != nil {
 		w.add(`serial_to = ?`, int64(f.SerialTo.Uint32()))

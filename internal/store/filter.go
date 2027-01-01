@@ -111,6 +111,9 @@ type CommitFilter struct {
 	// Name selects the commits that added or removed a record owned by this
 	// name, which is the history of one name rather than of a zone.
 	Name zone.Name
+	// ZoneName selects the commits of every zone that has had this name, one
+	// that was deleted and created again among them.
+	ZoneName zone.Name
 	// SerialTo selects the commit of a zone that led to this serial.
 	SerialTo *zone.Serial
 }

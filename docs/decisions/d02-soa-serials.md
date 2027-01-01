@@ -23,7 +23,9 @@ Both obligations hold, and the second is met by something stronger than what is 
 above.
 
 Seeding is built, with the test this record names: `TestImportSeedsTheSerial` in
-`internal/apply`.
+`internal/apply`. It has one exception. Where this server held a zone of that name before, its
+secondaries may still have the copy from when it was deleted. A zone created or imported again
+goes on from the serial it ended at, unless the one it is given is newer.
 
 The comparison is not a `serial.Compare(a, b)` helper in `internal/journal`. It is
 `Serial.Compare`, a method on `zone.Serial` in `internal/zone`. There is no lint rule
