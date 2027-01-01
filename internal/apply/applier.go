@@ -142,6 +142,10 @@ type Result struct {
 	// Skipped are records an import left out because the zone could never
 	// answer with them. Empty for every other kind of change.
 	Skipped []Skipped
+
+	// Unmarked counts the records a rollback put back from history that does
+	// not say whether they were disabled or generated (D70).
+	Unmarked int
 }
 
 // Changed reports whether anything was written.

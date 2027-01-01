@@ -124,6 +124,9 @@ public API is unstable and may change without a deprecation period.
   them, and they went on answering with it. The first change to a zone after the upgrade reaches each
   secondary as the whole zone, which puts right what it holds. To have that at once, transfer the zone
   by hand, in BIND with `rndc retransfer`.
+- A rollback restores whether a record was disabled. One disabled since stayed disabled, and one
+  deleted while it was disabled came back and was answered with. History from before the upgrade does
+  not say which were disabled, so what was deleted there comes back enabled.
 
 #### Web
 

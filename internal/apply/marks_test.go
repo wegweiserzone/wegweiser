@@ -44,6 +44,19 @@ func (f *fixture) adding() apply.RecordOp {
 	return apply.RecordOp{Action: apply.ActionAdd, Record: f.record("www.example.com.", zone.TypeTXT, 300, `"x"`)}
 }
 
+func (f *fixture) deleting() apply.RecordOp {
+	return apply.RecordOp{Action: apply.ActionDelete, RecordID: f.txt().ID}
+}
+
+func (f *fixture) rollback(z *zone.Zone, to zone.Serial) *apply.Result {
+	f.t.Helper()
+	res, err := f.a.Rollback(f.t.Context(), z.ID, to, testMeta())
+	if err != nil {
+		f.t.Fatalf("Rollback to %s: %v", to, err)
+	}
+	return res
+}
+
 func TestTheJournalTellsADisabledRecordApart(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -67,6 +80,62 @@ func TestTheJournalTellsADisabledRecordApart(t *testing.T) {
 	if got := res.Commits[1].Events[0]; !got.Generated {
 		t.Errorf("%s is recorded as somebody's own, and the server generated it", got)
 	}
+}
+
+func TestRollbackRestoresWhetherARecordWasDisabled(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.mustApply(f.command(f.adding()))
+	enabled := f.serial()
+	f.mustApply(f.command(f.disabling(true)))
+	disabled := f.serial()
+
+	f.rollback(f.z, enabled)
+	if f.txt().Disabled {
+		t.Errorf("rolled back to serial %s, when the record was enabled, and it is disabled", enabled)
+	}
+	f.rollback(f.z, disabled)
+	if !f.txt().Disabled {
+		t.Errorf("rolled back to serial %s, when the record was disabled, and it is enabled", disabled)
+	}
+
+	f.mustApply(f.command(f.deleting()))
+	if res := f.rollback(f.z, disabled); !f.txt().Disabled || res.Unmarked != 0 {
+		t.Errorf("a record deleted while it was disabled came back with disabled %v, and %d of unknown state",
+			f.txt().Disabled, res.Unmarked)
+	}
+}
+
+// History from before the marks says of no record whether it was disabled.
+func TestRollbackIntoUnmarkedHistory(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a deleted record comes back enabled, and is counted", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		f.mustApply(f.command(f.adding()))
+		f.applyUnmarked(f.disabling(true))
+		target := f.serial()
+		f.applyUnmarked(f.deleting())
+
+		if res := f.rollback(f.z, target); f.txt().Disabled || res.Unmarked != 1 {
+			t.Errorf("the record came back with disabled %v, and %d of unknown state, want it enabled and one",
+				f.txt().Disabled, res.Unmarked)
+		}
+	})
+
+	t.Run("a record that is still there stays as it is", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		f.mustApply(f.command(f.adding()))
+		target := f.serial()
+		f.applyUnmarked(f.disabling(true))
+
+		if res := f.rollback(f.z, target); !f.txt().Disabled || res.Changed() {
+			t.Errorf("the record has disabled %v after a rollback that wrote %d commits, want it untouched",
+				f.txt().Disabled, len(res.Commits))
+		}
+	})
 }
 
 // What a secondary holds after a step without marks may be wrong, so a range

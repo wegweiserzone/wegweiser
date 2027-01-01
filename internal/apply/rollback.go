@@ -95,7 +95,7 @@ func (a *Applier) rollbackIn(
 
 	cs := &changeSet{}
 	ch := cs.in(z)
-	if uerr := a.undo(ctx, tx, ch, z, since); uerr != nil {
+	if uerr := a.undo(ctx, tx, ch, z, since, res); uerr != nil {
 		return nil, uerr
 	}
 	if xerr := a.expandReverse(ctx, tx, cs, z, res); xerr != nil {
@@ -210,11 +210,19 @@ type rdataKey struct {
 	rdata string
 }
 
+// firstChange is the first event of a range to touch a record, which is the one
+// that tells how the record stood before the range.
+type firstChange struct {
+	*journal.Event
+	// marked is [journal.Commit.Marked] of its commit.
+	marked bool
+}
+
 // undo works out what the zone held at the target and queues the difference.
 func (a *Applier) undo(
-	ctx context.Context, tx store.Tx, ch *changes, z *zone.Zone, since []*journal.Commit,
+	ctx context.Context, tx store.Tx, ch *changes, z *zone.Zone, since []*journal.Commit, res *Result,
 ) error {
-	at := make(map[rdataKey]*journal.Event)
+	at := make(map[rdataKey]firstChange)
 	var soaAt *journal.Event
 
 	for _, c := range since {
@@ -232,7 +240,7 @@ func (a *Applier) undo(
 			}
 			k := rdataKey{name: e.Name, class: e.Class, typ: e.Type, rdata: e.RData.String()}
 			if _, seen := at[k]; !seen {
-				at[k] = e
+				at[k] = firstChange{Event: e, marked: c.Marked}
 			}
 		}
 	}
@@ -263,7 +271,7 @@ func (a *Applier) undo(
 	}
 
 	for k, e := range at {
-		if err := undoOne(ch, z, k, e, current[k.name][k]); err != nil {
+		if err := undoOne(ch, z, k, e, current[k.name][k], res); err != nil {
 			return err
 		}
 	}
@@ -292,7 +300,9 @@ func (a *Applier) undoSOA(ch *changes, z *zone.Zone, soaAt *journal.Event) error
 }
 
 // undoOne queues whatever one record needs to be back as it was.
-func undoOne(ch *changes, z *zone.Zone, k rdataKey, e *journal.Event, cur *zone.Record) error {
+func undoOne(
+	ch *changes, z *zone.Zone, k rdataKey, e firstChange, cur *zone.Record, res *Result,
+) error {
 	// A record the automation owns is not this rollback's to move. It follows
 	// from the record it was generated from, and expandReverse puts it where
 	// that one now says it belongs.
@@ -316,16 +326,23 @@ func undoOne(ch *changes, z *zone.Zone, k rdataKey, e *journal.Event, cur *zone.
 				k.typ, k.name, err)
 		}
 		rec.ID = zone.RecordID(id.New())
+		rec.Disabled = e.Disabled
+		if !e.marked {
+			res.Unmarked++
+		}
 		ch.insert(&rec)
 		return nil
 	}
 
-	// Still there, but possibly not with the lifetime it had. A TTL change is
-	// recorded as a removal and an addition of the same record, so the removal
-	// this range starts with carries the TTL of the target.
-	if cur.TTL != e.TTL {
-		after := *cur
-		after.TTL = e.TTL
+	// Still there, but possibly with another lifetime, or disabled since. Either
+	// is recorded as a removal and an addition of the same record, so the removal
+	// this range starts with tells how it stood at the target.
+	after := *cur
+	after.TTL = e.TTL
+	if e.marked {
+		after.Disabled = e.Disabled
+	}
+	if after.TTL != cur.TTL || after.Disabled != cur.Disabled {
 		ch.update(cur, &after)
 	}
 	return nil
