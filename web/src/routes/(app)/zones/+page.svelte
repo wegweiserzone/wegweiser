@@ -19,6 +19,7 @@
   import Field from "#lib/components/Field.svelte";
   import Notice from "#lib/components/Notice.svelte";
   import Pager from "#lib/components/Pager.svelte";
+  import RecordWritten from "#lib/components/RecordWritten.svelte";
   import Table from "#lib/components/Table.svelte";
   import type { Column } from "#lib/components/Table.svelte";
 
@@ -557,6 +558,13 @@
               <li>{row.record} — {row.reason}</li>
             {/each}
           </ul>
+        </div>
+      {/if}
+
+      {#if imported.conflicts?.length}
+        <div class="flex flex-col gap-1.5">
+          <h3 class="text-sm font-medium text-ink-mute">Addresses that already have a name</h3>
+          <RecordWritten conflicts={imported.conflicts} />
         </div>
       {/if}
 

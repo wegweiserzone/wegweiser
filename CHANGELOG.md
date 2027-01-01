@@ -61,6 +61,8 @@ public API is unstable and may change without a deprecation period.
   differ only in upper and lower case they take the one that was typed, where they took the first.
 - Completing a command with Tab no longer waits for an answer nobody sees when the certificate of the
   server is not trusted yet. It suggests nothing until a command has asked about the certificate.
+- `weg zone import` and `weg zone reconcile` say which addresses already answer with another name and so
+  got no reverse entry. They left it out, and so did the import in the web interface.
 
 ## [0.18.0] - 2027-01-01
 

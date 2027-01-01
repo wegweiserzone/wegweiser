@@ -244,10 +244,8 @@ func printRecordChange(opts *options, changed recordChanged, past string) error 
 		if werr := printRemoved(w, changed.Removed); werr != nil {
 			return werr
 		}
-		for _, c := range changed.Conflicts {
-			if _, werr := fmt.Fprintf(w, "  %s\n", c); werr != nil {
-				return werr
-			}
+		if werr := printConflicts(w, changed.Conflicts); werr != nil {
+			return werr
 		}
 		for _, m := range changed.MissingZones {
 			if _, werr := fmt.Fprintf(w,
@@ -328,6 +326,17 @@ func listRemoved(in *[]gen.RemovedRecord) []recordRemoved {
 		out = append(out, recordRemoved{Zone: r.ZoneName, Name: r.Name, TTL: r.Ttl, Type: r.Type, Data: r.Data})
 	}
 	return out
+}
+
+// printConflicts says which addresses already answer with another name, and
+// what was done about it.
+func printConflicts(w io.Writer, conflicts []recordConflict) error {
+	for _, c := range conflicts {
+		if _, err := fmt.Fprintf(w, "  %s\n", c); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // printRemoved says what went with a record, the way generated says what came.

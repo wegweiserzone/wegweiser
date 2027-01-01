@@ -204,16 +204,14 @@ func runZoneReconcile(ctx context.Context, opts *options, f *clientFlags, name s
 	}
 
 	return opts.Printer().Print(resp.JSON200, func(w io.Writer) error {
-		if resp.JSON200.Commit == nil {
-			_, werr := fmt.Fprintf(w, "%s needed nothing.\n", z.Name)
+		said := z.Name + " needed nothing."
+		if commit := resp.JSON200.Commit; commit != nil {
+			said = fmt.Sprintf("%s: %s written, now at serial %d.",
+				z.Name, counted(len(deref(commit.Events, nil)), "entry"), commit.SerialTo)
+		}
+		if _, werr := fmt.Fprintln(w, said); werr != nil {
 			return werr
 		}
-		written := 0
-		if events := resp.JSON200.Commit.Events; events != nil {
-			written = len(*events)
-		}
-		_, werr := fmt.Fprintf(w, "%s: %s written, now at serial %d.\n",
-			z.Name, counted(written, "entry"), resp.JSON200.Commit.SerialTo)
-		return werr
+		return printConflicts(w, listConflicts(resp.JSON200.Conflicts))
 	})
 }

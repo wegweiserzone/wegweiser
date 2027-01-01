@@ -216,6 +216,35 @@ func TestZoneImportAndExport(t *testing.T) {
 	})
 }
 
+// D3: an address that already answers with another name is said, whichever
+// command came across it.
+func TestImportAndReconcileSayWhoHoldsAnAddress(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+
+	mustRun(t, srv, "zone", "create", "192.0.2.0/24")
+	mustRun(t, srv, "zone", "create", "one.example")
+	mustRun(t, srv, "record", "add", "one.example", "www", "A", "192.0.2.10")
+	const held = "192.0.2.10 already answers with www.one.example."
+
+	path := filepath.Join(t.TempDir(), "db.example.com")
+	writeFile(t, path, zonefileText)
+	if out := mustRun(t, srv, "zone", "import", path); !strings.Contains(out, held) {
+		t.Errorf("import said %q, want %q in it", out, held)
+	}
+	mustRun(t, srv, "zone", "delete", "example.com", "--yes")
+	var imported zoneImported
+	out := mustRun(t, srv, "zone", "import", path, "--output", "json")
+	if err := json.Unmarshal([]byte(out), &imported); err != nil || len(imported.Conflicts) != 1 {
+		t.Errorf("import said %s (%v), want the conflict in it", out, err)
+	}
+
+	if out := mustRun(t, srv, "zone", "reconcile", "192.0.2.0/24"); !strings.Contains(out, "needed nothing") ||
+		!strings.Contains(out, held) {
+		t.Errorf("reconcile said %q, want that nothing was needed and %q", out, held)
+	}
+}
+
 func TestZoneImportFromAPipe(t *testing.T) {
 	t.Parallel()
 	srv := newServer(t)

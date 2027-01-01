@@ -713,10 +713,8 @@ func runZoneRollback(
 				return werr
 			}
 		}
-		for _, c := range done.Conflicts {
-			if _, werr := fmt.Fprintf(w, "  %s\n", c); werr != nil {
-				return werr
-			}
+		if werr := printConflicts(w, done.Conflicts); werr != nil {
+			return werr
 		}
 		if n := done.StateUnknown; n > 0 {
 			_, werr := fmt.Fprintf(w, "  %d %s came back enabled; the history from then does not say which were disabled\n",

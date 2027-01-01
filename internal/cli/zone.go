@@ -59,6 +59,7 @@ type zoneImported struct {
 	Records      int              `json:"records"`
 	Serial       int64            `json:"serial"`
 	Skipped      []skippedRecord  `json:"skipped,omitempty"`
+	Conflicts    []recordConflict `json:"conflicts,omitempty"`
 	MissingZones []missingZoneRef `json:"missingZones,omitempty"`
 }
 
@@ -135,6 +136,7 @@ func runZoneImport(
 	for _, s := range deref(out.Skipped, nil) {
 		report.Skipped = append(report.Skipped, skippedRecord{Record: s.Record, Reason: s.Reason})
 	}
+	report.Conflicts = listConflicts(out.Conflicts)
 	for _, m := range deref(out.MissingZones, nil) {
 		report.MissingZones = append(report.MissingZones, missingZoneRef{
 			Address: m.Address, ZoneName: m.ZoneName,
@@ -146,12 +148,15 @@ func runZoneImport(
 			report.Zone, report.Records, report.Serial); werr != nil {
 			return werr
 		}
-		// The two things a person has to decide about, spelled out rather than
+		// What a person has to decide about, spelled out rather than
 		// left in a JSON field nobody looked at.
 		for _, s := range report.Skipped {
 			if _, werr := fmt.Fprintf(w, "  skipped %s\n    %s\n", s.Record, s.Reason); werr != nil {
 				return werr
 			}
+		}
+		if werr := printConflicts(w, report.Conflicts); werr != nil {
+			return werr
 		}
 		for _, m := range report.MissingZones {
 			if _, werr := fmt.Fprintf(w,

@@ -61,3 +61,25 @@ test("a zone can be written back out", async ({ page, server }) => {
   expect(text).toContain("exported.example.");
   expect(text).toContain("SOA");
 });
+
+test("an import says which addresses already have a name", async ({ page, server }) => {
+  await seed(server, "POST", "/zones", { name: "198.51.100.0/24" });
+  const first = await seed(server, "POST", "/zones", { name: "first.example" });
+  await seed(server, "POST", `/zones/${first.id}/records`, {
+    name: "www.first.example.",
+    type: "A",
+    data: "198.51.100.10",
+  });
+
+  await signIn(page, server);
+  await page.goto(`${server.url}/zones?import`);
+  await page.getByLabel(/^Zonefile/).setInputFiles({
+    name: "second.example.zone",
+    mimeType: "text/dns",
+    buffer: Buffer.from(
+      zonefile.replaceAll("imported.example", "second.example").replace("192.0.2.10", "198.51.100.10"),
+    ),
+  });
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByText("198.51.100.10 still points at www.first.example.")).toBeVisible();
+});
