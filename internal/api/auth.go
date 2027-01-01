@@ -162,10 +162,11 @@ func (s *Server) withFacts(next http.Handler) http.Handler {
 		// A named proxy that says how it was reached speaks for the stretch the
 		// cookie travels, whatever its own connection to here is. One that does
 		// not say leaves the connection to speak, so that naming it shuts
-		// nobody out who could sign in before (D68).
+		// nobody out who could sign in before (D68). Reached over HTTP it has to
+		// name a client on this machine: one it does not name can be anybody.
 		if came.Named && came.Proto != "" {
 			f.secure = came.Proto == "https"
-			f.local = came.Client().IsLoopback()
+			f.local = came.For.IsLoopback()
 		}
 		ctx := context.WithValue(r.Context(), factsKey{}, f)
 		// The sign-in under way, for the callback, which as a strict handler

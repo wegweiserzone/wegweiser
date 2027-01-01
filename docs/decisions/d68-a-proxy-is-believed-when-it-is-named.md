@@ -72,3 +72,8 @@ A proxy that sets neither header cannot be told from a client, so nothing warns 
 
 Not offered: `Forwarded` of RFC 7239, `X-Forwarded-Host`, the PROXY protocol, and taking a header
 of the proxy's for a sign-in.
+
+## Where this stands
+
+Built. A named proxy that was reached over `http` and names no client opens no session either, on the
+same machine included. Only a browser on this machine, named in `X-Forwarded-For`, may still use one.

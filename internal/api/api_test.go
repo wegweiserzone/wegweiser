@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -1674,24 +1675,27 @@ func TestSessionTransport(t *testing.T) {
 		name    string
 		tls     bool
 		peer    string
-		proto   string // what a proxy says, asking for 203.0.113.7
+		proto   string // what a proxy says
+		asks    string // for whom, and 203.0.113.7 where it is empty
 		allowed bool
 		secure  bool
 	}{
-		{"over TLS", true, "203.0.113.7:5000", "", true, true},
-		{"over TLS from loopback", true, "[::1]:5000", "", true, true},
-		{"plain HTTP from the same machine", false, "127.0.0.2:5000", "", true, false},
-		{"plain HTTP from the same machine over IPv6", false, "[::1]:5000", "", true, false},
-		{"plain HTTP from the network", false, "192.168.1.20:5000", "", false, false},
-		{"plain HTTP from a name that is not an address", false, "somewhere", "", false, false},
-		{"plain HTTP claiming to be HTTPS", false, "192.168.1.20:5000", "https", false, false},
-		{"a proxy on the same machine that is not named", false, "[::1]:5000", "https", true, false},
-		{"a proxy reached over HTTPS", false, "10.0.0.5:5000", "https", true, true},
-		{"a proxy reached over HTTPS, on the same machine", false, "127.0.0.1:5000", "https", true, true},
-		{"a proxy reached over HTTP", false, "127.0.0.1:5000", "http", false, false},
-		{"a proxy reached over HTTP that speaks TLS itself", true, "10.0.0.5:5000", "http", false, false},
-		{"a proxy that does not say how it was reached", false, "127.0.0.1:5000", "none", true, false},
-		{"a proxy that does not say, and speaks TLS itself", true, "10.0.0.5:5000", "none", true, true},
+		{"over TLS", true, "203.0.113.7:5000", "", "", true, true},
+		{"over TLS from loopback", true, "[::1]:5000", "", "", true, true},
+		{"plain HTTP from the same machine", false, "127.0.0.2:5000", "", "", true, false},
+		{"plain HTTP from the same machine over IPv6", false, "[::1]:5000", "", "", true, false},
+		{"plain HTTP from the network", false, "192.168.1.20:5000", "", "", false, false},
+		{"plain HTTP from a name that is not an address", false, "somewhere", "", "", false, false},
+		{"plain HTTP claiming to be HTTPS", false, "192.168.1.20:5000", "https", "", false, false},
+		{"a proxy on the same machine that is not named", false, "[::1]:5000", "https", "", true, false},
+		{"a proxy reached over HTTPS", false, "10.0.0.5:5000", "https", "", true, true},
+		{"a proxy reached over HTTPS, on the same machine", false, "127.0.0.1:5000", "https", "", true, true},
+		{"a proxy reached over HTTP", false, "127.0.0.1:5000", "http", "", false, false},
+		{"a proxy reached over HTTP that speaks TLS itself", true, "10.0.0.5:5000", "http", "", false, false},
+		{"a proxy reached over HTTP that says for nobody", false, "127.0.0.1:5000", "http", "nobody", false, false},
+		{"a proxy reached over HTTP from its own machine", false, "127.0.0.1:5000", "http", "127.0.0.1", true, false},
+		{"a proxy that does not say how it was reached", false, "127.0.0.1:5000", "none", "", true, false},
+		{"a proxy that does not say, and speaks TLS itself", true, "10.0.0.5:5000", "none", "", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -1701,7 +1705,7 @@ func TestSessionTransport(t *testing.T) {
 				r.TLS = &tls.ConnectionState{}
 			}
 			if tc.proto != "" {
-				r.Header.Set("X-Forwarded-For", "203.0.113.7")
+				r.Header.Set("X-Forwarded-For", cmp.Or(tc.asks, "203.0.113.7"))
 				r.Header.Set("X-Forwarded-Proto", tc.proto)
 			}
 			var ctx context.Context
