@@ -140,6 +140,8 @@ public API is unstable and may change without a deprecation period.
   if somebody had written them, and the automation never took them away again.
 - Datagrams that arrive broken no longer count as load. One of them a second, sent by anybody, made the
   server refuse every query without a DNS cookie.
+- DNS over TCP comes back by itself after the server had run out of file descriptors. It used to stay
+  silent until the next start.
 
 #### CLI
 

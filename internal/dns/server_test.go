@@ -6,11 +6,13 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -664,5 +666,54 @@ func TestEphemeralPortsUnderContention(t *testing.T) {
 		if err != nil {
 			t.Fatalf("shutdown %d: %v", i, err)
 		}
+	}
+}
+
+// A server that had no file descriptor left for a connection takes the next one
+// once it has. Not parallel, because the limit is the whole process's.
+func TestTCPComesBackAfterTheDescriptorsRanOut(t *testing.T) {
+	faults := make(chan error, 100)
+	s := startServer(t, resolveFixture(t), Config{OnError: func(err error) { faults <- err }})
+	addr := netip.MustParseAddrPort(s.Addr().String())
+
+	// The client's own descriptor has to be there before the limit is.
+	client, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(client)
+	var limit syscall.Rlimit
+	if gerr := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &limit); gerr != nil {
+		t.Fatal(gerr)
+	}
+	none := limit
+	none.Cur = 0
+	if serr := syscall.Setrlimit(syscall.RLIMIT_NOFILE, &none); serr != nil {
+		t.Fatal(serr)
+	}
+	err = syscall.Connect(client, &syscall.SockaddrInet4{Port: int(addr.Port()), Addr: addr.Addr().As4()})
+	var fault error
+	select {
+	case fault = <-faults:
+	case <-time.After(testTimeout):
+	}
+	time.Sleep(3 * retryAfter)
+	if rerr := syscall.Setrlimit(syscall.RLIMIT_NOFILE, &limit); rerr != nil {
+		t.Fatal(rerr)
+	}
+
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	if !errors.Is(fault, syscall.EMFILE) {
+		t.Fatalf("the server reported %v, want that it has no descriptor left", fault)
+	}
+	if n := len(faults); n != 0 {
+		t.Errorf("it said so %d times more while it went on", n)
+	}
+	conn := dialTCP(t, addr.String())
+	writeFramed(t, conn, packQuery(t, "www.example.com.", zone.TypeA))
+	if m := parse(t, readFramed(t, conn)); len(m.Answer) == 0 {
+		t.Errorf("a connection after that is answered with %v", m)
 	}
 }

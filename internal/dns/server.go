@@ -417,6 +417,11 @@ func (s *Server) report(err error) {
 	}
 }
 
+// retryAfter is how long a socket that failed is left alone. What fails it is a
+// process out of file descriptors, or a machine out of memory, and either is over
+// when something else lets go.
+const retryAfter = 100 * time.Millisecond
+
 // readUDP answers every datagram arriving on one socket, in this goroutine.
 //
 // Nothing is handed off. Resolving and packing takes well under a microsecond
@@ -437,6 +442,7 @@ func (s *Server) readUDP(conn *net.UDPConn, meter *loadMeter) {
 	in := make([]byte, maxUDPQuery)
 	out := make([]byte, r.limits.MaxUDPResponse)
 
+	failing := false
 	for {
 		n, from, err := conn.ReadFromUDPAddrPort(in)
 		if err != nil {
@@ -447,9 +453,16 @@ func (s *Server) readUDP(conn *net.UDPConn, meter *loadMeter) {
 			if errors.As(err, &netErr) && netErr.Timeout() {
 				continue
 			}
-			s.report(fmt.Errorf("read a datagram on %s: %w", conn.LocalAddr(), err))
-			return
+			// Said once, and then tried until it works: the kernel goes on handing
+			// this socket its share of the queries.
+			if !failing {
+				s.report(fmt.Errorf("read a datagram on %s: %w", conn.LocalAddr(), err))
+			}
+			failing = true
+			time.Sleep(retryAfter)
+			continue
 		}
+		failing = false
 
 		s.answerDatagram(conn, r, in[:n], out, from)
 	}
@@ -486,6 +499,7 @@ func (s *Server) answerDatagram(
 func (s *Server) acceptTCP() {
 	defer s.wg.Done()
 
+	failing := false
 	for {
 		conn, err := s.tcp.AcceptTCP()
 		if err != nil {
@@ -496,9 +510,14 @@ func (s *Server) acceptTCP() {
 			if errors.As(err, &netErr) && netErr.Timeout() {
 				continue
 			}
-			s.report(fmt.Errorf("accept a connection on %s: %w", s.tcp.Addr(), err))
-			return
+			if !failing {
+				s.report(fmt.Errorf("accept a connection on %s: %w", s.tcp.Addr(), err))
+			}
+			failing = true
+			time.Sleep(retryAfter)
+			continue
 		}
+		failing = false
 
 		if !s.takeSlot() {
 			// Closed rather than queued: a connection we are not going to read
