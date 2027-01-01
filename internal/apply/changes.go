@@ -32,7 +32,11 @@ func (cs *changeSet) in(z *zone.Zone) *changes {
 	}
 	c, ok := cs.byZone[z.ID]
 	if !ok {
-		c = &changes{}
+		c = &changes{
+			leaving:   make(map[zone.RecordID]struct{}),
+			insertsAt: make(map[zone.Name][]int),
+			updatesAt: make(map[zone.Name][]int),
+		}
 		cs.byZone[z.ID] = c
 		cs.zones[z.ID] = z
 		cs.order = append(cs.order, z.ID)
@@ -42,21 +46,6 @@ func (cs *changeSet) in(z *zone.Zone) *changes {
 
 // pending returns the changes already queued for a zone, or nil.
 func (cs *changeSet) pending(zid zone.ZoneID) *changes { return cs.byZone[zid] }
-
-// withdraw takes back a generated record this command queued, together with the
-// delegation hanging off it, and reports whether there was one.
-func (cs *changeSet) withdraw(rid zone.RecordID) bool {
-	found := false
-	for _, c := range cs.byZone {
-		for i := len(c.inserts) - 1; i >= 0; i-- {
-			if c.inserts[i].ID == rid || c.inserts[i].ManagedBy == rid {
-				c.inserts = slices.Delete(c.inserts, i, i+1)
-				found = true
-			}
-		}
-	}
-	return found
-}
 
 func (cs *changeSet) empty() bool {
 	for _, c := range cs.byZone {
@@ -83,6 +72,15 @@ type changes struct {
 	// arrived at.
 	touched map[zone.Name]struct{}
 
+	// leaving, insertsAt and updatesAt answer what the planner asks once per
+	// address: which records are on their way out, and which entries of inserts
+	// and updates arrive at a name. Searching the lists for it makes an import
+	// take four times as long for twice the records. A change set read back
+	// from the log has none of them, because nothing is planned there.
+	leaving   map[zone.RecordID]struct{}
+	insertsAt map[zone.Name][]int
+	updatesAt map[zone.Name][]int
+
 	// soa is a change to the zone's own start of authority. It is not a record
 	// (data model §4.1) but it travels through the journal like one,
 	// because that is where the history of the zone lives.
@@ -104,17 +102,20 @@ type recordUpdate struct {
 }
 
 func (c *changes) remove(r *zone.Record) {
+	c.leaving[r.ID] = struct{}{}
 	c.deletes = append(c.deletes, *r)
 	c.touch(r.Name)
 }
 
 func (c *changes) update(before, after *zone.Record) {
+	c.updatesAt[after.Name] = append(c.updatesAt[after.Name], len(c.updates))
 	c.updates = append(c.updates, recordUpdate{before: *before, after: *after})
 	c.touch(before.Name)
 	c.touch(after.Name)
 }
 
 func (c *changes) insert(r *zone.Record) {
+	c.insertsAt[r.Name] = append(c.insertsAt[r.Name], len(c.inserts))
 	c.inserts = append(c.inserts, *r)
 	c.touch(r.Name)
 }
@@ -142,32 +143,28 @@ func (c *changes) removing(rid zone.RecordID) bool {
 	if c == nil {
 		return false
 	}
-	for i := range c.deletes {
-		if c.deletes[i].ID == rid {
-			return true
+	_, leaving := c.leaving[rid]
+	return leaving
+}
+
+// inserting returns the addition queued for a record, or nil where the record
+// is not one this change set adds.
+func (c *changes) inserting(r *zone.Record) *zone.Record {
+	if c == nil {
+		return nil
+	}
+	for _, i := range c.insertsAt[r.Name] {
+		if c.inserts[i].ID == r.ID {
+			return &c.inserts[i]
 		}
 	}
-	return false
+	return nil
 }
 
 // arriving returns the records this change set will leave in an RRset that were
 // not there before: additions, and updates that moved into it.
 func (c *changes) arriving(key zone.RRsetKey) []zone.Record {
-	if c == nil {
-		return nil
-	}
-	var out []zone.Record
-	for i := range c.inserts {
-		if c.inserts[i].Key() == key {
-			out = append(out, c.inserts[i])
-		}
-	}
-	for i := range c.updates {
-		if c.updates[i].after.Key() == key {
-			out = append(out, c.updates[i].after)
-		}
-	}
-	return out
+	return slices.DeleteFunc(c.arrivingAt(key.Name), func(r zone.Record) bool { return r.Key() != key })
 }
 
 // arrivingAt returns the records this change set will leave at an owner name
@@ -177,15 +174,11 @@ func (c *changes) arrivingAt(name zone.Name) []zone.Record {
 		return nil
 	}
 	var out []zone.Record
-	for i := range c.inserts {
-		if c.inserts[i].Name.Equal(name) {
-			out = append(out, c.inserts[i])
-		}
+	for _, i := range c.insertsAt[name] {
+		out = append(out, c.inserts[i])
 	}
-	for i := range c.updates {
-		if c.updates[i].after.Name.Equal(name) {
-			out = append(out, c.updates[i].after)
-		}
+	for _, i := range c.updatesAt[name] {
+		out = append(out, c.updates[i].after)
 	}
 	return out
 }
@@ -244,6 +237,8 @@ func (cs *changeSet) ordered(pick func(*changes) []zone.Record, dependentsFirst 
 	// waiting counts, for each record, what still has to happen before it can.
 	waiting := make(map[zone.RecordID]int, len(all))
 	queued := make(map[zone.RecordID]struct{}, len(all))
+	// derived names what hangs off each record, for the additions.
+	derived := make(map[zone.RecordID][]zone.RecordID)
 	for _, r := range all {
 		queued[r.ID] = struct{}{}
 	}
@@ -258,6 +253,7 @@ func (cs *changeSet) ordered(pick func(*changes) []zone.Record, dependentsFirst 
 			waiting[r.ManagedBy]++ // the source waits for what hangs off it
 		} else {
 			waiting[r.ID]++ // the derived record waits for its source
+			derived[r.ManagedBy] = append(derived[r.ManagedBy], r.ID)
 		}
 	}
 
@@ -282,10 +278,8 @@ func (cs *changeSet) ordered(pick func(*changes) []zone.Record, dependentsFirst 
 			// do with what r itself hangs off. The root of every chain is a
 			// record with no link of its own, so a check for one here would
 			// leave exactly the chains this exists to order still waiting.
-			for _, other := range all {
-				if other.ManagedBy == r.ID {
-					waiting[other.ID]--
-				}
+			for _, other := range derived[r.ID] {
+				waiting[other]--
 			}
 		}
 		if len(held) == len(all) {

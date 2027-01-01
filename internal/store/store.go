@@ -69,6 +69,11 @@ type Reader interface {
 	// ListRecords returns one page of records in canonical order.
 	ListRecords(ctx context.Context, f RecordFilter) (Page[*zone.Record], error)
 
+	// IterRecords streams every record a filter selects, in canonical order and
+	// whatever page the filter names. For whoever needs all of them it replaces
+	// reading page after page, each of which may be sorted anew.
+	IterRecords(ctx context.Context, f RecordFilter) iter.Seq2[*zone.Record, error]
+
 	// IterZoneRecords streams every record of a zone, disabled ones included,
 	// in canonical order. It must not materialize the zone: a large one holds
 	// millions of records.

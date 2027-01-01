@@ -423,17 +423,26 @@ func (a *Applier) resolveConflict(
 			res.Conflicts = append(res.Conflicts, conflict)
 			return nil
 		}
+		res.Conflicts = append(res.Conflicts, conflict)
+		// One this command queued itself is not stored yet, so there is nothing
+		// to remove: it answers with the later name instead. A delegation
+		// hanging off it stays right, because that points at the entry.
+		if ptr := cs.pending(rev.ID).inserting(held); ptr != nil {
+			data, err := ptrData(source)
+			if err != nil {
+				return err
+			}
+			ptr.RData, ptr.ManagedBy = data, source.ID
+			return a.queueDelegation(ctx, tx, cs, rev, source, ptr, res)
+		}
 		for i := range existing {
-			// One this command queued itself is not stored, so there is nothing
-			// to remove: it is no longer added.
-			if !existing[i].IsManaged() || cs.withdraw(existing[i].ID) {
+			if !existing[i].IsManaged() {
 				continue
 			}
 			if err := a.retire(ctx, tx, cs, &existing[i]); err != nil {
 				return err
 			}
 		}
-		res.Conflicts = append(res.Conflicts, conflict)
 		ptr, err := a.queueGenerated(cs, rev, source, key)
 		if err != nil {
 			return err
@@ -450,10 +459,9 @@ func (a *Applier) resolveConflict(
 func (a *Applier) queueGenerated(
 	cs *changeSet, rev *zone.Zone, source *zone.Record, key zone.RRsetKey,
 ) (*zone.Record, error) {
-	data, err := zone.ParseRData(zone.TypePTR, zone.ClassIN, source.Name.String())
+	data, err := ptrData(source)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %q is not usable as reverse data: %w",
-			zone.ErrInvalid, source.Name, err)
+		return nil, err
 	}
 
 	ptr := &zone.Record{
@@ -469,6 +477,16 @@ func (a *Applier) queueGenerated(
 	}
 	cs.in(rev).insert(ptr)
 	return ptr, nil
+}
+
+// ptrData is what the reverse entry for a record says.
+func ptrData(source *zone.Record) (zone.RData, error) {
+	data, err := zone.ParseRData(zone.TypePTR, zone.ClassIN, source.Name.String())
+	if err != nil {
+		return data, fmt.Errorf("%w: %q is not usable as reverse data: %w",
+			zone.ErrInvalid, source.Name, err)
+	}
+	return data, nil
 }
 
 // reverseRRset returns the reverse entries at a name as this change set will

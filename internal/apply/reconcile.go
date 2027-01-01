@@ -93,10 +93,7 @@ func (a *Applier) PlanReconcile(
 func (a *Applier) reconcileInto(
 	ctx context.Context, tx store.Tx, cs *changeSet, z *zone.Zone, res *Result,
 ) error {
-	f := store.RecordFilter{
-		Types:  []zone.RRType{zone.TypeA, zone.TypeAAAA},
-		Paging: store.Paging{Limit: store.MaxLimit},
-	}
+	f := store.RecordFilter{Types: []zone.RRType{zone.TypeA, zone.TypeAAAA}}
 	if z.Kind == zone.KindReverse {
 		f.Prefix = z.Prefix
 	} else {
@@ -106,65 +103,70 @@ func (a *Applier) reconcileInto(
 		f.ZoneID = z.ID
 	}
 
+	sources, err := a.sources(ctx, tx, cs, f)
+	if err != nil {
+		return err
+	}
+
 	// What another zone has overtaken moves first, and with the name it has.
 	// Taken as they are listed, a shared address would go to whichever name
 	// comes first, while the old entry still sits where the delegation belongs.
-	var moved []*zone.Record
-	if err := a.eachSource(ctx, tx, cs, f, func(rec *zone.Record) error {
-		overtaken, err := a.supersede(ctx, tx, cs, rec)
+	var moved, rest []*zone.Record
+	for _, rec := range sources {
+		overtaken, serr := a.supersede(ctx, tx, cs, rec)
+		if serr != nil {
+			return serr
+		}
 		if overtaken {
 			moved = append(moved, rec)
-		}
-		return err
-	}); err != nil {
-		return err
-	}
-	done := make(map[zone.RecordID]bool, len(moved))
-	for _, rec := range moved {
-		done[rec.ID] = true
-		if err := a.generate(ctx, tx, cs, rec, res); err != nil {
-			return err
+		} else {
+			rest = append(rest, rec)
 		}
 	}
-	return a.eachSource(ctx, tx, cs, f, func(rec *zone.Record) error {
-		if done[rec.ID] {
-			return nil
+	for _, rec := range append(moved, rest...) {
+		if gerr := a.generate(ctx, tx, cs, rec, res); gerr != nil {
+			return gerr
 		}
-		return a.generate(ctx, tx, cs, rec, res)
-	})
+	}
+	return nil
 }
 
-// eachSource calls do with every record of a listing that generates.
+// sources returns the records of a listing whose own zone has the automation
+// on. Reconciling a reverse zone reaches records in zones that may each have
+// their own answer, and a zone that has turned it off does not get entries
+// written for it from the other side.
 //
-// It reads a page at a time rather than streaming. A page is a query that has
-// finished, and the work done for each record asks the same transaction
-// further questions, which it cannot do while a result set is still open on
-// the one connection a transaction has.
-func (a *Applier) eachSource(
-	ctx context.Context, tx store.Tx, cs *changeSet, f store.RecordFilter, do func(*zone.Record) error,
-) error {
-	for {
-		page, err := tx.ListRecords(ctx, f)
+// They are read to the end before anything is done with them. The work for each
+// asks the same transaction further questions, which it cannot do while a
+// result set is still open on the one connection a transaction has.
+func (a *Applier) sources(
+	ctx context.Context, tx store.Tx, cs *changeSet, f store.RecordFilter,
+) ([]*zone.Record, error) {
+	var all []*zone.Record
+	for rec, err := range tx.IterRecords(ctx, f) {
 		if err != nil {
-			return err
+			return nil, err
 		}
-		for _, rec := range page.Items {
-			ok, err := a.sourceGenerates(ctx, tx, cs, rec)
-			if err != nil {
-				return err
-			}
-			if !ok {
-				continue
-			}
-			if err := do(rec); err != nil {
-				return err
-			}
-		}
-		if page.NextCursor == "" {
-			return nil
-		}
-		f.Cursor = page.NextCursor
+		all = append(all, rec)
 	}
+
+	generates := make(map[zone.ZoneID]bool)
+	out := all[:0]
+	for _, rec := range all {
+		on, known := generates[rec.ZoneID]
+		if !known {
+			src, err := a.zoneOf(ctx, tx, cs, rec.ZoneID)
+			if err != nil {
+				return nil, err
+			}
+			on = a.autoReverse(src)
+			generates[rec.ZoneID] = on
+		}
+		if on {
+			out = append(out, rec)
+		}
+	}
+	return out, nil
 }
 
 // supersede retires the entries a record generated that are no longer where
@@ -209,18 +211,4 @@ func (a *Applier) supersede(
 		overtaken = true
 	}
 	return overtaken, nil
-}
-
-// sourceGenerates reports whether a record's own zone has the automation on.
-// Reconciling a reverse zone reaches records in zones that may each have their
-// own answer, and a zone that has turned it off does not get entries written
-// for it from the other side.
-func (a *Applier) sourceGenerates(
-	ctx context.Context, tx store.Tx, cs *changeSet, rec *zone.Record,
-) (bool, error) {
-	src, err := a.zoneOf(ctx, tx, cs, rec.ZoneID)
-	if err != nil {
-		return false, err
-	}
-	return a.autoReverse(src), nil
 }

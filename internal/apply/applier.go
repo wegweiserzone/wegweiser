@@ -869,8 +869,9 @@ func validateTouched(ctx context.Context, tx store.Tx, z *zone.Zone, touched map
 	slices.SortFunc(names, func(a, b zone.Name) int { return a.Compare(b) })
 
 	seen := make(map[zone.Name]struct{}, len(names))
+	cuts := make(map[zone.Name]bool, len(names))
 	for _, name := range names {
-		delegates, err := validateName(ctx, tx, z, name, seen)
+		delegates, err := validateName(ctx, tx, z, name, seen, cuts)
 		if err != nil {
 			return err
 		}
@@ -888,7 +889,7 @@ func validateTouched(ctx context.Context, tx store.Tx, z *zone.Zone, touched map
 			return berr
 		}
 		for _, under := range below {
-			if _, verr := validateName(ctx, tx, z, under, seen); verr != nil {
+			if _, verr := validateName(ctx, tx, z, under, seen, cuts); verr != nil {
 				return verr
 			}
 		}
@@ -897,9 +898,11 @@ func validateTouched(ctx context.Context, tx store.Tx, z *zone.Zone, touched map
 }
 
 // validateName checks the records at one owner name and reports whether that
-// name delegates to another zone. A name already checked is not checked again.
+// name delegates to another zone. A name already checked is not checked again,
+// and cuts remembers which names hold NS records for the names below them.
 func validateName(
-	ctx context.Context, tx store.Tx, z *zone.Zone, name zone.Name, seen map[zone.Name]struct{},
+	ctx context.Context, tx store.Tx, z *zone.Zone, name zone.Name,
+	seen map[zone.Name]struct{}, cuts map[zone.Name]bool,
 ) (bool, error) {
 	if _, done := seen[name]; done {
 		return false, nil
@@ -913,13 +916,15 @@ func validateName(
 	if verr := zone.ValidateOwner(*z, name, records); verr != nil {
 		return false, verr
 	}
+	hasNS := slices.ContainsFunc(records, func(r zone.Record) bool { return r.Type == zone.TypeNS })
+	cuts[name] = hasNS
 
 	// Where a delegation sits above this name, or at it, most types are
 	// invisible: a query there is referred to the child and never answered
 	// from here. The whole-zone check has always refused that and an
 	// incremental write used not to, so the same end state was accepted or
 	// refused depending on the order it was reached in.
-	point, derr := closestDelegation(ctx, tx, z, name)
+	point, derr := closestDelegation(ctx, tx, z, name, cuts)
 	if derr != nil {
 		return false, derr
 	}
@@ -927,7 +932,6 @@ func validateName(
 		return false, verr
 	}
 
-	hasNS := slices.ContainsFunc(records, func(r zone.Record) bool { return r.Type == zone.TypeNS })
 	if !z.IsApex(name) {
 		return hasNS, nil
 	}
@@ -979,19 +983,27 @@ func namesUnder(
 //
 // NS at the apex is the zone naming its own servers (RFC 1034 §4.2.1) and is
 // not a delegation, which is why the walk stops before it.
+//
+// What it finds goes into cuts: the names of one import share the levels above
+// them, and asking about those once per name is most of the questions.
 func closestDelegation(
-	ctx context.Context, r store.Reader, z *zone.Zone, name zone.Name,
+	ctx context.Context, r store.Reader, z *zone.Zone, name zone.Name, cuts map[zone.Name]bool,
 ) (zone.Name, error) {
 	for n := name; !z.IsApex(n); {
-		page, err := r.ListRecords(ctx, store.RecordFilter{
-			ZoneID: z.ID,
-			Name:   n,
-			Types:  []zone.RRType{zone.TypeNS},
-		})
-		if err != nil {
-			return zone.Name{}, err
+		cut, known := cuts[n]
+		if !known {
+			page, err := r.ListRecords(ctx, store.RecordFilter{
+				ZoneID: z.ID,
+				Name:   n,
+				Types:  []zone.RRType{zone.TypeNS},
+			})
+			if err != nil {
+				return zone.Name{}, err
+			}
+			cut = len(page.Items) > 0
+			cuts[n] = cut
 		}
-		if len(page.Items) > 0 {
+		if cut {
 			return n, nil
 		}
 		parent, ok := n.Parent()

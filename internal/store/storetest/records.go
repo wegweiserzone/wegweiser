@@ -529,6 +529,29 @@ func testRecordListing(t *testing.T, open Open) {
 		}
 	})
 
+	t.Run("streamed, the list is the same", func(t *testing.T) {
+		filters := []store.RecordFilter{
+			{},
+			{ZoneID: z.ID, Types: []zone.RRType{zone.TypeA}},
+			{Prefix: netip.MustParsePrefix("192.0.2.0/24")},
+		}
+		for i := range filters {
+			f := filters[i]
+			want := recordKeys(drainRecords(t, s, f))
+			f.Paging = store.Paging{Limit: 1} // which a stream has no use for
+			var got []*zone.Record
+			for rec, err := range s.IterRecords(ctxOf(t), f) {
+				if err != nil {
+					t.Fatalf("IterRecords: %v", err)
+				}
+				got = append(got, rec)
+			}
+			if !slices.Equal(recordKeys(got), want) {
+				t.Errorf("IterRecords(%+v)\n  got  %v\n  want %v", f, recordKeys(got), want)
+			}
+		}
+	})
+
 	t.Run("a page never exceeds the maximum", func(t *testing.T) {
 		page, err := s.ListRecords(ctxOf(t), store.RecordFilter{
 			ZoneID: z.ID,

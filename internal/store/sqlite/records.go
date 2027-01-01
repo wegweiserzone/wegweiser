@@ -164,6 +164,12 @@ func recordConditions(f store.RecordFilter, after cursor) where {
 	return w
 }
 
+// IterRecords streams every record a filter selects, in canonical order.
+func (r reader) IterRecords(ctx context.Context, f store.RecordFilter) iter.Seq2[*zone.Record, error] {
+	w := recordConditions(f, cursor{})
+	return r.stream(ctx, `SELECT`+recordColumns+` FROM records`+w.clause()+recordOrder, w.args...)
+}
+
 // IterZoneRecords streams every record of a zone in canonical order.
 func (r reader) IterZoneRecords(ctx context.Context, zid zone.ZoneID) iter.Seq2[*zone.Record, error] {
 	return r.stream(ctx, `SELECT`+recordColumns+` FROM records WHERE zone_id = ?`+recordOrder, string(zid))
