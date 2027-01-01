@@ -1523,3 +1523,23 @@ func (f *fixture) reversePTR(rev *zone.Zone, name string) zone.RecordID {
 	f.t.Fatalf("no PTR at %s", name)
 	return ""
 }
+
+// An IPv4 address written as IPv6 is found by the reverse zone of its network,
+// and used to keep that zone from being filled at all.
+func TestAnIPv4AddressWrittenAsIPv6(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.mustApply(f.command(apply.RecordOp{
+		Action: apply.ActionAdd, Record: f.record("six.example.com.", zone.TypeAAAA, 3600, "::ffff:192.0.2.1"),
+	}))
+	f.addA("www.example.com.", "192.0.2.10")
+
+	rev := f.reverseZone("2.0.192.in-addr.arpa.")
+	want := []string{
+		"1.2.0.192.in-addr.arpa. -> six.example.com.",
+		"10.2.0.192.in-addr.arpa. -> www.example.com.",
+	}
+	if got := f.ptrs(rev); !slices.Equal(got, want) {
+		t.Errorf("the reverse zone holds %v, want %v", got, want)
+	}
+}

@@ -33,6 +33,8 @@ func IsReverseName(n Name) bool {
 // "10.2.0.192.in-addr.arpa." for 192.0.2.10, and the nibble form of
 // RFC 3596 §2.5 for an IPv6 address.
 func ReverseName(addr netip.Addr) (Name, error) {
+	// An IPv4 address wrapped in IPv6 is the same address.
+	addr = addr.Unmap()
 	if !addr.IsValid() {
 		return Name{}, fmt.Errorf("%w address", ErrInvalid)
 	}

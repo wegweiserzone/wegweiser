@@ -30,6 +30,8 @@ public API is unstable and may change without a deprecation period.
 - The live view ends within ten seconds once its token is revoked or has run out, or its session has
   ended. It used to go on showing who asks for what. One that is no longer read from ends as well and
   gives its place to somebody else.
+- An `AAAA` record that holds an IPv4 address, such as `::ffff:192.0.2.1`, no longer keeps the
+  reverse zone of that network from being filled.
 
 ## [0.18.0] - 2027-01-01
 

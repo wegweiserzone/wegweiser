@@ -21,6 +21,7 @@ func TestReverseName(t *testing.T) {
 		{"ipv4 zero", "0.0.0.0", "0.0.0.0.in-addr.arpa."},
 		{"ipv4 broadcast", "255.255.255.255", "255.255.255.255.in-addr.arpa."},
 		{"ipv4 loopback", "127.0.0.1", "1.0.0.127.in-addr.arpa."},
+		{"ipv4 written as ipv6", "::ffff:192.0.2.10", "10.2.0.192.in-addr.arpa."},
 		{
 			// RFC 3596 §2.5: one nibble per label, least significant first.
 			name: "ipv6",
