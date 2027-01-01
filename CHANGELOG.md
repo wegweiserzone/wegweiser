@@ -65,6 +65,9 @@ public API is unstable and may change without a deprecation period.
   an address that is disabled.
 - Records that `$GENERATE` makes in an imported zone file take the `$TTL` of the file where the line names
   none. They were given 3600 whatever the file said.
+- In a cluster whose members advertise host names, the others reach the leader under its name. The leader
+  handed them the address its own machine looked up, which on Debian is `127.0.1.1`, and writes sent to
+  another member then failed.
 
 #### CLI
 

@@ -43,6 +43,8 @@ type memberOptions struct {
 	trailingLogs uint64
 	// onLogWrite hears how long each write to the log took; nil is nobody.
 	onLogWrite func(time.Duration)
+	// host is what the member advertises in place of 127.0.0.1.
+	host string
 }
 
 func withTrailingLogs(n uint64) func(*memberOptions) {
@@ -110,8 +112,13 @@ func startMember(t *testing.T, id string, opts ...func(*memberOptions)) *member 
 	mux := serve(t, tr)
 	ld := &loads{}
 
+	addr := mux.Addr().String()
+	if o.host != "" {
+		addr = strings.Replace(addr, "127.0.0.1", o.host, 1)
+	}
+
 	n, err := Start(NodeConfig{
-		ID: id, Advertise: mux.Addr().String(), Dir: dir,
+		ID: id, Advertise: addr, Dir: dir,
 		Transport: tr, Mux: mux, Store: st, Applier: a, Loader: ld,
 		OnError: onError, retry: quickly, trailingLogs: o.trailingLogs,
 		OnLogWrite: o.onLogWrite,
@@ -121,7 +128,7 @@ func startMember(t *testing.T, id string, opts ...func(*memberOptions)) *member 
 	}
 	repl.Bind(n)
 	m := &member{
-		id: id, node: n, tr: tr, store: st, applier: a, addr: mux.Addr().String(), dir: dir, loads: ld,
+		id: id, node: n, tr: tr, store: st, applier: a, addr: addr, dir: dir, loads: ld,
 	}
 	t.Cleanup(func() {
 		if !m.closed {
@@ -187,6 +194,25 @@ func TestAChangeReachesEveryMember(t *testing.T) {
 
 	if err := b.node.Propose(t.Context(), zoneBatch(t, b.applier, "other.example.")); !errors.Is(err, ErrNotLeader) {
 		t.Errorf("a proposal to a follower = %v, want it told it is not the leader", err)
+	}
+}
+
+// The leader's name may mean another address to the leader than to the others,
+// so it reaches them as it was given.
+func TestMembersAreToldTheAddressThatIsAdvertised(t *testing.T) {
+	t.Parallel()
+	a := startMember(t, "a", func(o *memberOptions) { o.host = "localhost" })
+	if err := a.node.Bootstrap(); err != nil {
+		t.Fatalf("Bootstrap: %v", err)
+	}
+	waitFor(t, "a to lead", a.node.IsLeader)
+	b := startMember(t, "b")
+	if err := a.node.AddVoter(b.id, b.addr); err != nil {
+		t.Fatalf("AddVoter b: %v", err)
+	}
+	waitFor(t, "b to know who leads", func() bool { id, _ := b.node.Leader(); return id == "a" })
+	if _, addr := b.node.Leader(); addr != a.addr {
+		t.Errorf("b reaches the leader at %s, want %s", addr, a.addr)
 	}
 }
 
