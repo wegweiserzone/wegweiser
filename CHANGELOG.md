@@ -99,6 +99,8 @@ public API is unstable and may change without a deprecation period.
   or deleted.
 - Requests with an unknown HTTP method are counted together, as `other`. Counting each by itself let
   the memory of the server grow without anybody signing in.
+- A server that has run out of file descriptors logs that its cluster port takes no connections. It
+  used to crash there.
 
 #### Web
 

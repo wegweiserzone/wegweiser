@@ -82,12 +82,8 @@ func openClusterPort(ctx context.Context, cfg *config.Cluster, st store.Store, l
 		return nil, err
 	}
 	tr, err := cluster.New(cluster.Config{
-		Secret: cfg.Secret,
-		// A port a network can reach is probed by strangers, so a refusal is
-		// worth seeing and is not a fault of this server.
-		OnRefused: func(remote net.Addr, err error) {
-			log.Warn("turned a connection to the cluster port away", "remote", remote.String(), "reason", err.Error())
-		},
+		Secret:    cfg.Secret,
+		OnRefused: refusedTo(log),
 	})
 	if err != nil {
 		return nil, err
@@ -97,6 +93,19 @@ func openClusterPort(ctx context.Context, cfg *config.Cluster, st store.Store, l
 		return nil, fmt.Errorf("listen on %s for the cluster: %w", cfg.Listen.Value, err)
 	}
 	return &clusterPort{id: id, tr: tr, mux: tr.Serve(l), repl: &cluster.Replication{}}, nil
+}
+
+// refusedTo logs the connections the cluster port turned away. A port a network
+// can reach is probed by strangers, so a refusal is worth seeing and is not a
+// fault of this server.
+func refusedTo(log *slog.Logger) func(net.Addr, error) {
+	return func(remote net.Addr, err error) {
+		if remote == nil { // nobody was let in far enough to have an address
+			log.Error("the cluster port takes no connections", "reason", err.Error())
+			return
+		}
+		log.Warn("turned a connection to the cluster port away", "remote", remote.String(), "reason", err.Error())
+	}
 }
 
 // startMember brings this node's member up, and has it ask to join when the

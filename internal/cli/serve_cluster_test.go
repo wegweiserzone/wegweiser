@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
+	"log/slog"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -462,4 +464,15 @@ func TestConfigShowKeepsTheClusterSecret(t *testing.T) {
 	if !strings.Contains(out, "(256 bits)") {
 		t.Errorf("the output does not say there is a secret, and how long:\n%s", out)
 	}
+}
+
+// A port that takes no connections has no remote to name, which ended the
+// server instead of a line in its log.
+func TestAClusterPortThatFailsIsLogged(t *testing.T) {
+	t.Parallel()
+	var log syncBuffer
+	refused := refusedTo(slog.New(slog.NewTextHandler(&log, nil)))
+	refused(nil, errors.New("too many open files"))
+	refused(&net.TCPAddr{IP: net.IPv4(192, 0, 2, 9), Port: 4711}, errors.New("no secret"))
+	wantInOrder(t, log.String(), "level=ERROR", "too many open files", "level=WARN", "192.0.2.9:4711", "no secret")
 }
