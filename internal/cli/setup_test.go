@@ -339,6 +339,15 @@ func TestSetup(t *testing.T) {
 			t.Errorf("asked again: %v\n%s", err, said)
 		}
 	})
+	t.Run("and without it again", func(t *testing.T) {
+		_, said, err := h.setup(map[string]string{"Who can open": "1", "This is what will happen": "y"})
+		if err != nil || !strings.Contains(said, "trusted: none (until now: 127.0.0.1)") {
+			t.Fatalf("%v\n%s", err, said)
+		}
+		if out := h.weg("settings", "show"); strings.Contains(out, "127.0.0.1") {
+			t.Errorf("the proxy is still trusted:\n%s", out)
+		}
+	})
 }
 
 // Two machines become a cluster with nothing passed between them but the code
@@ -408,6 +417,12 @@ func TestSetupOfACluster(t *testing.T) {
 		}
 		if strings.Contains(said, "alone or in a cluster?") || !strings.HasSuffix(done.JoinCode, "#"+secret) || done.JoinCode == first.JoinCode {
 			t.Errorf("the code of the second member is %q, want its own address and the cluster's secret\n%s", done.JoinCode, said)
+		}
+	})
+	t.Run("a member leaves the cluster its proxies", func(t *testing.T) {
+		_, said, err := b.setup(map[string]string{"Who can open": "1"})
+		if err != nil || !strings.Contains(said, "still trusts") || !strings.Contains(said, "Nothing to change") {
+			t.Errorf("%v\n%s", err, said)
 		}
 	})
 }

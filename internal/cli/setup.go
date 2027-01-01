@@ -725,10 +725,10 @@ func (s *setup) askInterface(ctx context.Context) error {
 	here := got == openHere
 	if got == openProxy {
 		s.proxied = true
-		was, def := "", "127.0.0.1"
+		was, suggested := "", "127.0.0.1"
 		if s.have != nil && len(s.have.Proxies) > 0 {
 			was = strings.Join(s.have.Proxies, ", ")
-			def = was
+			suggested = was
 		}
 		about := ""
 		if s.member && was != "" {
@@ -740,7 +740,7 @@ func (s *setup) askInterface(ctx context.Context) error {
 				"who is really asking, so the proxy has to pass on the Host header and set\n"+
 				"X-Forwarded-For and X-Forwarded-Proto. How Caddy, nginx and Traefik do that:\n"+
 				"https://wegweiser.zone/docs/proxy-in-front/"+about)
-		answer, err := s.ask(ctx, "Address", def, func(answer string) error {
+		answer, err := s.ask(ctx, "Address", suggested, func(answer string) error {
 			list, perr := apply.ParseAddresses(split(answer))
 			if perr == nil && len(list) == 0 {
 				return errors.New("a proxy has an address")
@@ -758,6 +758,15 @@ func (s *setup) askInterface(ctx context.Context) error {
 			return nil
 		}
 		s.settings.Proxies = &list
+	} else if def == openProxy {
+		// There was one, and it is gone. Left in the list, any program on its
+		// machine could still claim to ask for somebody else.
+		if s.member {
+			s.say("\nThe cluster still trusts %s as proxies, for its other servers too.\n"+
+				"weg settings set --proxies changes that.", strings.Join(s.have.Proxies, ", "))
+		} else {
+			s.settings.Proxies = &[]string{}
+		}
 	}
 	switch {
 	case here && !isLoopback(host):
