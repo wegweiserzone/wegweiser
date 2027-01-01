@@ -32,6 +32,10 @@ public API is unstable and may change without a deprecation period.
   gives its place to somebody else.
 - An `AAAA` record that holds an IPv4 address, such as `::ffff:192.0.2.1`, no longer keeps the
   reverse zone of that network from being filled.
+- A new database can be read by the user the server runs as and by nobody else. Started by hand,
+  `weg serve` created it readable by everybody on the machine, and it holds the TLS key, the TSIG
+  secrets and the keys of the sessions. One that exists keeps its permissions, so run `chmod 600` on
+  the database and the `-wal` and `-shm` files beside it. Installed from the packages it was never open.
 
 ## [0.18.0] - 2027-01-01
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -99,6 +100,47 @@ func TestOpenHandlesAwkwardPaths(t *testing.T) {
 				t.Errorf("no database at %q: %v", path, err)
 			}
 		})
+	}
+}
+
+// The database holds keys and secrets, and what a server started by hand
+// creates is created under whatever umask the shell has.
+func TestANewDatabaseIsItsOwnersAlone(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no such modes")
+	}
+
+	dir := t.TempDir()
+	s := openAt(t, filepath.Join(dir, "weg.db"))
+	if err := s.Update(t.Context(), func(store.Tx) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"weg.db", "weg.db-wal", "weg.db-shm"} {
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got != 0o600 {
+			t.Errorf("%s has the mode %o, want 600", name, got)
+		}
+	}
+
+	// Who may read one that exists is for whoever runs the server to say.
+	shared := filepath.Join(t.TempDir(), "weg.db")
+	if err := os.WriteFile(shared, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shared, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	openAt(t, shared)
+	info, err := os.Stat(shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o640 {
+		t.Errorf("opening a database changed its mode from 640 to %o", got)
 	}
 }
 

@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -124,9 +125,17 @@ func Open(ctx context.Context, opts Options) (_ *Store, err error) {
 		}
 	}()
 
+	// The database holds secrets, and SQLite would create it for anybody to
+	// read. The files it adds beside it take over the mode of this one. Where
+	// no file can be made, SQLite is about to say so.
+	if f, cerr := os.OpenFile(opts.Path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); cerr == nil {
+		if cerr = f.Close(); cerr != nil {
+			return nil, fmt.Errorf("sqlite: creating %s: %w", opts.Path, cerr)
+		}
+	}
+
 	// The write pool comes first. It is the one allowed to switch the database
-	// into write-ahead logging, and on a database that does not exist yet it is
-	// the one that creates the file.
+	// into write-ahead logging.
 	s.write, err = sql.Open("sqlite", dataSourceName(opts.Path, busy, true))
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: opening %s for writing: %w", opts.Path, err)
