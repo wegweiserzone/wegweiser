@@ -16,7 +16,7 @@ export interface TypeGroup {
 /** suggestedTypes are what the type field offers, in the order it offers them. */
 export const suggestedTypes: TypeGroup[] = [
   { label: "Addresses", types: ["A", "AAAA"] },
-  { label: "Names", types: ["CNAME", "NS", "PTR", "DNAME"] },
+  { label: "Names", types: ["CNAME", "NS", "PTR"] },
   { label: "Mail", types: ["MX", "TXT", "SPF"] },
   { label: "Services", types: ["SRV", "SVCB", "HTTPS", "NAPTR", "URI"] },
   { label: "Security", types: ["CAA", "TLSA", "SSHFP"] },

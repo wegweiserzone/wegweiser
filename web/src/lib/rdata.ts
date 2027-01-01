@@ -100,10 +100,6 @@ export const shapes: Record<string, Shape> = {
     parts: [name("Points at", "The name this one is an alias for.")],
     example: "example.com.",
   },
-  DNAME: {
-    parts: [name("Points at", "The subtree this one stands in for.")],
-    example: "example.com.",
-  },
   NS: {
     parts: [name("Name server", "A server authoritative for this name.")],
     example: "ns1.example.com.",

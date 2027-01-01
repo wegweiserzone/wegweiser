@@ -44,8 +44,14 @@ const (
 // any type. For a type we do know, it is converted to that type's own
 // presentation form, as RFC 3597 §5 requires.
 //
-// Data that parses and still could not be answered with is refused as well.
+// Data that parses and still could not be answered with is refused as well. So is
+// DNAME: every name below one exists (RFC 6672 §2.2), and this server answers
+// that it does not.
 func ParseRData(t RRType, c Class, s string) (RData, error) {
+	if t == TypeDNAME {
+		return RData{}, fmt.Errorf("%w: this server does not answer for the names below a DNAME, so it takes none; "+
+			"a CNAME for each name, or one at a wildcard, does the same", ErrInvalidRData)
+	}
 	r, err := canonicalRData(t, c, s, nameFields)
 	if err == nil && strings.ContainsFunc(r.text, func(c rune) bool { return c >= utf8.RuneSelf }) {
 		r, err = canonicalRData(t, c, escapeBytes(r.text), nameFields)

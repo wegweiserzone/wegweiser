@@ -305,6 +305,19 @@ func TestRDataZeroValue(t *testing.T) {
 	}
 }
 
+// A DNAME cannot be made, and one that another member took before is read.
+func TestParseRDataRefusesDNAME(t *testing.T) {
+	t.Parallel()
+
+	if got, err := zone.ParseRData(zone.TypeDNAME, zone.ClassIN, "example.com."); !errors.Is(err, zone.ErrInvalidRData) {
+		t.Errorf("ParseRData = %q, %v; want ErrInvalidRData", got, err)
+	}
+	got, err := zone.ParseReplicatedRData(zone.TypeDNAME, zone.ClassIN, "example.com.")
+	if err != nil || got.String() != "example.com." {
+		t.Errorf("ParseReplicatedRData = %q, %v; want it as it was", got, err)
+	}
+}
+
 // TestParseRDataEmptyPerType guards the case the wire library is happy to
 // accept: data that is entirely absent. It zero-fills the record instead of
 // failing, producing an A record with no address or a CAA record with an empty

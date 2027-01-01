@@ -203,7 +203,8 @@ func (t *zoneTree) answerAt(n *node, owner zone.Name, q Question, a *Answer) (zo
 	// type; one for the CNAME itself was answered above.
 	//
 	// TODO: DNAME (RFC 6672) belongs here too. A DNAME above the name
-	// synthesises a CNAME that then chases like any other.
+	// synthesises a CNAME that then chases like any other. Until then
+	// [zone.ParseRData] takes none.
 	if set := n.find(q.Class, zone.TypeCNAME); set != nil {
 		a.appendAnswer(set, n.name, owner)
 		if len(set.targets) == 0 {

@@ -130,6 +130,8 @@ public API is unstable and may change without a deprecation period.
 - A referral to a delegated zone carries the addresses of all its name servers, or is marked as truncated
   where they do not fit. It stopped at 16, so with nine servers that have an IPv4 and an IPv6 address
   each, the ninth was left out without a word.
+- `DNAME` records are refused, also in an import. They were stored, but names below one were answered
+  with `NXDOMAIN`. One that exists can still be deleted, and a change to it is refused.
 
 #### CLI
 
