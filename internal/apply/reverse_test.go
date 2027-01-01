@@ -1609,6 +1609,57 @@ func TestAReverseNameThatIsKeptElsewhere(t *testing.T) {
 	}
 }
 
+// An RRset has one TTL, so an entry that goes beside others takes theirs, whatever
+// the zone would give a new one by now.
+func TestAReverseEntryTakesTheTTLOfThoseBesideIt(t *testing.T) {
+	t.Parallel()
+
+	for _, pol := range []apply.Policy{apply.PolicyMulti, apply.PolicyLastWins} {
+		t.Run(string(pol), func(t *testing.T) {
+			t.Parallel()
+			f := newFixtureWith(t, apply.Options{Policy: pol})
+			rev := f.reverseZone("2.0.192.in-addr.arpa.")
+			f.addA("www.example.com.", "192.0.2.10")
+			byHand, err := zone.NewRecord(rev.ID, zone.MustParseName("10.2.0.192.in-addr.arpa."),
+				zone.ClassIN, zone.TypePTR, 3600, "zz.example.com.")
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.mustApply(apply.Command{
+				ZoneID: rev.ID, Kind: journal.KindEdit, Source: journal.SourceAPI,
+				Ops: []apply.RecordOp{{Action: apply.ActionAdd, Record: &byHand}},
+			})
+
+			changed, err := f.s.ZoneByID(t.Context(), rev.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			changed.DefaultTTL = 300
+			if _, err := f.a.UpdateZone(t.Context(), changed, testMeta()); err != nil {
+				t.Fatalf("UpdateZone: %v", err)
+			}
+
+			f.addA("mail.example.com.", "192.0.2.10")
+			if got := f.ptrs(rev); !slices.Contains(got, "10.2.0.192.in-addr.arpa. -> mail.example.com.") {
+				t.Errorf("the reverse zone holds %v", got)
+			}
+			f.addA("other.example.com.", "192.0.2.11")
+			for r, err := range f.s.IterZoneRecords(t.Context(), rev.ID) {
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := zone.TTL(3600)
+				if r.RData.String() == "other.example.com." {
+					want = 300
+				}
+				if r.TTL != want {
+					t.Errorf("%s %s has the TTL %d, want %d", r.Name, r.RData, r.TTL, want)
+				}
+			}
+		})
+	}
+}
+
 // An IPv4 address written as IPv6 is found by the reverse zone of its network,
 // and used to keep that zone from being filled at all.
 func TestAnIPv4AddressWrittenAsIPv6(t *testing.T) {

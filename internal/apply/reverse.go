@@ -288,7 +288,7 @@ func (a *Applier) generate(
 	if len(existing) > 0 {
 		return a.resolveConflict(ctx, tx, cs, rev, source, addr, key, existing, res)
 	}
-	ptr, err := a.queueGenerated(cs, rev, source, key)
+	ptr, err := a.queueGenerated(cs, rev, source, key, nil)
 	if err != nil {
 		return err
 	}
@@ -459,7 +459,7 @@ func (a *Applier) resolveConflict(
 
 	switch pol {
 	case PolicyMulti:
-		ptr, err := a.queueGenerated(cs, rev, source, key)
+		ptr, err := a.queueGenerated(cs, rev, source, key, existing)
 		if err != nil {
 			return err
 		}
@@ -492,15 +492,17 @@ func (a *Applier) resolveConflict(
 			ptr.RData, ptr.ManagedBy = data, source.ID
 			return a.queueDelegation(ctx, tx, cs, rev, source, ptr, res)
 		}
+		var kept []zone.Record
 		for i := range existing {
 			if !existing[i].IsManaged() {
+				kept = append(kept, existing[i])
 				continue
 			}
 			if err := a.retire(ctx, tx, cs, &existing[i]); err != nil {
 				return err
 			}
 		}
-		ptr, err := a.queueGenerated(cs, rev, source, key)
+		ptr, err := a.queueGenerated(cs, rev, source, key, kept)
 		if err != nil {
 			return err
 		}
@@ -512,13 +514,18 @@ func (a *Applier) resolveConflict(
 	}
 }
 
-// queueGenerated adds one generated reverse entry to the change set.
+// queueGenerated adds one generated reverse entry to the change set, with the TTL
+// of the entries it goes beside, since an RRset has one (RFC 2181 §5.2).
 func (a *Applier) queueGenerated(
-	cs *changeSet, rev *zone.Zone, source *zone.Record, key zone.RRsetKey,
+	cs *changeSet, rev *zone.Zone, source *zone.Record, key zone.RRsetKey, beside []zone.Record,
 ) (*zone.Record, error) {
 	data, err := ptrData(source)
 	if err != nil {
 		return nil, err
+	}
+	ttl := rev.DefaultTTL
+	if len(beside) > 0 {
+		ttl = beside[0].TTL
 	}
 
 	ptr := &zone.Record{
@@ -527,7 +534,7 @@ func (a *Applier) queueGenerated(
 		Name:        key.Name,
 		Class:       key.Class,
 		Type:        key.Type,
-		TTL:         rev.DefaultTTL,
+		TTL:         ttl,
 		RData:       data,
 		ManagedBy:   source.ID,
 		ManagedKind: zone.ManagedPTR,

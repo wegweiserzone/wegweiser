@@ -132,6 +132,9 @@ public API is unstable and may change without a deprecation period.
   each, the ninth was left out without a word.
 - `DNAME` records are refused, also in an import. They were stored, but names below one were answered
   with `NXDOMAIN`. One that exists can still be deleted, and a change to it is refused.
+- With the reverse policy `multi`, an address that has an entry already is accepted after the default TTL
+  of the reverse zone was changed. The new entry takes the TTL of the one beside it. It had another one,
+  which an RRset must not have, and the address was refused over it.
 
 #### CLI
 
