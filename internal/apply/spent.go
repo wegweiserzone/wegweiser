@@ -105,18 +105,6 @@ func writingOf(ctx context.Context) *writing {
 // batch went into carrying it out here, which is work rather than the log.
 func CarriedOut(ctx context.Context, d time.Duration) { writingOf(ctx).spent.Log -= d }
 
-// lockKey takes a key's write lock, and counts the wait for it as waiting in
-// line. A context that holds it already takes it no second time.
-func (a *Applier) lockKey(ctx context.Context, key string) func() {
-	if ctx.Value(aloneKey{}) == key {
-		return func() {}
-	}
-	since := time.Now()
-	unlock := a.locks.lock(key)
-	writingOf(ctx).spent.Queue += time.Since(since)
-	return unlock
-}
-
 // update is the store's Update, with the wait for its one write connection
 // counted as waiting in line.
 func (a *Applier) update(ctx context.Context, fn func(store.Tx) error) error {

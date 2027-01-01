@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/wegweiserzone/wegweiser/internal/id"
@@ -35,12 +34,11 @@ type Applier struct {
 	onWrite            func(Spent)
 	repl               Replication
 
-	locks    keyedMutex
 	writings writings
 
-	// serial puts one write after another when there is a cluster; see
-	// [Applier.settle].
-	serial sync.Mutex
+	// serial puts one write after another; see [Applier.settle]. A channel of
+	// one, because a wait for it can be given up.
+	serial chan struct{}
 }
 
 // Options configure an applier.
@@ -122,6 +120,7 @@ func New(s store.Store, opts Options) (*Applier, error) {
 		onApplied:          opts.OnApplied,
 		onWrite:            opts.OnWrite,
 		repl:               opts.Replication,
+		serial:             make(chan struct{}, 1),
 	}, nil
 }
 
@@ -209,22 +208,26 @@ var errPlanned = errors.New("the plan is complete")
 // lock, so that a write made on its behalf does not wait for it again.
 type settledKey struct{}
 
-// aloneKey marks a context that holds the lock of the zone it names, for
-// [Applier.Alone].
-type aloneKey struct{}
+// lock waits for the writes before this one, for as long as ctx allows.
+func (a *Applier) lock(ctx context.Context) error {
+	select {
+	case a.serial <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("apply: waiting for the writes before this one: %w", ctx.Err())
+	}
+}
+
+func (a *Applier) unlock() { <-a.serial }
 
 // settle readies a write that is about to read the store and plan (D24).
 //
-// On a single node it does nothing: the per-zone locks and the store's own
-// ordering are what they always were. With a cluster, every write plans alone
-// and against a store that has applied everything committed before it. Two
-// plans made side by side could each claim the next serial of a reverse zone
-// they both reach, and the second would then fail inside the state machine on
-// every member at once, where D29 takes them all out of the cluster. The plan
-// is the only place that failure is allowed to happen.
-//
-// The lock is taken with a cluster configured even before this node replicates,
-// so that [Applier.Exclusive] can start a cluster with no write in flight.
+// Every write plans alone and, in a cluster, against a store that has applied
+// everything committed before it. A plan is true for one serial and no longer
+// for the next, and two made side by side could each claim the next serial of a
+// reverse zone they both reach. On a single node the second would be refused as
+// a conflict nobody caused. In a cluster it would fail inside the state machine
+// on every member at once, where D29 takes them all out.
 //
 // A write started on behalf of another, like the reconcile a zone creation
 // ends with, finds the lock held through its context and does not take it.
@@ -233,23 +236,27 @@ func (a *Applier) settle(ctx context.Context) (context.Context, func(), error) {
 		return ctx, func() {}, nil
 	}
 	ctx, end := a.begin(ctx)
-	if a.repl == nil || ctx.Value(settledKey{}) != nil {
+	if ctx.Value(settledKey{}) != nil {
 		return ctx, end, nil
 	}
 	w := writingOf(ctx)
-	a.serial.Lock()
+	err := a.lock(ctx)
 	w.spent.Queue += time.Since(w.started)
-	if a.repl.Replicating() {
+	if err != nil {
+		end()
+		return ctx, nil, err
+	}
+	if a.repl != nil && a.repl.Replicating() {
 		since := time.Now()
 		err := a.repl.Settle(ctx)
 		w.spent.Log += time.Since(since)
 		if err != nil {
-			a.serial.Unlock()
+			a.unlock()
 			end()
 			return ctx, nil, err
 		}
 	}
-	return context.WithValue(ctx, settledKey{}, true), func() { a.serial.Unlock(); end() }, nil
+	return context.WithValue(ctx, settledKey{}, true), func() { a.unlock(); end() }, nil
 }
 
 // submit carries out a batch this node planned: into the cluster's log when
@@ -287,28 +294,26 @@ func (a *Applier) submit(ctx context.Context, b *Batch) error {
 // the moment its first snapshot is taken
 // (docs/decisions/d44-starting-and-joining.md).
 func (a *Applier) Exclusive(ctx context.Context, fn func(context.Context) error) error {
-	if a.repl == nil || ctx.Value(settledKey{}) != nil {
+	if ctx.Value(settledKey{}) != nil {
 		return fn(ctx)
 	}
-	a.serial.Lock()
-	defer a.serial.Unlock()
+	if err := a.lock(ctx); err != nil {
+		return err
+	}
+	defer a.unlock()
 	return fn(context.WithValue(ctx, settledKey{}, true))
 }
 
-// Alone runs fn with no other change to the zone under way, so that fn can read
-// what it is about to change and decide by that. What it writes to the zone
-// belongs to one change, as long as it goes through the context it is given.
-func (a *Applier) Alone(
-	ctx context.Context, zid zone.ZoneID, fn func(context.Context) error,
-) error {
+// Alone runs fn with no other change under way, so that fn can read what it is
+// about to change and decide by that. What it writes belongs to one change, as
+// long as it goes through the context it is given.
+func (a *Applier) Alone(ctx context.Context, fn func(context.Context) error) error {
 	ctx, done, err := a.settle(ctx)
 	if err != nil {
 		return err
 	}
 	defer done()
-	unlock := a.lockKey(ctx, string(zid))
-	defer unlock()
-	return fn(context.WithValue(ctx, aloneKey{}, string(zid)))
+	return fn(ctx)
 }
 
 // Apply carries out a command: a plan, and then that plan applied.
@@ -318,14 +323,6 @@ func (a *Applier) Apply(ctx context.Context, cmd Command) (*Result, error) {
 		return nil, serr
 	}
 	defer done()
-	// One command per zone at a time. SQLite serializes writers anyway and the
-	// unique index on (zone_id, serial_to) is the last line of defence, but a
-	// database that does allow concurrent writers would otherwise have two
-	// commands read the same serial and compute the same successor: one of
-	// them then failing on a constraint after doing all its work. It spans both
-	// halves: a plan is true for one serial and no longer for the next.
-	unlock := a.lockKey(ctx, string(cmd.ZoneID))
-	defer unlock()
 
 	b, res, err := a.Plan(ctx, cmd)
 	if err != nil {
@@ -364,8 +361,8 @@ func (a *Applier) planning(
 // The [Result] carries what the command could not do, which the planner
 // reports and the batch does not carry.
 //
-// It takes no lock. [Applier.Apply] holds the zone's across both halves, and
-// so must anything else that sequences the two.
+// It takes no lock. [Applier.Apply] holds it across both halves, and so must
+// anything else that sequences the two.
 func (a *Applier) Plan(ctx context.Context, cmd Command) (*Batch, *Result, error) {
 	if err := cmd.Validate(); err != nil {
 		return nil, nil, err
@@ -390,7 +387,7 @@ type Index uint64
 // ApplyBatch carries out a batch this node planned itself, which is every
 // batch until there is a cluster.
 //
-// It does not take the zone's write lock; see [Applier.Plan].
+// It does not take the write lock; see [Applier.Plan].
 func (a *Applier) ApplyBatch(ctx context.Context, b *Batch) error {
 	return a.ApplyBatchAt(ctx, b, 0)
 }
@@ -405,7 +402,7 @@ func (a *Applier) ApplyBatch(ctx context.Context, b *Batch) error {
 // the log is what a node does after a restart, and every entry it replays is
 // one it may well have applied before.
 //
-// It does not take the zone's write lock; see [Applier.Plan].
+// It does not take the write lock; see [Applier.Plan].
 func (a *Applier) ApplyBatchAt(ctx context.Context, b *Batch, at Index) error {
 	if b.Empty() && at == 0 {
 		return nil
@@ -1080,47 +1077,6 @@ func rrset(ctx context.Context, r store.Reader, zid zone.ZoneID, key zone.RRsetK
 		}
 	}
 	return out, nil
-}
-
-// keyedMutex hands out one lock per key, and forgets a key once nobody holds
-// it, so that a long-lived applier does not accumulate a mutex per zone that
-// has ever been written.
-type keyedMutex struct {
-	mu    sync.Mutex
-	locks map[string]*keyedLock
-}
-
-type keyedLock struct {
-	mu       sync.Mutex
-	refcount int
-}
-
-// lock blocks until the key is free and returns the function that releases it.
-func (k *keyedMutex) lock(key string) func() {
-	k.mu.Lock()
-	if k.locks == nil {
-		k.locks = make(map[string]*keyedLock)
-	}
-	l, ok := k.locks[key]
-	if !ok {
-		l = &keyedLock{}
-		k.locks[key] = l
-	}
-	l.refcount++
-	k.mu.Unlock()
-
-	l.mu.Lock()
-
-	return func() {
-		l.mu.Unlock()
-
-		k.mu.Lock()
-		defer k.mu.Unlock()
-		l.refcount--
-		if l.refcount == 0 {
-			delete(k.locks, key)
-		}
-	}
 }
 
 // resolveCanonical queues a record to take the reverse entry for its address.

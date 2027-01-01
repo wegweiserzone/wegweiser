@@ -430,10 +430,8 @@ type SettingChange struct {
 
 // SetSettings writes server settings, all of them or none.
 //
-// It takes no zone lock, because a setting belongs to no zone. What orders it
-// against a write in flight is the store, which serializes writers: the
-// planning transaction reading the policy either sees this change or does not,
-// and never half of it.
+// It waits its turn like any other write, so one that reads the policy either
+// sees this change or does not, and never half of it.
 func (a *Applier) SetSettings(ctx context.Context, changes []SettingChange) error {
 	ctx, done, serr := a.settle(ctx)
 	if serr != nil {

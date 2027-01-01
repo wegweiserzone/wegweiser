@@ -157,14 +157,10 @@ func (s *Server) UpdateRecord(
 		return nil, err
 	}
 	rid := zone.RecordID(req.RecordId)
-	rec, err := s.recordByID(ctx, rid)
-	if err != nil {
-		return nil, err
-	}
 
 	// What the client does not name stays as it is by then, as in [Server.UpdateZone].
 	var res *apply.Result
-	if aerr := s.applier.Alone(ctx, rec.ZoneID, func(ctx context.Context) error {
+	if aerr := s.applier.Alone(ctx, func(ctx context.Context) error {
 		before, uerr := s.recordByID(ctx, rid)
 		if uerr != nil {
 			return uerr

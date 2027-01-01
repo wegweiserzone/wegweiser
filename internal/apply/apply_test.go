@@ -3,6 +3,7 @@ package apply_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -760,6 +761,90 @@ func TestApplyIsSerializedPerZone(t *testing.T) {
 	if got, want := f.serial(), zone.NewSerial(before.Uint32()+writers); got != want {
 		t.Errorf("the zone went from serial %s to %s after %d commands, want %s",
 			before, got, writers, want)
+	}
+}
+
+// Zones of their own meet in the reverse zone their addresses share, and its
+// next serial is one only one of them can have.
+func TestWritesToZonesThatShareAReverseZone(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	rev := f.reverseZone("2.0.192.in-addr.arpa.")
+
+	const zones, writes = 4, 20
+	errs := make(chan error, zones*writes)
+	for i := range zones {
+		z := newZone(t, fmt.Sprintf("z%d.example.", i))
+		if _, err := f.a.CreateZone(t.Context(), z, []zone.Record{apexNS(t, z, "ns1.example.com.")}, testMeta()); err != nil {
+			t.Fatalf("CreateZone: %v", err)
+		}
+		go func() {
+			for j := range writes {
+				rec, err := zone.NewRecord(z.ID, zone.MustParseName(fmt.Sprintf("h%d.%s", j, z.Name)),
+					zone.ClassIN, zone.TypeA, 300, fmt.Sprintf("192.0.2.%d", i*writes+j+1))
+				if err == nil {
+					_, err = f.a.Apply(t.Context(), apply.Command{
+						ZoneID: z.ID, Kind: journal.KindEdit, Source: journal.SourceAPI,
+						Ops: []apply.RecordOp{{Action: apply.ActionAdd, Record: &rec}},
+					})
+				}
+				errs <- err
+			}
+		}()
+	}
+	refused := 0
+	for range zones * writes {
+		if err := <-errs; err != nil {
+			refused++
+			if refused == 1 {
+				t.Errorf("a write to a zone of its own: %v", err)
+			}
+		}
+	}
+	if got := len(f.ptrs(rev)); refused > 0 || got != zones*writes {
+		t.Errorf("%d of %d writes were refused, and the reverse zone holds %d entries", refused, zones*writes, got)
+	}
+}
+
+// A write that waits for another has a caller who stops waiting at some point.
+func TestAWriteGivesUpItsPlaceInLine(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+
+	inside, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- f.a.Alone(t.Context(), func(context.Context) error {
+			close(inside)
+			<-release
+			return nil
+		})
+	}()
+	<-inside
+
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	add := f.command(apply.RecordOp{
+		Action: apply.ActionAdd, Record: f.record("www.example.com.", zone.TypeTXT, 300, `"x"`),
+	})
+	waited := make(chan error, 1)
+	go func() {
+		_, err := f.a.Apply(ctx, add)
+		waited <- err
+	}()
+	select {
+	case err := <-waited:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Apply = %v, want the end of its time", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the write is still waiting long after its time was up")
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.a.Apply(t.Context(), add); err != nil {
+		t.Errorf("the next write, after one gave up: %v", err)
 	}
 }
 

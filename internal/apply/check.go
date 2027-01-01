@@ -23,11 +23,6 @@ import (
 func (a *Applier) CheckReverse(
 	ctx context.Context, zid zone.ZoneID,
 ) ([]zone.Finding, error) {
-	// The zone lock, because planning reads the zone as it stands and a write
-	// landing underneath would make the answer describe neither state.
-	unlock := a.lockKey(ctx, string(zid))
-	defer unlock()
-
 	b, res, err := a.PlanReconcile(ctx, zid, Meta{Source: journal.SourceSystem})
 	if err != nil {
 		return nil, err

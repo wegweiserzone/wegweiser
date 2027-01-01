@@ -27,10 +27,6 @@ import (
 // controls.
 const IdentityProviderSetting = "identity_providers"
 
-// idpLock is the key a change to the providers serializes on. The list is
-// read and written whole.
-const idpLock = "identity providers"
-
 // ProviderKind is the protocol a provider is spoken to in.
 type ProviderKind string
 
@@ -262,8 +258,6 @@ func (a *Applier) changeProviders(
 		return serr
 	}
 	defer done()
-	unlock := a.lockKey(ctx, idpLock)
-	defer unlock()
 
 	var list []IdentityProvider
 	if err := a.store.View(ctx, func(r store.Reader) error {

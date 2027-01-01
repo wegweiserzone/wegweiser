@@ -26,8 +26,6 @@ type Capabilities struct {
 	Backend Backend
 
 	// ConcurrentWriters is false for SQLite, which serializes writers itself.
-	// It tells the applier whether its per-zone lock orders writes or merely
-	// sits in front of the database's own ordering.
 	ConcurrentWriters bool
 
 	// ListenNotify is true when the backend can push change notifications

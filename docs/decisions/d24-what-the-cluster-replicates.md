@@ -120,3 +120,7 @@ the next serial of a zone they both reach, a reverse zone most often, and the se
 fail inside the state machine on every member at once. Writes to a cluster are therefore
 strictly sequential. That is the price of the sentence above, and at the rate people edit zones
 not one worth designing around.
+
+A server in no cluster plans one write at a time as well. Two such plans made side by side cost it
+no member, but the second was refused as a conflict, between changes to zones that had nothing in
+common but the network of their addresses.

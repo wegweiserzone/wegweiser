@@ -56,32 +56,18 @@ func (a *Applier) CreateZone(
 	if z == nil {
 		return nil, fmt.Errorf("%w: no zone given", zone.ErrInvalid)
 	}
-	// Minted here rather than in the plan, because it is the key the lock has
-	// to be taken on before any of this reads the store.
-	if z.ID == "" {
-		z.ID = zone.ZoneID(id.New())
-	}
 
-	res, err := func() (*Result, error) {
-		unlock := a.lockKey(ctx, string(z.ID))
-		defer unlock()
-
-		b, res, err := a.PlanCreateZone(ctx, z, records, meta)
-		if err != nil {
-			return nil, err
-		}
-		if err := a.submit(ctx, b); err != nil {
-			return nil, err
-		}
-		return res, nil
-	}()
+	b, res, err := a.PlanCreateZone(ctx, z, records, meta)
 	if err != nil {
 		return nil, err
+	}
+	if serr := a.submit(ctx, b); serr != nil {
+		return nil, serr
 	}
 
 	// A reverse zone for a network already in use has no change to react to,
 	// so nothing would ever write the entries its records imply (D21). Filling
-	// it is a commit of its own, taken once the lock the creation held is gone.
+	// it is a commit of its own.
 	if z.Kind == zone.KindReverse {
 		if ferr := a.fill(ctx, res, z, meta); ferr != nil {
 			return nil, ferr
@@ -208,29 +194,18 @@ func (a *Applier) UpdateZone(
 	}
 
 	// Read before the change so that switching reverse automation on can be
-	// told from having it on already. A stale answer here costs a reconcile
-	// that finds nothing, which is what a reconcile does when nothing is
-	// missing.
+	// told from having it on already.
 	was, err := a.autoReverseWas(ctx, z.ID)
 	if err != nil {
 		return nil, err
 	}
 
-	res, uerr := func() (*Result, error) {
-		unlock := a.lockKey(ctx, string(z.ID))
-		defer unlock()
-
-		b, res, perr := a.PlanUpdateZone(ctx, z, meta)
-		if perr != nil {
-			return nil, perr
-		}
-		if aerr := a.submit(ctx, b); aerr != nil {
-			return nil, aerr
-		}
-		return res, nil
-	}()
-	if uerr != nil {
-		return nil, uerr
+	b, res, err := a.PlanUpdateZone(ctx, z, meta)
+	if err != nil {
+		return nil, err
+	}
+	if serr := a.submit(ctx, b); serr != nil {
+		return nil, serr
 	}
 
 	// Switching reverse automation on for a zone that already has records is
@@ -363,8 +338,6 @@ func (a *Applier) DeleteZone(
 		return nil, serr
 	}
 	defer done()
-	unlock := a.lockKey(ctx, string(zid))
-	defer unlock()
 
 	b, res, err := a.PlanDeleteZone(ctx, zid, meta)
 	if err != nil {

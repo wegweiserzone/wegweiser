@@ -32,9 +32,6 @@ func (a *Applier) Reconcile(ctx context.Context, zid zone.ZoneID, meta Meta) (*R
 		return nil, err
 	}
 
-	unlock := a.lockKey(ctx, string(zid))
-	defer unlock()
-
 	b, res, err := a.PlanReconcile(ctx, zid, meta)
 	if err != nil {
 		return nil, err

@@ -9,11 +9,6 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
 
-// tokenLock is the key the token operations serialize on. Tokens belong to no
-// zone, and the identifier space they share this lock with cannot collide with
-// it: a zone identifier is 26 characters of Crockford base32.
-const tokenLock = "tokens"
-
 // TokenOpKind is what a batch does to an API token.
 type TokenOpKind string
 
@@ -78,8 +73,7 @@ func (a *Applier) PlanCreateToken(tok *store.Token) (*Batch, error) {
 
 // RevokeToken withdraws a token, if guard allows it.
 //
-// The read the guard judges and the write it permits are one transaction and
-// one lock, so two revocations racing cannot each see the other's token and
+// The read the guard judges and the write it permits are one turn at writing, so two revocations racing cannot each see the other's token and
 // both go ahead.
 func (a *Applier) RevokeToken(
 	ctx context.Context, tid store.TokenID, guard TokenGuard,
@@ -89,8 +83,6 @@ func (a *Applier) RevokeToken(
 		return serr
 	}
 	defer done()
-	unlock := a.lockKey(ctx, tokenLock)
-	defer unlock()
 
 	b, err := a.PlanRevokeToken(ctx, tid, guard)
 	if err != nil {

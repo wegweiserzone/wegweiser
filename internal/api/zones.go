@@ -193,7 +193,7 @@ func (s *Server) UpdateZone(
 	var z *zone.Zone
 	var res *apply.Result
 	zid := zone.ZoneID(req.ZoneId)
-	if err := s.applier.Alone(ctx, zid, func(ctx context.Context) error {
+	if err := s.applier.Alone(ctx, func(ctx context.Context) error {
 		var zerr error
 		if z, zerr = s.zoneByID(ctx, zid); zerr != nil {
 			return zerr
@@ -403,8 +403,8 @@ func (s *Server) CheckZone(
 
 	findings := report.Findings
 	if deref(req.Params.Reverse, false) {
-		// After the walk and its own transaction: this one plans a write, so
-		// it takes the zone's lock rather than sharing the read above.
+		// After the walk and its own transaction: this one plans a write, which
+		// the read above cannot be shared with.
 		reverse, rerr := s.applier.CheckReverse(ctx, z.ID)
 		if rerr != nil {
 			return nil, rerr

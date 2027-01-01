@@ -33,11 +33,6 @@ const EndedSessionSetting = "ended_sessions"
 // door.
 const SessionLifetime = 12 * time.Hour
 
-// sessionLock is the key ending a session serializes on. The list is read and
-// written whole, so two ending at once must not each write a list without the
-// other.
-const sessionLock = "sessions"
-
 // SessionKeyLen is the length of one key, in octets: AES-256 takes 32.
 const SessionKeyLen = 32
 
@@ -289,8 +284,6 @@ func (a *Applier) endSessions(
 		return serr
 	}
 	defer done()
-	unlock := a.lockKey(ctx, sessionLock)
-	defer unlock()
 
 	now := a.now()
 	var (
