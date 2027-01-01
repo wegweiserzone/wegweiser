@@ -104,8 +104,9 @@
       if (answer.nextCursor) cursors[pageIndex + 1] = answer.nextCursor;
     } catch (err) {
       if (mine !== turn) return;
+      // The tag stays: a dialog may be open, and sending its change without one
+      // would write over whatever was changed meanwhile.
       records = [];
-      tag = undefined;
       nextCursor = undefined;
       trouble =
         err instanceof NetworkError
@@ -208,11 +209,40 @@
   let stale = $state(false);
   let working = $state(false);
 
-  /** reread reads the zone afresh after a stale refusal, keeping what was typed. */
+  /** changed is the open record as somebody else left it, when a reload found it changed. */
+  let changed = $state<string | null>(null);
+
+  /** line writes a record the way a zonefile does. */
+  const line = (r: Record_) => `${r.name} ${r.ttl} IN ${r.type} ${r.data}`;
+
+  /**
+   * reread reads the zone afresh after a stale refusal. What was typed stays.
+   * A field nobody touched takes the value it has now, or saving would put back
+   * what somebody else has just changed.
+   */
   async function reread() {
     refused = null;
     stale = false;
+    const open = editing ?? removing;
     await load();
+    if (open) {
+      try {
+        const { body: now, tag: read } = await api.getTagged("/records/{recordId}", {
+          path: { recordId: open.id },
+        });
+        if (line(now) !== line(open)) changed = line(now);
+        if (editing) {
+          if (editTtl === String(open.ttl)) editTtl = String(now.ttl);
+          if (editData === open.data) editData = now.data;
+          editing = now;
+        } else if (removing) {
+          removing = now;
+        }
+        tag = read;
+      } catch (err) {
+        refused = why(err, "The record could not be read again.");
+      }
+    }
     await invalidateAll();
   }
 
@@ -270,6 +300,9 @@
   /* ── Editing ──────────────────────────────────────────────────────────── */
 
   let editing = $state<Record_ | null>(null);
+  $effect(() => {
+    if (!editing && !removing) changed = null;
+  });
   let editTtl = $state("");
   const editTtlProblem = $derived(notSeconds(editTtl));
   let editData = $state("");
@@ -291,7 +324,7 @@
         const from = await api.get("/records/{recordId}", {
           path: { recordId: record.managedBy },
         });
-        source = `${from.name} ${from.ttl} IN ${from.type} ${from.data}`;
+        source = line(from);
       } catch {
         // It may be gone, or in a zone this token cannot read. The dialog
         // still works; it just cannot name what it came from.
@@ -305,10 +338,15 @@
     working = true;
     refused = null;
     try {
+      const ttl = editTtl.trim();
+      const typed = editData.trim();
       const result = await api.patch("/records/{recordId}", {
         path: { recordId: editing.id },
         header: { "If-Match": tag },
-        body: { ttl: Number(editTtl.trim()), data: editData.trim() },
+        body: {
+          ...(ttl === String(editing.ttl) ? {} : { ttl: Number(ttl) }),
+          ...(typed === editing.data ? {} : { data: typed }),
+        },
       });
       editing = null;
       await afterWrite(result);
@@ -657,6 +695,10 @@
         <Button type="button" onclick={reread}>Reload</Button>
       {/if}
     </div>
+  {:else if changed}
+    <Notice tone="warn" title="Somebody else changed this record">
+      It is now <code class="num text-ink">{changed}</code>.
+    </Notice>
   {/if}
 {/snippet}
 

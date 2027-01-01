@@ -497,3 +497,29 @@ test("a TTL that is not a number of seconds is said so before it is sent", async
   await expect(said).toBeVisible();
   await expect(add).toBeDisabled();
 });
+
+// Reloading after a refusal must not turn the next click into the overwrite the
+// refusal was there to stop.
+test("a field nobody touched takes what somebody else wrote", async ({ page, server }) => {
+  const made = (await seed(server, "POST", `/zones/${example}/records`, {
+    name: "both.example.com.",
+    type: "A",
+    data: "203.0.113.30",
+  })) as { record: { id: string } };
+  await signIn(page, server);
+  await page.goto(at(server.url, "example.com."));
+
+  await page.getByRole("button", { name: "Edit both.example.com. A" }).click();
+  await page.getByLabel("TTL", { exact: true }).fill("77");
+  await seed(server, "PATCH", `/records/${made.record.id}`, { data: "203.0.113.99" });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Reload" }).click();
+
+  await expect(page.getByText("both.example.com. 3600 IN A 203.0.113.99")).toBeVisible();
+  await expect(page.getByLabel("Address", { exact: true })).toHaveValue("203.0.113.99");
+  await expect(page.getByLabel("TTL", { exact: true })).toHaveValue("77");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const row = page.getByRole("row", { name: /both/ });
+  await expect(row.getByRole("cell", { name: "77", exact: true })).toBeVisible();
+  await expect(row.getByRole("cell", { name: "203.0.113.99" })).toBeVisible();
+});

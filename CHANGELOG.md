@@ -76,6 +76,9 @@ public API is unstable and may change without a deprecation period.
 - The records of a zone, the list of zones and the history show the answer to what was asked last. After a
   quick change of the zone, the search or a filter, an older answer could arrive later and take its place:
   the records of one zone stood under another, with the buttons that edit and delete them.
+- Editing a record writes only the fields that were changed. After a refusal because somebody else had
+  changed the zone, *Reload* kept the old values in the dialog, and saving put them back over that change.
+  The dialog now shows the record as it is.
 
 ## [0.18.0] - 2027-01-01
 
