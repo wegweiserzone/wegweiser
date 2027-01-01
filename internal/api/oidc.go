@@ -225,13 +225,10 @@ func (s *Server) FinishOIDCSignIn(
 			back = signInReturn{port: flow.Loopback, key: flow.Key}
 		}
 	}
+	// A failure here is never counted against the address. Nothing in a callback
+	// can be guessed at, since PKCE and the nonce bind it to its flow, and one
+	// without a flow is what any web page can have its visitor's browser send.
 	fail := func(err error) (gen.FinishOIDCSignInResponseObject, error) {
-		// Only a callback this server did not start is anybody's guess. One it
-		// did start is bound to its flow by PKCE and the nonce, so nothing in it
-		// can be guessed at, and a provider that is down is not somebody trying.
-		if kerr == nil && flow == nil {
-			s.rejected(from)
-		}
 		if flow != nil && flow.Test {
 			var c checker
 			c.fail(signInStep, "%s", failureDetail(err))

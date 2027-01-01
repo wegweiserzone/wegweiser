@@ -574,6 +574,22 @@ func TestAFailingProviderDoesNotLockAnAddressOut(t *testing.T) {
 	}
 }
 
+// Any web page can have its visitor's browser ask for the callback, as a picture
+// for one. That takes the visitor's own sign-in and tokens with it no more.
+func TestACallbackNobodyBeganLocksNoAddressOut(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	for range authBurst + 1 {
+		landed := newBrowser(t).get(h.http.URL + basePath + oidcCallbackPath + "?code=x&state=y").Header.Get("Location")
+		if !strings.Contains(landed, signInError) {
+			t.Fatalf("landed at %q, want the sign-in page saying why", landed)
+		}
+	}
+	if got := h.do(http.MethodGet, "/zones", nil).StatusCode; got != http.StatusOK {
+		t.Errorf("status %d for a token that fits after them, want 200", got)
+	}
+}
+
 func TestTheRedirectURIIsTheOneOnTheAddressAndSchemeUsed(t *testing.T) {
 	const (
 		plain  = "http://ns1:8053/api/v1/auth/oidc/callback"

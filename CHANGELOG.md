@@ -145,6 +145,8 @@ public API is unstable and may change without a deprecation period.
 - Passwords for an LDAP provider that are sent at the same moment count towards the limit on failed
   sign-ins. All of them used to be tried. And many wrong tokens at once now shut their address for
   seconds, as the same number one after the other does. It used to be minutes.
+- A web page can no longer lock its visitor out by having the browser ask for the OpenID Connect
+  callback. Each such request counted as a failed sign-in.
 
 #### CLI
 
