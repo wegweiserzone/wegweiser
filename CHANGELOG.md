@@ -142,6 +142,9 @@ public API is unstable and may change without a deprecation period.
   server refuse every query without a DNS cookie.
 - DNS over TCP comes back by itself after the server had run out of file descriptors. It used to stay
   silent until the next start.
+- Passwords for an LDAP provider that are sent at the same moment count towards the limit on failed
+  sign-ins. All of them used to be tried. And many wrong tokens at once now shut their address for
+  seconds, as the same number one after the other does. It used to be minutes.
 
 #### CLI
 

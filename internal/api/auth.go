@@ -624,9 +624,14 @@ func (s *Server) mayTry(from string) bool {
 	if s.limiter.allow(from, s.now()) {
 		return true
 	}
+	s.blocked(from)
+	return false
+}
+
+// blocked counts a credential that was not looked at.
+func (s *Server) blocked(from string) {
 	s.metrics.ObserveSignIn(metrics.SignInBlocked)
 	s.activity.FailedSignIn(from, true)
-	return false
 }
 
 // rejected counts a credential that did not fit against the address that
@@ -644,9 +649,6 @@ const (
 	authBurst = 10
 	// authRefill is how long it takes to earn one attempt back.
 	authRefill = 6 * time.Second
-	// authForget is how long an address with a full bucket is remembered. It
-	// bounds what an attacker can make the server hold.
-	authForget = 10 * time.Minute
 )
 
 // authLimiter caps failed authentication per source address.
@@ -658,9 +660,10 @@ type authLimiter struct {
 type authBucket struct {
 	// tokens is in units of authRefill, tracked as a time: the bucket is full
 	// when its deadline is in the past, and every failure pushes the deadline
-	// one refill further out. One timestamp is the whole state.
+	// one refill further out.
 	full time.Time
-	seen time.Time
+	// held is how many attempts are still waiting to be told whether they fit.
+	held int
 }
 
 func newAuthLimiter() *authLimiter {
@@ -673,11 +676,34 @@ func (l *authLimiter) allow(addr string, now time.Time) bool {
 	defer l.mu.Unlock()
 
 	b := l.buckets[addr]
-	if b == nil {
-		return true
+	return b == nil || !b.full.After(now.Add(authBurst*authRefill))
+}
+
+// hold is allow for an attempt that takes a while to check, and counts it as a
+// rejection until [authLimiter.release]. Counted only once they had failed, any
+// number sent at the same moment would be tried.
+func (l *authLimiter) hold(addr string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	b := l.bucket(addr, now)
+	if b.full.Add(time.Duration(b.held) * authRefill).After(now.Add(authBurst * authRefill)) {
+		return false
 	}
-	b.seen = now
-	return !b.full.After(now.Add(authBurst * authRefill))
+	b.held++
+	return true
+}
+
+// release ends what hold began. What came of the attempt is for spend.
+func (l *authLimiter) release(addr string, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	b := l.buckets[addr]
+	b.held--
+	if b.idle(now) {
+		delete(l.buckets, addr)
+	}
 }
 
 // spend records a rejection.
@@ -687,24 +713,38 @@ func (l *authLimiter) spend(addr string, now time.Time) {
 
 	l.forget(now)
 
+	b := l.bucket(addr, now)
+	b.full = b.full.Add(authRefill)
+	// Rejections that come all at once shut an address for no longer than the
+	// same number one after the other.
+	if last := now.Add((authBurst + 1) * authRefill); b.full.After(last) {
+		b.full = last
+	}
+}
+
+// bucket returns the state of an address, which is a full bucket for one that
+// has none.
+func (l *authLimiter) bucket(addr string, now time.Time) *authBucket {
 	b := l.buckets[addr]
 	if b == nil {
-		b = &authBucket{full: now}
+		b = &authBucket{}
 		l.buckets[addr] = b
 	}
 	if b.full.Before(now) {
 		b.full = now
 	}
-	b.full = b.full.Add(authRefill)
-	b.seen = now
+	return b
 }
 
-// forget drops addresses that have not been heard from in a while, so that the
-// table is bounded by recent traffic rather than by every address that has ever
-// guessed wrong.
+// idle reports whether a bucket says no more than none at all would.
+func (b *authBucket) idle(now time.Time) bool { return b.held == 0 && !b.full.After(now) }
+
+// forget drops the addresses whose bucket is full again, so that the table is
+// bounded by recent traffic rather than by every address that has ever guessed
+// wrong.
 func (l *authLimiter) forget(now time.Time) {
 	for addr, b := range l.buckets {
-		if now.Sub(b.seen) > authForget {
+		if b.idle(now) {
 			delete(l.buckets, addr)
 		}
 	}

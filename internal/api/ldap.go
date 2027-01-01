@@ -97,9 +97,11 @@ func (s *Server) CreateDirectorySession(
 	if err := checkTransport(ctx); err != nil {
 		return nil, err
 	}
-	if !s.mayTry(from) {
+	if !s.limiter.hold(from, s.now()) {
+		s.blocked(from)
 		return nil, tooManyAttempts()
 	}
+	defer func() { s.limiter.release(from, s.now()) }()
 	if req.Body == nil {
 		return nil, badRequest("a sign-in sends a username and a password")
 	}
