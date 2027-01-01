@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"reflect"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/miekg/dns"
 )
@@ -46,6 +47,9 @@ const (
 // Data that parses and still could not be answered with is refused as well.
 func ParseRData(t RRType, c Class, s string) (RData, error) {
 	r, err := canonicalRData(t, c, s, nameFields)
+	if err == nil && strings.ContainsFunc(r.text, func(c rune) bool { return c >= utf8.RuneSelf }) {
+		r, err = canonicalRData(t, c, escapeBytes(r.text), nameFields)
+	}
 	if err != nil {
 		return RData{}, err
 	}
@@ -54,6 +58,21 @@ func ParseRData(t RRType, c Class, s string) (RData, error) {
 			ErrInvalidRData, t, s, cleanParserError(serr))
 	}
 	return r, nil
+}
+
+// escapeBytes writes every byte outside ASCII as \DDD (RFC 1035 §5.1). Most types
+// are rendered that way already. The others keep the byte, and it need not be
+// UTF-8: in the cluster's log, which is JSON, it would become another one.
+func escapeBytes(s string) string {
+	var b strings.Builder
+	for i := range len(s) {
+		if s[i] < utf8.RuneSelf {
+			b.WriteByte(s[i])
+		} else {
+			fmt.Fprintf(&b, "\\%03d", s[i])
+		}
+	}
+	return b.String()
 }
 
 // longestRData is a message (RFC 1035 §4.2.2) less room for its header, the

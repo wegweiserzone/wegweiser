@@ -53,6 +53,14 @@ func TestParseRDataCanonical(t *testing.T) {
 			"ns.example.com. hostmaster.example.com. 1 2 3 4 5"},
 		{"caa", zone.TypeCAA, `0 issue "letsencrypt.org"`, `0 issue "letsencrypt.org"`},
 
+		// A byte outside ASCII is escaped (RFC 1035 §5.1), UTF-8 or not.
+		{"naptr with a byte that is not utf-8", zone.TypeNAPTR, "100 10 \"u\" \"s\" \"!^.*$!caf\xe9!\" .", `100 10 "u" "s" "!^.*$!caf\233!" .`},
+		{"naptr with utf-8", zone.TypeNAPTR, `100 10 "u" "s" "!^.*$!café!" .`, `100 10 "u" "s" "!^.*$!caf\195\169!" .`},
+		{"naptr escaped already", zone.TypeNAPTR, `100 10 "u" "s" "!^.*$!caf\233!" .`, `100 10 "u" "s" "!^.*$!caf\233!" .`},
+		{"caa tag", zone.TypeCAA, "0 iss\xe9e \"ca.example\"", `0 iss\233e "ca.example"`},
+		{"x25", zone.RRType(dns.TypeX25), "31\xe9", `31\233`},
+		{"txt", zone.TypeTXT, "\"caf\xe9\"", `"caf\233"`},
+
 		// RFC 3597 §5.
 		{"unknown type in hex form", zone.RRType(65280), `\# 4 0A0B0C0D`, `\# 4 0A0B0C0D`},
 		{"unknown type of zero length", zone.RRType(65280), `\# 0`, `\# 0`},

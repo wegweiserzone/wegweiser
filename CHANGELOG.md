@@ -18,6 +18,8 @@ public API is unstable and may change without a deprecation period.
 - Strangers can no longer fill the log of the DNS server. What a packet or a connection from anybody can
   bring about is logged once a minute at most, and a client that hangs up before its answer not at all.
   A request for a transfer that does not parse is answered with `FORMERR`.
+- Bytes outside ASCII in `NAPTR`, `CAA` and `X25` records are stored as `\DDD`, as in `TXT`. In a cluster
+  a zone file with such bytes that are not UTF-8 put other ones in their place.
 
 ## [0.18.0] - 2027-01-01
 
