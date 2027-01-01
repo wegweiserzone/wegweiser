@@ -8,6 +8,12 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
+### Upgrading
+
+- The history in the database gains columns. A server of an earlier release refuses to start on a
+  database that has them and says so, so take a backup before upgrading; going back means restoring
+  that backup.
+
 ### Added
 
 #### Server and API
@@ -20,7 +26,6 @@ public API is unstable and may change without a deprecation period.
   headers are ignored. Changing it takes the `admin` scope.
 - `GET /auth/session` says in `via` which proxy the request came through, whether it is trusted, and
   what it says about the client.
-
 - `weg serve --first-token-hash`, or `WEG_FIRST_TOKEN_HASH`, takes the hash of an administrator token
   made elsewhere. A first start with it stores that token and prints none, so none is in the journal.
 - In the history, each event of a commit says in `disabled` and `generated` whether the record was
