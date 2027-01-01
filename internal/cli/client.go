@@ -25,8 +25,9 @@ import (
 // Where a command finds the server when nothing on the command line says.
 //
 // The precedence is D11's: the flag, then the environment, then the server weg
-// login was last used with (D69), then the configuration file's own API address
-// if there is one on this machine, then the default. Where a command is given a
+// login was last used with (D69), then the address the server on this machine is
+// told to listen on, by $WEG_API_LISTEN or its configuration file, then the
+// default. Where a command is given a
 // token, what weg login kept is left out: that server has a credential of its
 // own, and this one may be another server's. The token is not among the
 // things the configuration file may hold: a
@@ -140,7 +141,7 @@ func (f *clientFlags) address() (server, check string) {
 	case held != "":
 		server, check = held, "is it running? weg login kept this address; --server or $"+serverEnv+" names another."
 	case file != "":
-		server, check = file, "is it running? The address is api.listen from the configuration file."
+		server, check = file, "is it running? The address is api.listen from the configuration file, or $WEG_API_LISTEN."
 	default:
 		server, check = defaultServer, "is it running? Name another with --server or $"+serverEnv+"."
 	}
@@ -238,8 +239,8 @@ func isLoopback(host string) bool {
 	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
-// configuredServer is where the file says the API on this machine listens, or
-// nothing when there is no file or it does not say.
+// configuredServer is where the API on this machine is told to listen, or
+// nothing when neither the environment nor a file says.
 func configuredServer() string {
 	if addr, ok := config.LocalAPIAddress(); ok {
 		return addr

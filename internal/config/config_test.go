@@ -326,6 +326,20 @@ func TestLocalAPIAddress(t *testing.T) {
 	}
 }
 
+// The server takes the variable over the file, so a client beside it does too.
+func TestLocalAPIAddressFromTheEnvironment(t *testing.T) {
+	t.Setenv("WEG_API_LISTEN", "0.0.0.0:9001")
+	for name, path := range map[string]string{
+		"over the file":  write(t, "api:\n  listen: \"127.0.0.1:9000\"\n"),
+		"without a file": filepath.Join(t.TempDir(), "absent.yaml"),
+	} {
+		t.Setenv(config.PathEnv, path)
+		if got, ok := config.LocalAPIAddress(); !ok || got != "127.0.0.1:9001" {
+			t.Errorf("%s: address = %q, %v, want the one in the environment", name, got, ok)
+		}
+	}
+}
+
 func TestLocalAPIAddressWithoutAFile(t *testing.T) {
 	t.Setenv(config.PathEnv, filepath.Join(t.TempDir(), "absent.yaml"))
 

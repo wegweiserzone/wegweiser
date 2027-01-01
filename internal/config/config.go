@@ -31,6 +31,9 @@ const DefaultPath = "/etc/wegweiser/config.yaml"
 // PathEnv names the environment variable that moves the file.
 const PathEnv = "WEG_CONFIG"
 
+// apiListenEnv names the environment variable for where the API listens.
+const apiListenEnv = "WEG_API_LISTEN"
+
 // Source is where a setting's value came from.
 type Source string
 
@@ -208,7 +211,7 @@ func Load(path string, flags Flags) (*Config, error) {
 
 	cfg.DNSListen = resolve(flags.DNSListen, "WEG_LISTEN", file.DNS.Listen,
 		Defaults.DNSListen, parseString)
-	cfg.APIListen = resolve(flags.APIListen, "WEG_API_LISTEN", file.API.Listen,
+	cfg.APIListen = resolve(flags.APIListen, apiListenEnv, file.API.Listen,
 		Defaults.APIListen, parseString)
 	cfg.Database = resolve(flags.Database, "WEG_DATABASE", file.Database.Path,
 		Defaults.Database, parseString)
@@ -427,24 +430,33 @@ func (c *Config) validate() error {
 	return nil
 }
 
-// LocalAPIAddress is where the API on this machine listens, as far as the
-// configuration file says, and whether the file said anything.
-func LocalAPIAddress() (string, bool) {
+// configuredListen is the address the API is told to listen on, by the
+// precedence of [Load], or nothing.
+func configuredListen() string {
+	if listen := os.Getenv(apiListenEnv); listen != "" {
+		return listen
+	}
 	path := os.Getenv(PathEnv)
 	if path == "" {
 		path = DefaultPath
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", false
+		return ""
 	}
-
 	var file File
 	if uerr := yaml.Unmarshal(raw, &file); uerr != nil || file.API.Listen == nil {
-		return "", false
+		return ""
 	}
+	return *file.API.Listen
+}
 
-	host, port, err := net.SplitHostPort(*file.API.Listen)
+// LocalAPIAddress is where the API on this machine listens, as far as the
+// environment or the configuration file says, and whether either did. A
+// container is often told in its environment alone, and its health check runs
+// with the same one.
+func LocalAPIAddress() (string, bool) {
+	host, port, err := net.SplitHostPort(configuredListen())
 	if err != nil {
 		return "", false
 	}

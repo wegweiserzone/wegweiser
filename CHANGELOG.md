@@ -65,6 +65,9 @@ public API is unstable and may change without a deprecation period.
   got no reverse entry. They left it out, and so did the import in the web interface.
 - `weg idp set` refuses a flag that belongs to the other kind of provider, such as `--client-secret-file`
   for a directory, and a call without any setting. It reported the provider as changed.
+- `weg health`, and every other command on the server's own machine, finds the API at the address in
+  `WEG_API_LISTEN`. They read only the configuration file, and a container that set the port with the
+  variable was reported as unhealthy.
 
 ## [0.18.0] - 2027-01-01
 
