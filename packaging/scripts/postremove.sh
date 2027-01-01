@@ -8,8 +8,9 @@
 set -e
 
 if [ "$1" = purge ]; then
-	# The one weg setup kept can hold the cluster's secret too.
-	rm -f /etc/wegweiser/config.yaml /etc/wegweiser/config.yaml.old
+	# What weg setup kept can hold the cluster's secret too, or a token nobody
+	# has seen yet.
+	rm -f /etc/wegweiser/config.yaml /etc/wegweiser/config.yaml.old /etc/wegweiser/first-token
 	rmdir /etc/wegweiser 2>/dev/null || true
 fi
 

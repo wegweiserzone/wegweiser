@@ -98,6 +98,7 @@ type setup struct {
 	raw       []byte // the configuration file, nil without one
 	cfg       *config.Config
 	running   bool
+	manual    bool // it runs, and will not at the next boot
 	member    bool
 	addresses []netip.Prefix
 	// have and forward are what the server says of itself: nil and false where
@@ -108,6 +109,8 @@ type setup struct {
 	// Where the API is reached, and as whom.
 	server, pin string
 	cred        *heldSession
+	// unseen is the first administrator token while nobody was shown it.
+	unseen string
 
 	// What was answered.
 	stands   string
@@ -260,9 +263,14 @@ func (s *setup) look(ctx context.Context) error {
 		s.set = append(s.set, config.Setting{Path: "database.path", Value: packagedDatabase})
 	}
 	s.addresses = s.m.addresses(ctx)
+	if kept, kerr := os.ReadFile(s.tokenFile()); kerr == nil {
+		s.unseen = strings.TrimSpace(string(kept))
+	}
 
 	state, _ := s.m.systemctl(ctx, "is-active", serviceUnit) //nolint:errcheck // a unit that is not active is a failure to systemctl
 	s.running = state == "active"
+	boot, _ := s.m.systemctl(ctx, "is-enabled", serviceUnit) //nolint:errcheck // and so is one that is disabled
+	s.manual = s.running && boot == "disabled"
 	if !s.running {
 		if s.cfg.Cluster != nil {
 			return fmt.Errorf("%s has a cluster section and %s is not running, so there is no telling whether this server "+
@@ -354,9 +362,14 @@ func (s *setup) signedIn(ctx context.Context, cred *heldSession) (bool, error) {
 
 const tokenOfThis = "What is the administrator token of this server?"
 
-// signIn uses what weg login kept, or asks for a token. Without one, what goes
-// through the API is left out.
+// signIn uses the first token if nobody has seen it, then what weg login kept,
+// or asks for a token. Without one, what goes through the API is left out.
 func (s *setup) signIn(ctx context.Context, title, about string) error {
+	if s.unseen != "" {
+		if ok, err := s.signedIn(ctx, &heldSession{Token: s.unseen}); ok || err != nil {
+			return err
+		}
+	}
 	for _, whose := range []*options{s.m.kept(s.opts), s.opts} {
 		if held, err := whose.sessionAt(s.server, time.Now()); err == nil {
 			if ok, serr := s.signedIn(ctx, held); ok || serr != nil {
@@ -1020,19 +1033,50 @@ func (s *setup) carryOut(ctx context.Context) error {
 	}
 
 	done := setupDone{Address: s.dnsListen()}
-	if !s.running || len(s.set) > 0 {
+	restarts := !s.running || len(s.set) > 0
+	if restarts {
 		s.say("\nStarting wegweiser…")
-		token, err := s.restart(ctx, next)
-		if err != nil {
+		if err := s.restart(ctx, next); err != nil {
 			return err
 		}
-		// From here on the server runs, and a token that was made is reported
-		// whatever else goes wrong: it is shown nowhere else.
-		if err := s.takeToken(ctx, token, &done); err != nil {
+	}
+	if !s.running || s.manual {
+		if _, err := s.m.systemctl(ctx, "enable", serviceUnit); err != nil {
+			s.say("wegweiser runs, and will not start at boot: %v", err)
+		}
+	}
+	// From here on the server runs, and a token that was made is reported
+	// whatever else goes wrong.
+	if restarts {
+		if err := s.takeToken(ctx); err != nil {
 			return errors.Join(err, s.report(&done))
 		}
 	}
-	return errors.Join(s.fill(ctx, &done), s.report(&done))
+	ferr, rerr := s.fill(ctx, &done), s.report(&done)
+	// Nobody reads what is reported once the terminal is gone.
+	if rerr == nil && ctx.Err() == nil {
+		os.Remove(s.tokenFile())
+	}
+	return errors.Join(ferr, rerr)
+}
+
+// tokenFile is where the first administrator token is until it has been shown.
+// The server knows nothing but its hash, so a run that is cut off in between
+// would take the only way in with it. The next one finds it there.
+func (s *setup) tokenFile() string { return filepath.Join(filepath.Dir(s.m.config), "first-token") }
+
+// firstToken makes the token for a server that may have none yet, unless the
+// run before made one.
+func (s *setup) firstToken() error {
+	if s.unseen != "" {
+		return nil
+	}
+	token, _, err := api.MintToken(api.BootstrapName, []api.Scope{api.ScopeAdmin}, time.Now())
+	if err != nil {
+		return err
+	}
+	s.unseen = token
+	return writePrivate(s.tokenFile(), []byte(token+"\n"))
 }
 
 // plan is what is about to happen: what it is about, and what becomes of it.
@@ -1110,6 +1154,9 @@ func (s *setup) plan() [][2]string {
 	case len(s.set) > 0:
 		add("Service", "wegweiser restarts, and does not answer for a moment")
 	}
+	if s.manual {
+		add("At boot", "wegweiser starts by itself, which it does not do now")
+	}
 	return out
 }
 
@@ -1122,43 +1169,40 @@ func pairs(w io.Writer, rows [][2]string) error {
 	return t.flush()
 }
 
-// restart puts the configuration in place and starts the service with it. It
-// returns the token it gave a server that may have been without one. A start
-// that fails leaves everything as it was.
-func (s *setup) restart(ctx context.Context, next []byte) (token string, err error) {
+// restart puts the configuration in place and starts the service with it, and
+// with a token for a server that may be without one. A start that fails leaves
+// everything as it was, and the token for the next one.
+func (s *setup) restart(ctx context.Context, next []byte) error {
 	var env []string
 	switch {
 	case s.stands == standsJoins:
 		env = append(env, joinEnv+"="+s.joinAddr)
 	case !s.running:
-		if token, _, err = api.MintToken(api.BootstrapName, []api.Scope{api.ScopeAdmin}, time.Now()); err != nil {
-			return "", err
+		if err := s.firstToken(); err != nil {
+			return err
 		}
-		env = append(env, firstTokenEnv+"="+api.HashToken(token).String())
+		env = append(env, firstTokenEnv+"="+api.HashToken(s.unseen).String())
 	}
 
 	if !bytes.Equal(next, s.raw) {
 		if s.raw != nil {
-			if werr := writePrivate(s.m.config+".old", s.raw); werr != nil {
-				return "", werr
+			if err := writePrivate(s.m.config+".old", s.raw); err != nil {
+				return err
 			}
 		}
-		if werr := writeConfig(s.m.config, next); werr != nil {
-			return "", werr
+		if err := writeConfig(s.m.config, next); err != nil {
+			return err
 		}
 	}
-	if err = s.startWith(ctx, env); err != nil {
-		// Also after an interrupt, which has ended ctx, and may have come after
-		// the server took the token.
-		if token != "" && ctx.Err() != nil {
-			s.say("\nKeep this, in case the server asks for an administrator token next time: %s", token)
+	if err := s.startWith(ctx, env); err != nil {
+		// An interrupt has ended ctx, and may have come after the server took
+		// the token.
+		if s.unseen != "" && ctx.Err() != nil {
+			s.say("\nThe administrator token is in %s until weg setup is run again and shows it.", s.tokenFile())
 		}
-		return "", errors.Join(err, s.undo(context.WithoutCancel(ctx)))
+		return errors.Join(err, s.undo(context.WithoutCancel(ctx)))
 	}
-	if _, eerr := s.m.systemctl(ctx, "enable", serviceUnit); eerr != nil {
-		s.say("wegweiser runs, and will not start at boot: %v", eerr)
-	}
-	return token, nil
+	return nil
 }
 
 // startWith starts the service with something added to its environment for this
@@ -1268,7 +1312,7 @@ func (s *setup) undo(ctx context.Context) error {
 // takeToken signs in with the token a first start was given. A server that
 // had one already did not take it, and a member has the cluster's; then the
 // person is asked.
-func (s *setup) takeToken(ctx context.Context, token string, done *setupDone) error {
+func (s *setup) takeToken(ctx context.Context) error {
 	switch {
 	case s.stands == standsJoins:
 		about := "This server is in the cluster now, and the cluster's tokens work here too.\n" +
@@ -1277,13 +1321,8 @@ func (s *setup) takeToken(ctx context.Context, token string, done *setupDone) er
 			about += "\nTrusting the reverse proxy takes one too."
 		}
 		return s.signIn(ctx, "Do you have an administrator token of the cluster?", about)
-	case token == "":
+	case s.running:
 		return nil
-	}
-	ok, err := s.signedIn(ctx, &heldSession{Token: token})
-	if ok || err != nil {
-		done.Token = token
-		return err
 	}
 	return s.signIn(ctx, tokenOfThis,
 		"This server ran before and has its tokens already. weg setup needs one that\n"+
@@ -1462,6 +1501,9 @@ func createZone(ctx context.Context, client *gen.ClientWithResponses, name strin
 }
 
 func (s *setup) report(done *setupDone) error {
+	if s.unseen != "" && s.cred != nil && s.cred.Token == s.unseen {
+		done.Token = s.unseen
+	}
 	return s.p.Print(done, func(w io.Writer) error {
 		heading := func(title string) { fmt.Fprintf(w, "\n%s\n", s.p.Paint(output.ColorBold, title)) }
 		if done.Server != "" {

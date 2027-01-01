@@ -22,7 +22,13 @@ func run() int {
 	// second one is left to the default handler, which terminates immediately:
 	// an operator pressing Ctrl-C twice means it, and a server that cannot be
 	// stopped is worse than one that stops abruptly.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	// The terminal went away, and with it whoever would press Ctrl-C. Under
+	// nohup that is meant to change nothing.
+	if !signal.Ignored(syscall.SIGHUP) {
+		signals = append(signals, syscall.SIGHUP)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), signals...)
 	defer stop()
 
 	return cli.Main(ctx)

@@ -13,8 +13,8 @@ ExecStart=/usr/bin/weg serve --config ${CREDENTIALS_DIRECTORY}/config.yaml
 # No ExecReload on purpose. There is nothing here to reload: the file holds
 # bootstrap settings only (docs/decisions/ D11), and everything an operator
 # changes — zones, records, tokens — is in the database and takes effect on the
-# wire without a restart, let alone a signal. weg does not handle SIGHUP, so a
-# reload that sent one would terminate the server rather than reload it.
+# wire without a restart, let alone a signal. weg takes SIGHUP for a terminal
+# that went away, so a reload that sent one would stop the server.
 
 # The process runs as nobody in particular. DynamicUser gives it a user for the
 # lifetime of the unit and takes it away again, so there is no account left on

@@ -121,6 +121,11 @@ func (h *host) systemctl(_ context.Context, args ...string) (string, error) {
 			return "failed", nil
 		}
 		return "running", nil
+	case "is-enabled":
+		if !h.enabled {
+			return "disabled", errors.New("exit status 1")
+		}
+		return "enabled", nil
 	case "enable":
 		h.enabled = true
 	case "stop":
@@ -194,6 +199,12 @@ func (p *person) Write(b []byte) (int, error) {
 // setup runs weg setup on the machine.
 func (h *host) setup(answers map[string]string) (done setupDone, said string, err error) {
 	h.t.Helper()
+	return h.setupUntil(h.t.Context(), answers)
+}
+
+// setupUntil is setup with somebody who may interrupt it.
+func (h *host) setupUntil(ctx context.Context, answers map[string]string) (done setupDone, said string, err error) {
+	h.t.Helper()
 	pr, pw := io.Pipe()
 	p := &person{answers: answers, in: pw}
 	defer pr.Close()
@@ -202,7 +213,7 @@ func (h *host) setup(answers map[string]string) (done setupDone, said string, er
 	opts := &options{configDir: h.opts.configDir, stdin: pr, stdout: &out, stderr: p, machine: h.machine}
 	root := newRootCommand(opts)
 	root.SetArgs([]string{"setup", "--output", "json"})
-	root.SetContext(h.t.Context())
+	root.SetContext(ctx)
 	root.SetErr(p)
 	err = root.Execute()
 	if raw := out.String(); raw != "" {
@@ -464,6 +475,84 @@ func TestSetupAfterAStartThatFailed(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The server took its first token, and the run that made it ended before anybody
+// saw it. The next one has it.
+func TestSetupCutOffAfterTheServerTookTheToken(t *testing.T) {
+	t.Parallel()
+	first := func(h *host) string {
+		raw, err := os.ReadFile(filepath.Join(filepath.Dir(h.config), "first-token"))
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(raw))
+	}
+	goesOn := func(t *testing.T, h *host, token string, answers map[string]string) string {
+		t.Helper()
+		if !strings.HasPrefix(token, api.TokenPrefix) {
+			t.Fatalf("the token that was kept is %q", token)
+		}
+		done, said, err := h.setup(answers)
+		if err != nil || done.Token != token || done.SignedIn == "" || !h.enabled {
+			t.Errorf("starts at boot: %t, it reported %+v, %v\n%s", h.enabled, done, err, said)
+		}
+		if left := first(h); left != "" {
+			t.Errorf("the token is still in its file: %q", left)
+		}
+		if out := h.weg("zone", "list"); !strings.Contains(out, "example.com.") {
+			t.Errorf("zone list = %s", out)
+		}
+		return said
+	}
+
+	t.Run("by an interrupt", func(t *testing.T) {
+		t.Parallel()
+		h := newHost(t)
+		before := h.read()
+		ctx, interrupt := context.WithCancel(t.Context())
+		defer interrupt()
+		h.machine.systemctl = func(ctx context.Context, args ...string) (string, error) {
+			if args[0] == "show" {
+				if _, _, err := runWith(t, &options{}, "zone", "list", "--server", h.api, "--token", first(h)); err == nil {
+					interrupt()
+				}
+			}
+			return h.systemctl(ctx, args...)
+		}
+		answers := map[string]string{"answer DNS queries?": freeAddr(t), "Which domain": "example.com", "This is what will happen": "y"}
+		_, said, err := h.setupUntil(ctx, answers)
+		if !errors.Is(err, context.Canceled) || h.active() || h.enabled || h.read() != before {
+			t.Fatalf("the service runs: %t, err = %v, with\n%s\n%s", h.active(), err, h.read(), said)
+		}
+		token := first(h)
+		if !strings.Contains(said, "first-token") || strings.Contains(said, token) {
+			t.Errorf("it says where the token is, and not the token:\n%s", said)
+		}
+		goesOn(t, h, token, answers)
+	})
+	t.Run("without any warning", func(t *testing.T) {
+		t.Parallel()
+		h := newHost(t)
+		token, _, err := api.MintToken(api.BootstrapName, []api.Scope{api.ScopeAdmin}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.write(h.read() + "dns:\n  listen: \"" + freeAddr(t) + "\"\n")
+		err = errors.Join(
+			writePrivate(filepath.Join(filepath.Dir(h.config), "first-token"), []byte(token+"\n")),
+			writePrivate(h.dropIn, []byte("Environment=\""+firstTokenEnv+"="+api.HashToken(token).String()+"\"\n")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.systemctl(t.Context(), "start"); err != nil {
+			t.Fatal(err)
+		}
+		awaitStderr(t, h.journal, "weg is answering")
+		if said := goesOn(t, h, token, map[string]string{"Which domain": "example.com", "This is what will happen": "y"}); !strings.Contains(said, "At boot") {
+			t.Errorf("the plan does not say that it starts at boot from now on:\n%s", said)
+		}
+	})
 }
 
 // The networks first and the domain another day, and a network named twice.

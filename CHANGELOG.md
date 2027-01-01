@@ -139,6 +139,11 @@ public API is unstable and may change without a deprecation period.
 - Rolling back a reverse zone no longer brings back the PTRs of hosts that are gone. They came back as
   if somebody had written them, and the automation never took them away again.
 
+#### CLI
+
+- `weg serve` stops as it does on Ctrl+C when the terminal it runs in is closed. It used to be cut off
+  in the middle of what it was doing.
+
 #### Web
 
 - In a window lower than its list of sections, the rail on the left scrolls. Its foot with the way

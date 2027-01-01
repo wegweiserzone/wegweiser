@@ -85,5 +85,9 @@ systemd, from the deb and from the rpm. A server that is a member already is ask
 cluster, and offers the code for the next one instead. One whose file has a cluster section while it is
 stopped is refused, because only the running server says whether it is a member.
 
+The first token is in `first-token` beside the configuration, readable by root alone, from before the
+start until it has been shown. The server holds nothing but its hash, so a run cut off in between, by
+a lost connection for one, would otherwise take the only way in with it. The next run goes on with it.
+
 A command that is given a token does not ask the server `weg login` kept. That one has a credential of
 its own, and the token may be another server's.
