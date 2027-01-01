@@ -10,6 +10,7 @@ import (
 
 	"github.com/wegweiserzone/wegweiser/internal/id"
 	"github.com/wegweiserzone/wegweiser/internal/journal"
+	"github.com/wegweiserzone/wegweiser/internal/store"
 	"github.com/wegweiserzone/wegweiser/internal/store/sqlite"
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
@@ -304,5 +305,28 @@ func TestTheHookOutlivesTheRequest(t *testing.T) {
 	}
 	if ctx.Err() == nil || after != nil {
 		t.Errorf("the request is over: %v, and the hook with it: %v", ctx.Err(), after)
+	}
+}
+
+// An entry the store refuses fails on every member at once, and each of them
+// then leaves the cluster (docs/decisions/d29-a-node-that-cannot-apply.md). So
+// what cannot be written is refused before it is proposed.
+func TestAKeyTheStoreRefusesNeverReachesTheLog(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{replicating: true}
+	a := newReplicatedApplier(t, f)
+	name := zone.MustParseName("transfer.example.com.")
+	if _, err := a.CreateKey(t.Context(), name, zone.HMACSHA256, []byte("one")); err != nil {
+		t.Fatalf("CreateKey: %v", err)
+	}
+
+	if _, err := a.CreateKey(t.Context(), name, zone.HMACSHA256, []byte("two")); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("a second key of that name = %v, want a conflict", err)
+	}
+	if err := a.RevokeKey(t.Context(), store.TSIGKeyID(id.New())); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("withdrawing a key nobody made = %v, want it not found", err)
+	}
+	if _, proposals := f.counts(); proposals != 1 {
+		t.Errorf("%d batches were proposed, want only the first key", proposals)
 	}
 }

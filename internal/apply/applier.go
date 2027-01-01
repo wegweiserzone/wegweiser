@@ -227,6 +227,16 @@ func (a *Applier) submit(ctx context.Context, b *Batch) error {
 	w := writingOf(ctx)
 	var err error
 	if a.repl != nil && a.repl.Replicating() {
+		// A change to a zone was written once already, by the plan. Anything
+		// else is tried here: what the store refuses would fail on every
+		// member at once, and each would leave the cluster (D29).
+		if len(b.Commits) == 0 {
+			if _, terr := a.planning(ctx, func(tx store.Tx) (*Batch, error) {
+				return nil, b.write(ctx, tx)
+			}); terr != nil {
+				return terr
+			}
+		}
 		since := time.Now()
 		err = a.repl.Propose(ctx, b)
 		w.spent.Log += time.Since(since)
