@@ -95,6 +95,7 @@ public API is unstable and may change without a deprecation period.
   were. A write that hangs for more than 30 seconds turns critical now while it hangs.
 - The lists on the *Traffic* page and the zones in a report are called an estimate only where queries
   were left out of the count, above 2,000 a second. On a busy server they nearly always were.
+- CPU in the trends is as exact as it is measured. It was recorded in steps of 10 %.
 
 #### CLI
 

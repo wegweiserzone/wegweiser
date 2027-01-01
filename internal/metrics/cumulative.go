@@ -161,8 +161,8 @@ func (m *Metrics) Cumulative(now time.Time) (Cumulative, error) {
 	for _, s := range f[namespace+"_write_duration_seconds"].GetMetric() {
 		c.Counters["write.rate"] = float64(s.GetHistogram().GetSampleCount())
 	}
-	if f["process_cpu_seconds_total"] != nil {
-		c.Counters["process.cpu_seconds"] = float64(totalOf(f, "process_cpu_seconds_total"))
+	for _, s := range f["process_cpu_seconds_total"].GetMetric() {
+		c.Counters["process.cpu_seconds"] = s.GetCounter().GetValue()
 	}
 
 	c.Gauges["write.oldest_seconds"] = gaugeOf(f, namespace+"_write_oldest_seconds")

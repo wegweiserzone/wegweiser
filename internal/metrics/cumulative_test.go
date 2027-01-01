@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"math"
 	"reflect"
 	"runtime"
 	"testing"
@@ -103,6 +104,28 @@ func TestCumulativeReadsTheRuntime(t *testing.T) {
 // Nothing counted yet and nothing published are told apart: a counter of
 // this server's own reads zero from the start, while a value nobody has set
 // is left out rather than read as zero.
+// A point covers ten seconds, and a whole second of CPU in them is ten percent.
+func TestTheCPUTimeKeepsItsFraction(t *testing.T) {
+	t.Parallel()
+	m := New()
+	for range 50 {
+		c, err := m.Cumulative(time.Now())
+		if err != nil {
+			t.Fatalf("Cumulative: %v", err)
+		}
+		spent, known := c.Counters["process.cpu_seconds"]
+		if !known {
+			t.Skip("the process collector does not run here")
+		}
+		if spent != math.Trunc(spent) {
+			return
+		}
+		for began := time.Now(); time.Since(began) < 10*time.Millisecond; { // spends some
+		}
+	}
+	t.Error("the CPU time was a whole number of seconds fifty times in a row")
+}
+
 func TestCumulativeLeavesOutWhatIsNotPublished(t *testing.T) {
 	t.Parallel()
 
