@@ -571,7 +571,7 @@ func (w wireRecord) record() (zone.Record, error) {
 // rdataFromWire parses the text and insists it was canonical already (D18). Anything else means the sender and this node disagree about what the
 // record says.
 func rdataFromWire(t zone.RRType, c zone.Class, text, what string) (zone.RData, error) {
-	rdata, err := zone.ParseRData(t, c, text)
+	rdata, err := zone.ParseReplicatedRData(t, c, text)
 	if err != nil {
 		return zone.RData{}, fmt.Errorf("%s: %w", what, err)
 	}

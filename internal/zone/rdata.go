@@ -1,6 +1,7 @@
 package zone
 
 import (
+	"errors"
 	"fmt"
 	"net/netip"
 	"reflect"
@@ -41,7 +42,47 @@ const (
 // The unknown-record form of RFC 3597 §5, "\# <length> <hex>", is accepted for
 // any type. For a type we do know, it is converted to that type's own
 // presentation form, as RFC 3597 §5 requires.
+//
+// Data that parses and still could not be answered with is refused as well.
 func ParseRData(t RRType, c Class, s string) (RData, error) {
+	r, err := ParseReplicatedRData(t, c, s)
+	if err != nil {
+		return RData{}, err
+	}
+	if serr := sendable(t, c, r.text); serr != nil {
+		return RData{}, fmt.Errorf("%w: %s data %q cannot be sent: %s",
+			ErrInvalidRData, t, s, cleanParserError(serr))
+	}
+	return r, nil
+}
+
+// longestRData is a message (RFC 1035 §4.2.2) less room for its header, the
+// question, the owner name and a signature.
+const longestRData = 1<<16 - 1024
+
+// sendable reads the data the way a server building its answers does, and
+// packs it. The parser takes hex, base64 and strings as they stand, and only
+// packing finds out what is wrong with them.
+func sendable(t RRType, c Class, text string) error {
+	rr, err := dns.NewRR("probe. 0 " + c.String() + " " + t.String() + " " + text)
+	if err != nil {
+		return err
+	}
+	packed, err := (&dns.Msg{Answer: []dns.RR{rr}}).Pack()
+	if err != nil {
+		return err
+	}
+	if len(packed) > longestRData {
+		return errors.New("it is longer than a message")
+	}
+	return nil
+}
+
+// ParseReplicatedRData is [ParseRData] for data another member has accepted,
+// possibly with an older build. It makes no check added since: a member that
+// refuses an entry of the log leaves the cluster
+// (docs/decisions/d29-a-node-that-cannot-apply.md).
+func ParseReplicatedRData(t RRType, c Class, s string) (RData, error) {
 	if !t.Storable() {
 		return RData{}, fmt.Errorf("%w: %s records cannot be stored in a zone", ErrInvalidRData, t)
 	}

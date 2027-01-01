@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/miekg/dns"
+
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
 
@@ -140,6 +142,22 @@ func TestParseRDataRejects(t *testing.T) {
 
 		// A smuggled newline must not turn one field into two records.
 		{"second record smuggled in", zone.TypeA, zone.ClassIN, "192.0.2.1\nevil. 0 IN A 192.0.2.2"},
+
+		// It parses on its own and not as a line of a zone, which is how the
+		// server reads it back.
+		{"an open quote", zone.RRType(dns.TypeX25), zone.ClassIN, `"`},
+
+		// It parses and cannot be sent: a query for it would go unanswered and
+		// a transfer of its zone would break off.
+		{"half an octet of hex", zone.TypeTLSA, zone.ClassIN, "3 1 1 d2a"},
+		{"colons in hex", zone.TypeTLSA, zone.ClassIN, "3 1 1 ab:cd:ef"},
+		{"a fingerprint that is not hex", zone.TypeSSHFP, zone.ClassIN, "4 2 xyz"},
+		{"a key that is not base64", zone.RRType(dns.TypeOPENPGPKEY), zone.ClassIN, "!!"},
+		{"a service parameter twice", zone.TypeHTTPS, zone.ClassIN, "1 . alpn=h2 alpn=h3"},
+		{"a string over 255 octets", zone.TypeNAPTR, zone.ClassIN,
+			`100 10 "u" "s" "` + strings.Repeat("x", 300) + `" .`},
+		{"more text than a message holds", zone.TypeTXT, zone.ClassIN,
+			strings.Repeat(`"`+strings.Repeat("x", 255)+`" `, 256)},
 
 		// Types and classes that exist only inside a message.
 		{"opt is a meta type", zone.TypeOPT, zone.ClassIN, `\# 0`},
@@ -434,6 +452,18 @@ func BenchmarkParseName(b *testing.B) {
 	for b.Loop() {
 		if _, err := zone.ParseName("www.example.com."); err != nil {
 			b.Fatal(err)
+		}
+	}
+}
+
+// A log entry written before a check was added still has to be read, or the
+// member reading it leaves the cluster
+// (docs/decisions/d29-a-node-that-cannot-apply.md).
+func TestReplicatedRDataIsReadAsItWasWritten(t *testing.T) {
+	t.Parallel()
+	for typ, in := range map[zone.RRType]string{zone.RRType(dns.TypeX25): `"`, zone.TypeTLSA: "3 1 1 d2a"} {
+		if got, err := zone.ParseReplicatedRData(typ, zone.ClassIN, in); err != nil || got.String() != in {
+			t.Errorf("ParseReplicatedRData(%s, %q) = %q, %v; want it unchanged", typ, in, got, err)
 		}
 	}
 }

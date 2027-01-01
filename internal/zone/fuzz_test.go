@@ -4,6 +4,8 @@ import (
 	"net/netip"
 	"testing"
 
+	"github.com/miekg/dns"
+
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
 
@@ -197,6 +199,9 @@ func FuzzParseRData(f *testing.F) {
 		{1, ""},
 		{5, "relative"},
 		{1, "192.0.2.1\nevil. 0 IN A 192.0.2.2"},
+		{19, `"`},
+		{52, "3 1 1 d2a"},
+		{65, "1 . alpn=h2"},
 	}
 	for _, s := range seeds {
 		f.Add(s.typ, s.in)
@@ -211,6 +216,15 @@ func FuzzParseRData(f *testing.F) {
 		}
 		if first.IsZero() {
 			t.Fatalf("ParseRData(%s, %q) succeeded but produced empty data", rt, in)
+		}
+
+		// A server reads it back as a line of a zone and sends it.
+		rr, err := dns.NewRR("probe. 0 IN " + rt.String() + " " + first.String())
+		if err != nil {
+			t.Fatalf("(%s, %q) was accepted and a server cannot read it: %v", rt, in, err)
+		}
+		if _, perr := (&dns.Msg{Answer: []dns.RR{rr}}).Pack(); perr != nil {
+			t.Fatalf("(%s, %q) was accepted and cannot be sent: %v", rt, in, perr)
 		}
 
 		second, err := zone.ParseRData(rt, zone.ClassIN, first.String())

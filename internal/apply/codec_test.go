@@ -214,6 +214,22 @@ func TestBatchIgnoresAFieldItDoesNotKnow(t *testing.T) {
 	}
 }
 
+// What a member accepted before this build knew better is in the log, and a
+// member that cannot read its log leaves the cluster (D29).
+func TestBatchReadsRecordDataThisBuildWouldNotTake(t *testing.T) {
+	t.Parallel()
+	const sound = `"type":"MX","ttl":3600,"rdata":"10 mx1.example.com."`
+	data := string(encode(t, testBatch(t)))
+	older := strings.ReplaceAll(data, sound, `"type":"X25","ttl":3600,"rdata":"\""`)
+	if older == data {
+		t.Fatalf("no such record in %s", data)
+	}
+	var b Batch
+	if err := json.Unmarshal([]byte(older), &b); err != nil {
+		t.Errorf("an entry an older build wrote: %v", err)
+	}
+}
+
 func TestBatchRefusesWhatItShould(t *testing.T) {
 	t.Parallel()
 

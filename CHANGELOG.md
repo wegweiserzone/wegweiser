@@ -93,6 +93,10 @@ public API is unstable and may change without a deprecation period.
   changes made after it. They were confirmed and then dropped.
 - A record whose data cannot be read no longer keeps the server from starting or its zone from being
   updated. The server leaves it out, names it in the log and answers with the rest.
+- Record data that could never be sent is refused with the reason, such as a `TLSA` digest with
+  colons in it or an `OPENPGPKEY` that is not base64. It was accepted, and then questions for it got
+  no answer and transfers of the zone broke off. A record like that from before has to be corrected
+  or deleted.
 
 #### Web
 
