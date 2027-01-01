@@ -66,7 +66,7 @@ func TestAWriteThatWentThroughIsAnsweredAsOne(t *testing.T) {
 				req.Header.Set("Content-Type", "text/dns")
 			}
 			rec := httptest.NewRecorder()
-			h.http.Config.Handler.ServeHTTP(rec, req)
+			h.http.Config.Handler.ServeHTTP(listened{rec}, req)
 			if ctx.Err() == nil {
 				t.Fatal("nothing was written")
 			}
@@ -85,10 +85,15 @@ func TestAWriteThatWentThroughIsAnsweredAsOne(t *testing.T) {
 	}
 }
 
+// listened is a recorder that takes a deadline, as what a listener gives does.
+type listened struct{ *httptest.ResponseRecorder }
+
+func (listened) SetReadDeadline(time.Time) error { return nil }
+
 func TestAnImportMayTakeLongerThanAnyOtherRequest(t *testing.T) {
 	t.Parallel()
 	for path, want := range map[string]time.Duration{
-		importPath: importTimeout, basePath + "/zones": requestTimeout, streamPath: 0,
+		importPath: importTimeout, basePath + "/zones": RequestTimeout, streamPath: 0,
 	} {
 		var got time.Duration
 		boundedTime(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {

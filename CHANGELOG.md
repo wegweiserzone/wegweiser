@@ -147,6 +147,8 @@ public API is unstable and may change without a deprecation period.
   seconds, as the same number one after the other does. It used to be minutes.
 - A web page can no longer lock its visitor out by having the browser ask for the OpenID Connect
   callback. Each such request counted as a failed sign-in.
+- A request has 30 seconds to arrive, and an import five minutes. One that never finished held its
+  connection for good, without anybody signing in.
 
 #### CLI
 

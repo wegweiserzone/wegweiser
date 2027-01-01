@@ -47,10 +47,11 @@ const healthPath = "/healthz"
 // listener answers over plain HTTP from anywhere (D55).
 const HealthPath = basePath + healthPath
 
-// requestTimeout bounds how long a request may occupy a handler. Every read
-// this API makes is one indexed query, so a request that reaches this has hit
-// something pathological rather than something slow.
-const requestTimeout = 30 * time.Second
+// RequestTimeout bounds how long a request may occupy a handler, and how long it
+// may take to arrive. Every read this API makes is one indexed query, so a
+// request that reaches this has hit something pathological rather than something
+// slow.
+const RequestTimeout = 30 * time.Second
 
 // importTimeout is what an import gets instead. It writes a whole zone, and
 // one of a hundred thousand records keeps a cluster busy for longer than any
@@ -357,6 +358,7 @@ func (s *Server) apiHandler(authenticate, routed func(http.Handler) http.Handler
 		limitBody,
 		s.withFacts,
 		authenticate,
+		timeToArrive,
 	)
 
 	strict := gen.NewStrictHandlerWithOptions(s, nil, gen.StrictHTTPServerOptions{
@@ -422,9 +424,24 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 	})
 }
 
+// timeToArrive gives an import's file as long to arrive as an import may take.
+// Everything else has the time the listener gives a request, and so has an import
+// until it is known whose it is.
+func timeToArrive(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == importPath {
+			if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(importTimeout)); err != nil {
+				writeProblem(w, r, internal(err))
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // boundedTime caps how long a request may occupy a handler.
 func boundedTime(next http.Handler) http.Handler {
-	bounded := middleware.Timeout(requestTimeout)(next)
+	bounded := middleware.Timeout(RequestTimeout)(next)
 	importing := middleware.Timeout(importTimeout)(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

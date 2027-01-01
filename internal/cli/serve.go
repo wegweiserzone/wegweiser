@@ -572,9 +572,10 @@ func runServe(
 
 	httpSrv := &http.Server{
 		Handler: certs.Redirecting(handler, proxies, api.HealthPath),
-		// A header that never finishes arriving is how a connection is held
-		// open for free; the rest of the request is bounded by the handler.
+		// A request that never finishes arriving is how a connection is held
+		// open for free.
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       api.RequestTimeout,
 		IdleTimeout:       2 * time.Minute,
 	}
 	go func() {
