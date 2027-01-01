@@ -211,8 +211,9 @@ func (s *Server) InitCluster(
 	}
 
 	// Everything the store holds goes into the cluster through the log
-	// snapshot Init ends with, so no write may land between the two.
-	err := s.applier.Exclusive(ctx, s.cluster.Init)
+	// snapshot Init ends with, so no write may land between the two. Nor may
+	// the client ending its request: the cluster has begun by then.
+	err := s.applier.Exclusive(context.WithoutCancel(ctx), s.cluster.Init)
 	switch {
 	case errors.Is(err, cluster.ErrAddress):
 		return nil, conflict(err.Error())

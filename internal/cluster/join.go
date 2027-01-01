@@ -280,6 +280,18 @@ func (n *Node) mayAdd(req JoinRequest) error {
 	return nil
 }
 
+// leaveNoFirstEntry writes the log snapshot that [Node.Init] ends with, where
+// Init was cut off before it. What this member held before its cluster began is
+// in no entry, and a node sent the log from its first one would never learn of
+// it.
+func (n *Node) leaveNoFirstEntry() error {
+	first, err := n.logs.FirstIndex()
+	if err != nil || first != 1 {
+		return err
+	}
+	return n.snapshotEverything()
+}
+
 // admit decides one request to join. A member that leads proposes the
 // addition and answers once it is committed; one that does not names the
 // member that does (D44). A voter is staged first, as [Node.Join] describes.
@@ -304,6 +316,9 @@ func (n *Node) admit(req JoinRequest) joinReply {
 	n.admitting.Lock()
 	defer n.admitting.Unlock()
 	if err := n.mayAdd(req); err != nil {
+		return joinReply{Error: err.Error()}
+	}
+	if err := n.leaveNoFirstEntry(); err != nil {
 		return joinReply{Error: err.Error()}
 	}
 

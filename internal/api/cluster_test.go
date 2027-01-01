@@ -25,8 +25,10 @@ type member struct {
 	removed []string
 }
 
-func (m *member) Init(context.Context) error {
+func (m *member) Init(ctx context.Context) error {
 	switch {
+	case ctx.Done() != nil:
+		return errors.New("whoever asked for the cluster can cut its start off")
 	case m.address != "":
 		return fmt.Errorf("%w: %q", cluster.ErrAddress, m.address)
 	case m.started:

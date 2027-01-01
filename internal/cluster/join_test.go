@@ -1,10 +1,12 @@
 package cluster
 
 import (
+	"context"
 	"errors"
 	"net"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/raft"
 )
@@ -283,4 +285,29 @@ func TestOfTwoNodesWithOneNameTheSecondIsRefused(t *testing.T) {
 	if one.Staged == two.Staged || !strings.Contains(one.Error+two.Error, "called d is in the cluster") {
 		t.Errorf("the answers are %+v and %+v, want one added and the other refused", one, two)
 	}
+}
+
+// What the first member held before is in the log snapshot its start ends with,
+// and a start can be cut off before that.
+func TestAClusterWhoseStartWasCutOffStillHandsOnWhatItHeld(t *testing.T) {
+	t.Parallel()
+	f := startMember(t, "f")
+	if err := createZoneVia(t, f, "before.example."); err != nil {
+		t.Fatalf("CreateZone before the cluster exists: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if err := f.applier.Exclusive(ctx, f.node.Init); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Init = %v, want it cut off while nobody leads", err)
+	}
+	waitFor(t, "f to lead", f.node.IsLeader)
+	if err := createZoneVia(t, f, "after.example."); err != nil {
+		t.Fatalf("CreateZone: %v", err)
+	}
+
+	j := startMember(t, "j")
+	if err := j.node.Join(t.Context(), f.addr, RoleVoter); err != nil {
+		t.Fatalf("Join: %v", err)
+	}
+	holds(t, j, 2)
 }
