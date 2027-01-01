@@ -394,7 +394,7 @@
             <!-- Behind a believed resolver, whom it asked for (D50). -->
             <td
               class="num px-3 py-1.5 whitespace-nowrap text-ink-mute"
-              title="Asked for {row.for} by the resolver at {row.client}, which this server believes"
+              title="Asked for {row.for} by the resolver at {row.client}, which this server trusts"
             >
               {row.for}
               <span class="text-xs text-ink-faint">via {row.client}</span>

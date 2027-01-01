@@ -58,7 +58,7 @@ func newSettingsShowCommand(opts *options, f *clientFlags) *cobra.Command {
 		Long: "Print the server-wide settings in force: what happens when an address\n" +
 			"already answers with another name, who may transfer a zone, who is told\n" +
 			"when one changes, and which resolvers and reverse proxies in front are\n" +
-			"believed about the client they ask for.",
+			"trusted to say which client they ask for.",
 		Args:    usageArgs(cobra.NoArgs),
 		Example: "  weg settings show\n  weg settings show --output json",
 
@@ -153,11 +153,11 @@ func newSettingsSetCommand(opts *options, f *clientFlags) *cobra.Command {
 		"who is told when a zone changes, as `addresses` with an optional port and "+
 			"an optional key:NAME after each; empty is nobody")
 	cmd.Flags().StringSliceVar(&resolvers, "resolvers", nil,
-		"the resolvers in front whose word on the client they ask for is believed, "+
+		"the resolvers in front that are trusted to say which client they ask for, "+
 			"as `addresses` or CIDR prefixes; empty is nobody")
 	cmd.Flags().StringSliceVar(&proxies, "proxies", nil,
-		"the reverse proxies in front of the API and the web interface whose word on "+
-			"the client is believed, and which may reach this server over plain HTTP, "+
+		"the reverse proxies in front of the API and the web interface that are trusted "+
+			"to say which client they ask for, and may reach this server over plain HTTP, "+
 			"as `addresses` or CIDR prefixes; empty is nobody")
 	return cmd
 }
@@ -286,14 +286,14 @@ func printSettings(opts *options, s gen.Settings) error {
 		if len(got.Resolvers) > 0 {
 			named = strings.Join(got.Resolvers, ", ")
 		}
-		if _, werr := fmt.Fprintf(w, "a client is named by     %s\n", named); werr != nil {
+		if _, werr := fmt.Fprintf(w, "trusted resolvers        %s\n", named); werr != nil {
 			return werr
 		}
 		passed := p.Paint(output.ColorYellow, "nobody")
 		if len(got.Proxies) > 0 {
 			passed = strings.Join(got.Proxies, ", ")
 		}
-		_, werr := fmt.Fprintf(w, "requests passed on by    %s\n", passed)
+		_, werr := fmt.Fprintf(w, "trusted proxies          %s\n", passed)
 		return werr
 	})
 }

@@ -80,7 +80,7 @@ func newQueryTailCommand(opts *options, f *clientFlags) *cobra.Command {
 		"watch only these response codes, by mnemonic (repeatable)")
 	cmd.Flags().StringVar(&filter.client, "client", "",
 		"watch only this address or network in CIDR notation, and the clients in it "+
-			"a believed resolver asks for")
+			"a trusted resolver asks for")
 
 	registerFlagCompletion(cmd, "name", func(
 		c *cobra.Command, _ []string, prefix string,

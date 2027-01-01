@@ -313,10 +313,10 @@
   </Section>
 
   <Section id="resolvers" heading="A resolver in front">
-    <Row title="Whose word on a client is believed">
+    <Row title="Trusted resolvers">
       {#snippet about()}
         A resolver that sends the client subnet option of RFC 7871 says which client it asks
-        for. The query stream shows that client only for a resolver named here, since anybody
+        for. The query stream shows that client only for a resolver listed here, since anybody
         can write anything into the option. No answer depends on it.
       {/snippet}
 
@@ -326,7 +326,7 @@
           placeholder="127.0.0.1, ::1"
           bind:value={resolvers}
           stored={settings.resolvers}
-          reads="A client is named by"
+          reads="This server trusts"
           empty="nobody"
           disabled={!writable}
           saving={savingResolvers}
@@ -340,24 +340,24 @@
   </Section>
 
   <Section id="proxies" heading="A proxy in front">
-    <Row title="Whose word on a request is believed">
+    <Row title="Trusted proxies">
       {#snippet about()}
         Behind Caddy, nginx or Traefik every request comes from the proxy. Its headers
         X-Forwarded-For and X-Forwarded-Proto say who sent it and whether that was over HTTPS.
-        They count only for a proxy named here, since anybody can write them.
+        They count only for a proxy listed here, since anybody can write them.
       {/snippet}
 
       {#if settings}
         {#if amiss}
           <Notice title={amiss.title}>
             <p>{amiss.detail}</p>
-            {#if via && !via.named}
+            {#if via && !via.trusted}
               <Button
                 class="mt-3"
                 disabled={!writable || savingProxies}
                 onclick={() => saveProxies([...(settings?.proxies ?? []), via.address])}
               >
-                Name {via.address}
+                Trust {via.address}
               </Button>
             {/if}
           </Notice>
@@ -372,14 +372,14 @@
           placeholder="10.0.0.5, 2001:db8::5"
           bind:value={proxies}
           stored={settings.proxies}
-          reads="Requests are passed on by"
+          reads="This server trusts"
           empty="nobody"
           disabled={!writable}
           saving={savingProxies}
           onsave={() => saveProxies()}
         />
         <p class="text-sm text-ink-faint">
-          Addresses or CIDR prefixes, separated by commas. A proxy named here may use plain HTTP
+          Addresses or CIDR prefixes, separated by commas. A trusted proxy may use plain HTTP
           to reach this server from another host or a container. Passwords and tokens then cross
           that stretch unencrypted.
         </p>

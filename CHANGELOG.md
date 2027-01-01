@@ -12,13 +12,13 @@ public API is unstable and may change without a deprecation period.
 
 #### Server and API
 
-- The setting `proxies` names the reverse proxies in front. A request from one of them counts as
-  the client in its `X-Forwarded-For`: failed sign-ins are limited and listed for that address
-  rather than for everybody behind the proxy. With `X-Forwarded-Proto: https` the session cookies
-  are `Secure`, and the proxy may speak plain HTTP to this server from another host or a container.
-  With `http` no session is opened. The list starts empty, and from anywhere else both headers are
-  ignored.
-- `GET /auth/session` says in `via` which proxy the request came through, whether it is named, and
+- The setting `proxies` lists the reverse proxies this server trusts. A request from one of them
+  counts as the client in its `X-Forwarded-For`: failed sign-ins are limited and listed for that
+  address rather than for everybody behind the proxy. With `X-Forwarded-Proto: https` the session
+  cookies are `Secure`, and the proxy may speak plain HTTP to this server from another host or a
+  container. With `http` no session is opened. The list starts empty, and from anywhere else both
+  headers are ignored.
+- `GET /auth/session` says in `via` which proxy the request came through, whether it is trusted, and
   what it says about the client.
 
 - `weg serve --first-token-hash`, or `WEG_FIRST_TOKEN_HASH`, takes the hash of an administrator token
@@ -35,13 +35,15 @@ public API is unstable and may change without a deprecation period.
   a start that fails puts the old configuration back.
 - `weg login --token` keeps an API token until `weg logout`, in the file only you can read that
   sessions are kept in. The commands that follow need neither `--token` nor `WEG_TOKEN`.
-- `weg settings set --proxies` names them, and `weg settings show` lists them.
+- `weg settings set --proxies` sets the trusted proxies, and `weg settings show` lists them. The line
+  there for the resolvers now reads *trusted resolvers*, before *a client is named by*.
 
 #### Web
 
 - *Settings* has a section for the proxy in front. It says when the one you came through is not
-  named, names it with one click, and points out what a named one leaves out. The *Overview* says so
-  too, and *Certificate* says when the browser shows the proxy's certificate instead of this one.
+  trusted yet, adds it with one click, and points out what a trusted one leaves out. The *Overview*
+  says so too, and *Certificate* says when the browser shows the proxy's certificate instead of this
+  one.
 
 ### Changed
 

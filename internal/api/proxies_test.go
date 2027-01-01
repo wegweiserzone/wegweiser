@@ -30,12 +30,12 @@ func TestClientsBehindANamedProxyCountOnTheirOwn(t *testing.T) {
 		t.Errorf("a fresh server believes %v, want nobody", got.Proxies)
 	}
 
-	// Nobody named the proxy, so what it says is reported and not believed.
+	// Nobody trusts the proxy yet, so what it says is reported and does not count.
 	var sess gen.Session
 	h.decode(h.do(http.MethodGet, sessionPath, nil, through("192.0.2.31")), http.StatusOK, &sess)
-	if v := sess.Via; v == nil || v.Named || v.Address != "127.0.0.1" ||
+	if v := sess.Via; v == nil || v.Trusted || v.Address != "127.0.0.1" ||
 		deref(v.For, "") != "192.0.2.31" || v.Proto == nil || *v.Proto != gen.ViaProtoHttps {
-		t.Errorf("via = %+v, want what the proxy that is not named says", v)
+		t.Errorf("via = %+v, want what the proxy that is not trusted says", v)
 	}
 
 	resp := h.do(http.MethodPatch, "/settings", map[string]any{"proxies": []string{"front.example.com."}})
@@ -71,8 +71,8 @@ func TestClientsBehindANamedProxyCountOnTheirOwn(t *testing.T) {
 	opened := h.do(http.MethodPost, sessionPath, gen.CreateSession{Token: h.token}, through("192.0.2.31"),
 		func(r *http.Request) { r.Header.Del("Authorization") })
 	h.decode(opened, http.StatusCreated, &sess)
-	if sess.Via == nil || !sess.Via.Named {
-		t.Errorf("signing in answers via = %+v, want the named proxy", sess.Via)
+	if sess.Via == nil || !sess.Via.Trusted {
+		t.Errorf("signing in answers via = %+v, want the trusted proxy", sess.Via)
 	}
 	for _, c := range opened.Cookies() {
 		if !c.Secure {

@@ -217,7 +217,7 @@ func viaOf(ctx context.Context) *gen.Via {
 	if !ok || !f.came.Forwarded() {
 		return nil
 	}
-	out := gen.Via{Address: f.came.Peer.String(), Named: f.came.Named}
+	out := gen.Via{Address: f.came.Peer.String(), Trusted: f.came.Named}
 	if f.came.For.IsValid() {
 		out.For = ptr(f.came.For.String())
 	}

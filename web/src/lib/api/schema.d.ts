@@ -161,7 +161,7 @@ export interface paths {
          * Read who asked for what, over the last day at most
          * @description The clients, the zones and the names asked for most, how the queries
          *     ended, and who asked for what, each as a list with the largest count
-         *     first. A client is the one a believed resolver asked for, where it
+         *     first. A client is the one a trusted resolver asked for, where it
          *     named one (docs/decisions/ D50).
          *
          *     Each member keeps its own lists, for a day and in memory alone, so a
@@ -1567,23 +1567,23 @@ export interface components {
          */
         TransferAllow: string[];
         /**
-         * @description The resolvers in front of this server whose word on a client is
-         *     believed, as addresses or CIDR prefixes. A query from one of them that
+         * @description The resolvers in front of this server that are trusted to say which
+         *     client they ask for, as addresses or CIDR prefixes. A query from one that
          *     carries the client subnet option of RFC 7871 is shown in the query
          *     stream with the client it names; one from anywhere else is shown by its
          *     own address, because the option is whatever its sender wrote. An empty
-         *     list believes nobody, which is where a server starts. A bare address is
+         *     list trusts nobody, which is where a server starts. A bare address is
          *     stored as the single-host prefix it means. Nothing about an answer
          *     depends on this (docs/decisions/ D50).
          */
         Resolvers: string[];
         /**
-         * @description The reverse proxies whose word on a request is believed, as addresses
-         *     or CIDR prefixes. A request from one of them counts as the client its
+         * @description The reverse proxies that are trusted to say who a request is from, as
+         *     addresses or CIDR prefixes. A request from one of them counts as the client its
          *     `X-Forwarded-For` names, and as arrived over what its
          *     `X-Forwarded-Proto` says, and it may come over plain HTTP from another
          *     machine as long as that says `https`. From anywhere else both headers
-         *     are ignored, because anybody can write them. An empty list believes
+         *     are ignored, because anybody can write them. An empty list trusts
          *     nobody, which is where a server starts. A bare address is stored as the
          *     single-host prefix it means
          *     (docs/decisions/d68-a-proxy-is-believed-when-it-is-named.md).
@@ -1625,7 +1625,7 @@ export interface components {
             port?: number;
             /**
              * @description The client a resolver asked for, where the query came from a
-             *     resolver this server believes and carried the client subnet option
+             *     resolver this server trusts and carried the client subnet option
              *     of RFC 7871: an address where the resolver sent the whole of it, a
              *     network in CIDR notation where it cut it down. Absent otherwise, and
              *     for a client that asked not to be named (docs/decisions/ D50).
@@ -1859,7 +1859,7 @@ export interface components {
             estimated: boolean;
             /** @description By response code, with `dropped` for the queries nothing was sent for. */
             outcomes: components["schemas"]["QueryCount"][];
-            /** @description By address, or by network where a believed resolver named only that. */
+            /** @description By address, or by network where a trusted resolver named only that. */
             clients: components["schemas"]["QueryCount"][];
             /** @description By the zone that answered. */
             zones: components["schemas"]["ZoneQueryCount"][];
@@ -2641,15 +2641,15 @@ export interface components {
          */
         Via: {
             /**
-             * @description Where the request came from, which is how the proxy would be named.
+             * @description Where the request came from, which is the address of the proxy.
              * @example 10.0.0.5
              */
             address: string;
             /**
              * @description Whether that address is among the `proxies` of the settings. Only
-             *     then is the rest believed.
+             *     then does the rest count.
              */
-            named: boolean;
+            trusted: boolean;
             /**
              * @description Who it says it asks for, in `X-Forwarded-For`. Absent when it does
              *     not say.
@@ -3604,7 +3604,7 @@ export interface operations {
                 rcode?: string[];
                 /**
                  * @description Watch only this address or network, in CIDR notation. A bare
-                 *     address is taken as a single host. A query a believed resolver asked
+                 *     address is taken as a single host. A query a trusted resolver asked
                  *     for a client in it is watched too (docs/decisions/ D50).
                  */
                 client?: string;

@@ -184,20 +184,20 @@ test("a transfer key is created, revealed and withdrawn", async ({ page, server 
   await expect(row.getByRole("button", { name: "Show secret" })).toBeHidden();
 });
 
-// D68: a proxy in front says who it asks for, and counts once it is named. The
+// D68: a proxy in front says who it asks for, and counts once it is trusted. The
 // headers are what one on this machine would send.
-test("a proxy in front is pointed out, and named with one click", async ({ page, server }) => {
+test("a proxy in front is pointed out, and trusted with one click", async ({ page, server }) => {
   const passed = { "X-Forwarded-For": "192.0.2.31", "X-Forwarded-Proto": "https" };
   await page.setExtraHTTPHeaders(passed);
   await signIn(page, server);
 
-  await page.getByRole("link", { name: "The proxy in front is not named" }).click();
+  await page.getByRole("link", { name: "The proxy in front is not trusted yet" }).click();
   const section = page.getByRole("region", { name: "A proxy in front" });
   await expect(section).toBeInViewport();
   const notice = section.getByRole("alert");
   await expect(notice).toContainText("through 127.0.0.1, which says you are 192.0.2.31");
 
-  await section.getByRole("button", { name: "Name 127.0.0.1" }).click();
+  await section.getByRole("button", { name: "Trust 127.0.0.1" }).click();
   await expect(section.getByText("127.0.0.1/32")).toBeVisible();
   await expect(notice).toBeHidden();
   await expect(section.getByText("count as 192.0.2.31")).toBeVisible();
@@ -205,7 +205,7 @@ test("a proxy in front is pointed out, and named with one click", async ({ page,
   await page.goto(`${server.url}/certificate`);
   await expect(page.getByText("your browser shows the proxy's certificate")).toBeVisible();
 
-  // Named, and leaving one of the two out.
+  // Trusted, and leaving one of the two out.
   await page.setExtraHTTPHeaders({ "X-Forwarded-For": "192.0.2.31" });
   await page.goto(server.url);
   await expect(
@@ -221,8 +221,8 @@ test("a proxy in front is pointed out, and named with one click", async ({ page,
 });
 
 // D50: behind a resolver every query comes from the resolver, and only one
-// named here is believed about the client it asks for.
-test("the resolvers believed about a client start at nobody and can be named", async ({
+// listed here is trusted about the client it asks for.
+test("the trusted resolvers start at nobody and can be listed", async ({
   page,
   server,
 }) => {
@@ -230,7 +230,7 @@ test("the resolvers believed about a client start at nobody and can be named", a
   await page.goto(`${server.url}/settings`);
 
   const section = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Whose word on a client is believed" }),
+    has: page.getByRole("heading", { name: "Trusted resolvers" }),
   });
   await expect(section.getByText("nobody", { exact: true })).toBeVisible();
 

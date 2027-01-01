@@ -7,23 +7,23 @@ import (
 	"testing"
 )
 
-// D50 and D68: the resolvers and the reverse proxies whose word on a client is
-// believed are set, shown and taken away again from the command line, as the
+// D50 and D68: the resolvers and the reverse proxies trusted to say which client
+// they ask for are set, shown and taken away again from the command line, as the
 // other lists are.
-func TestSettingsBelievedAddresses(t *testing.T) {
+func TestSettingsTrustedAddresses(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ flag, field, line string }{
-		{"--resolvers", "resolvers", "a client is named by     "},
-		{"--proxies", "proxies", "requests passed on by    "},
+		{"--resolvers", "resolvers", "trusted resolvers        "},
+		{"--proxies", "proxies", "trusted proxies          "},
 	} {
 		t.Run(tt.field, func(t *testing.T) {
 			t.Parallel()
-			believedAddresses(t, tt.flag, tt.field, tt.line)
+			trustedAddresses(t, tt.flag, tt.field, tt.line)
 		})
 	}
 }
 
-func believedAddresses(t *testing.T, flag, field, line string) {
+func trustedAddresses(t *testing.T, flag, field, line string) {
 	t.Helper()
 	srv := newServer(t)
 

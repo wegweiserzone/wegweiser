@@ -199,9 +199,9 @@ func Redirecting(next http.Handler, proxies *proxy.List, open ...string) http.Ha
 		case came.Peer.IsLoopback(), came.Named && came.Proto == "https":
 			next.ServeHTTP(w, r)
 		case came.Proto == "https":
-			http.Error(w, fmt.Sprintf("%s passes requests on to this server over plain HTTP, and this server does not "+
-				"know it as a proxy.\nAdd %[1]s to its proxies, on the settings page or with weg settings set --proxies, "+
-				"or have the proxy speak HTTPS to it.", came.Peer), http.StatusForbidden)
+			http.Error(w, fmt.Sprintf("%s passes requests on to this server over plain HTTP and is not one of the "+
+				"proxies it trusts.\nAdd %[1]s to the trusted proxies, on the settings page or with weg settings set --proxies, "+
+				"or have the proxy speak HTTPS to this server.", came.Peer), http.StatusForbidden)
 		case came.Named && came.Forwarded() && came.Proto == "":
 			http.Error(w, fmt.Sprintf("%s passes requests on to this server over plain HTTP and does not say whether it "+
 				"was reached over HTTPS itself.\nHave the proxy set X-Forwarded-Proto.", came.Peer), http.StatusForbidden)
