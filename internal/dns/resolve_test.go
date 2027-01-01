@@ -527,6 +527,31 @@ func TestResolveAdditionalLimit(t *testing.T) {
 	}
 }
 
+// A referral brings every address it has for the name servers below it, or is
+// marked as cut off (RFC 9471 §3.1): without one of them a resolver has no way
+// to that server.
+func TestAReferralBringsAllItsGlue(t *testing.T) {
+	t.Parallel()
+
+	const servers = 13
+	var lines []string
+	for i := range servers {
+		lines = append(lines,
+			fmt.Sprintf("sub.example.com. 300 IN NS ns%d.sub.example.com.", i),
+			fmt.Sprintf("ns%d.sub.example.com. 300 IN A 192.0.2.%d", i, i),
+			fmt.Sprintf("ns%d.sub.example.com. 300 IN AAAA 2001:db8::%d", i, i))
+	}
+	r, snap := NewResponder(DefaultLimits()), snapshot(t, map[string][]string{"example.com.": lines})
+
+	query := packQuery(t, "www.sub.example.com.", zone.TypeA)
+	if got, _ := respond(t, r, snap, query, TCP); len(got.Extra) != 2*servers || got.Truncated {
+		t.Errorf("over TCP it has %d addresses, truncated %v; want all %d", len(got.Extra), got.Truncated, 2*servers)
+	}
+	if got, _ := respond(t, r, snap, query, UDP); len(got.Extra) >= 2*servers || !got.Truncated {
+		t.Errorf("in 512 octets it has %d addresses, truncated %v; want it marked", len(got.Extra), got.Truncated)
+	}
+}
+
 // TestResolveCNAMEChainLength pins the bound of architecture §2.8 from
 // both sides, because a limit that is only tested from the far side is a limit
 // that can be off by one without anyone noticing.

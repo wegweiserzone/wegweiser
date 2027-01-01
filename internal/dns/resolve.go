@@ -274,6 +274,9 @@ func (t *zoneTree) referral(d *node, q Question, a *Answer) {
 // delegation only as the glue of that same delegation. Without the distinction,
 // a name below one delegation would leak out as the answer to an MX elsewhere
 // in the zone, out of bailiwick.
+//
+// Glue is not held to [maxAdditional]: a referral carries all of it, or says that
+// it does not (RFC 9471 §3.1), which cutting it down to the client's size does.
 func (t *zoneTree) addAddresses(set *rrset, glueFor *node, a *Answer) {
 	switch set.typ {
 	case zone.TypeNS, zone.TypeMX, zone.TypeSRV:
@@ -294,7 +297,7 @@ func (t *zoneTree) addAddresses(set *rrset, glueFor *node, a *Answer) {
 			if addrs == nil {
 				continue
 			}
-			if len(a.Additional)+len(addrs.rrs) > maxAdditional {
+			if glueFor == nil && len(a.Additional)+len(addrs.rrs) > maxAdditional {
 				return
 			}
 			a.Additional = append(a.Additional, addrs.rrs...)

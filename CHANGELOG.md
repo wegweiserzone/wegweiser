@@ -127,6 +127,9 @@ public API is unstable and may change without a deprecation period.
   took the last of them.
 - The `FORMERR` for a query that cannot be read no longer carries an `OPT` record left from the query
   before it.
+- A referral to a delegated zone carries the addresses of all its name servers, or is marked as truncated
+  where they do not fit. It stopped at 16, so with nine servers that have an IPv4 and an IPv6 address
+  each, the ninth was left out without a word.
 
 #### CLI
 
