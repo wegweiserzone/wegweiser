@@ -105,6 +105,8 @@ public API is unstable and may change without a deprecation period.
 - While an OpenID Connect provider is down, the sign-in page says so in a sentence, and the log of the
   server why. The page showed whatever the provider had answered, with the names of hosts in it, and
   nothing was logged. Some answers were too long for a proxy to pass on.
+- Switching an identity provider off ends the sessions opened through it for good. They were open again
+  as soon as the provider was switched back on.
 
 #### CLI
 

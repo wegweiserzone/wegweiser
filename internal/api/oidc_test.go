@@ -293,11 +293,19 @@ func TestAPersonSignsInThroughOpenIDConnect(t *testing.T) {
 		t.Errorf("session = %d %+v, want alice through the provider, with write", status, who)
 	}
 
-	// Switching the provider off ends what was opened through it.
-	in := gen.IdentityProviderInput{Name: p.Name, Kind: p.Kind, Enabled: ptr(false), Mappings: &p.Mappings, CaCertificate: p.CaCertificate, Oidc: p.Oidc}
-	h.decode(h.do(http.MethodPut, "/identity-providers/"+p.Id, in), http.StatusOK, nil)
-	if status, _ := b.session(h); status != http.StatusUnauthorized {
-		t.Errorf("status = %d once the provider is off, want 401", status)
+	// Switching the provider off ends what was opened through it, also for
+	// when it is on again and changed after that.
+	in := gen.IdentityProviderInput{Name: p.Name, Kind: p.Kind, Mappings: &p.Mappings, CaCertificate: p.CaCertificate, Oidc: p.Oidc}
+	for _, on := range []bool{false, true, true} {
+		in.Enabled = ptr(on)
+		h.decode(h.do(http.MethodPut, "/identity-providers/"+p.Id, in), http.StatusOK, nil)
+		if status, _ := b.session(h); status != http.StatusUnauthorized {
+			t.Errorf("status = %d after the provider was off, and is on now: %v; want 401", status, on)
+		}
+	}
+	b.signIn(idp, h.http.URL+basePath+oidcPath+"/"+p.Id+"/start", map[string]any{"groups": []string{"dns-ops"}})
+	if status, _ := b.session(h); status != http.StatusOK {
+		t.Errorf("status = %d for a sign-in after that, want 200", status)
 	}
 }
 

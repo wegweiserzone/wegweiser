@@ -539,8 +539,8 @@ func (s *Server) openedSession(ctx context.Context, value string) (*session, *su
 }
 
 // personOf is the caller a session opened through an identity provider is
-// for. The provider has to be there still and switched on: removing it, or
-// switching it off, is how its sessions are ended at once (D51).
+// for. The provider has to be there still and never have been off since: removing
+// it, or switching it off, is how its sessions are ended at once (D51).
 func personOf(ctx context.Context, r store.Reader, sess *session) (*subject, error) {
 	providers, err := apply.StoredIdentityProviders(ctx, r)
 	if err != nil {
@@ -551,7 +551,7 @@ func personOf(ctx context.Context, r store.Reader, sess *session) (*subject, err
 		if p.ID != sess.Provider {
 			continue
 		}
-		if !p.Enabled {
+		if !p.Enabled || !sess.Expires.After(p.OffAt.Add(apply.SessionLifetime)) {
 			return nil, ErrTokenInvalid
 		}
 		return &subject{name: personName(sess.Name, p.Name), scopes: []Scope{sess.Scope}}, nil

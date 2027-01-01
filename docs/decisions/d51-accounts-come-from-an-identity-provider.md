@@ -104,3 +104,5 @@ session of one person is ended through `/identity-providers/{providerId}/end-ses
 provider and the person, which refuses each of their sessions that ends before it does. The same
 kind of entry takes the place of the single ones once two hundred sessions of one token or person
 have been ended within twelve hours, so that signing in and out in a loop cannot make the list grow.
+A provider keeps when it was last switched off, and no session from before that is taken again once it
+is back on.

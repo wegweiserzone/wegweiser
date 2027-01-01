@@ -124,6 +124,10 @@ type IdentityProvider struct {
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+
+	// OffAt is when it was last switched off. What was signed in through it
+	// before stays ended once it is on again.
+	OffAt time.Time `json:"off_at,omitzero"`
 }
 
 // StoredIdentityProviders returns the providers the database holds, in the
@@ -180,7 +184,10 @@ func (a *Applier) UpdateIdentityProvider(
 			return nil, fmt.Errorf("%w: a provider stays the kind it was made as; "+
 				"remove it and make another", zone.ErrInvalid)
 		}
-		p.ID, p.CreatedAt, p.UpdatedAt = old.ID, old.CreatedAt, now
+		p.ID, p.CreatedAt, p.UpdatedAt, p.OffAt = old.ID, old.CreatedAt, now, old.OffAt
+		if old.Enabled && !p.Enabled {
+			p.OffAt = now
+		}
 		p.keepSecrets(&old)
 		p.withDefaults()
 		others := slices.Delete(slices.Clone(list), i, i+1)
