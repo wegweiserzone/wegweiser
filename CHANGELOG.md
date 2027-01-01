@@ -20,6 +20,9 @@ public API is unstable and may change without a deprecation period.
   A request for a transfer that does not parse is answered with `FORMERR`.
 - Bytes outside ASCII in `NAPTR`, `CAA` and `X25` records are stored as `\DDD`, as in `TXT`. In a cluster
   a zone file with such bytes that are not UTF-8 put other ones in their place.
+- Strangers who open connections to the cluster port and say nothing no longer keep its members from
+  each other. Sixty-four of them were enough. A connection turned away there is logged once a minute
+  at most.
 
 ## [0.18.0] - 2027-01-01
 

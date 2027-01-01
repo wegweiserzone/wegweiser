@@ -475,4 +475,11 @@ func TestAClusterPortThatFailsIsLogged(t *testing.T) {
 	refused(nil, errors.New("too many open files"))
 	refused(&net.TCPAddr{IP: net.IPv4(192, 0, 2, 9), Port: 4711}, errors.New("no secret"))
 	wantInOrder(t, log.String(), "level=ERROR", "too many open files", "level=WARN", "192.0.2.9:4711", "no secret")
+
+	// Strangers can have it turn away as many as they like.
+	refused(nil, errors.New("too many open files"))
+	refused(&net.TCPAddr{IP: net.IPv4(192, 0, 2, 9), Port: 4712}, errors.New("no secret"))
+	if got := strings.Count(log.String(), "\n"); got != 2 {
+		t.Errorf("%d lines within a minute, want the two first ones:\n%s", got, log.String())
+	}
 }

@@ -84,7 +84,8 @@ const DefaultHandshakeTimeout = 10 * time.Second
 
 // maxHandshakes bounds how many connections may be proving themselves at once.
 // The port answers whoever can reach the host, and each handshake holds a
-// goroutine until its deadline.
+// goroutine until its deadline. Past it the oldest gives way: a member is done in
+// milliseconds, so what has waited longest is not one.
 const maxHandshakes = 64
 
 // queueDepth is how many authenticated streams of one kind may wait to be
@@ -326,7 +327,7 @@ func (t *Transport) Serve(l net.Listener) *Mux {
 			StreamJoin:    newQueue(),
 		},
 		slots:    make(chan struct{}, maxHandshakes),
-		inflight: make(map[net.Conn]struct{}),
+		inflight: make(map[net.Conn]time.Time),
 	}
 	m.ctx, m.stop = context.WithCancel(context.Background())
 	m.wg.Add(1)
@@ -346,10 +347,11 @@ type Mux struct {
 	ctx  context.Context
 	stop context.CancelFunc
 
-	// inflight are the connections still proving themselves, so that closing
-	// the mux does not wait out their deadlines.
+	// inflight are the connections still proving themselves and since when, so
+	// that closing the mux does not wait out their deadlines and the oldest can
+	// give way.
 	mu       sync.Mutex
-	inflight map[net.Conn]struct{}
+	inflight map[net.Conn]time.Time
 
 	closeOnce sync.Once
 	closeErr  error
@@ -388,8 +390,8 @@ func (m *Mux) accept() {
 		select {
 		case m.slots <- struct{}{}:
 		default:
-			m.refuse(raw, errors.New("too many connections are proving themselves at once"))
-			continue
+			m.dropOldest()
+			m.slots <- struct{}{}
 		}
 		if !m.track(raw) {
 			<-m.slots
@@ -415,6 +417,9 @@ func (m *Mux) admit(raw net.Conn) {
 	conn := tls.Server(raw, m.t.listenerTLS())
 	kind, err := m.t.answer(ctx, conn)
 	if err != nil {
+		if !m.tracked(raw) {
+			err = errors.New("it gave way to a newer one: too many connections are proving themselves at once")
+		}
 		m.refuse(conn, err)
 		return
 	}
@@ -429,8 +434,32 @@ func (m *Mux) track(c net.Conn) bool {
 	if m.inflight == nil {
 		return false
 	}
-	m.inflight[c] = struct{}{}
+	m.inflight[c] = time.Now()
 	return true
+}
+
+func (m *Mux) tracked(c net.Conn) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.inflight[c]
+	return ok
+}
+
+// dropOldest closes the connection that has been proving itself the longest.
+// Whoever waits on it gives its slot back.
+func (m *Mux) dropOldest() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var oldest net.Conn
+	for c, since := range m.inflight {
+		if oldest == nil || since.Before(m.inflight[oldest]) {
+			oldest = c
+		}
+	}
+	if oldest != nil {
+		delete(m.inflight, oldest)
+		oldest.Close() // the one waiting on it says why it ended
+	}
 }
 
 func (m *Mux) untrack(c net.Conn) {

@@ -10,6 +10,8 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/wegweiserzone/wegweiser/internal/apply"
 	"github.com/wegweiserzone/wegweiser/internal/cluster"
@@ -97,14 +99,32 @@ func openClusterPort(ctx context.Context, cfg *config.Cluster, st store.Store, l
 
 // refusedTo logs the connections the cluster port turned away. A port a network
 // can reach is probed by strangers, so a refusal is worth seeing and is not a
-// fault of this server.
+// fault of this server. Once a minute, or they could fill the log with it.
 func refusedTo(log *slog.Logger) func(net.Addr, error) {
+	failing, refusing := onceAMinute(), onceAMinute()
 	return func(remote net.Addr, err error) {
 		if remote == nil { // nobody was let in far enough to have an address
-			log.Error("the cluster port takes no connections", "reason", err.Error())
+			if failing() {
+				log.Error("the cluster port takes no connections", "reason", err.Error())
+			}
 			return
 		}
-		log.Warn("turned a connection to the cluster port away", "remote", remote.String(), "reason", err.Error())
+		if refusing() {
+			log.Warn("turned a connection to the cluster port away, which is said once a minute at most",
+				"remote", remote.String(), "reason", err.Error())
+		}
+	}
+}
+
+// onceAMinute returns what says yes to one call a minute.
+func onceAMinute() func() bool {
+	var last atomic.Int64
+	return func() bool {
+		now, was := time.Now().UnixNano(), last.Load()
+		if since := now - was; since >= 0 && since < int64(time.Minute) {
+			return false
+		}
+		return last.CompareAndSwap(was, now)
 	}
 }
 

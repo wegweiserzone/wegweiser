@@ -324,6 +324,28 @@ func TestAStrangerWhoSaysNothingIsLetGo(t *testing.T) {
 	}
 }
 
+// Whoever reaches the port can open connections and say nothing. That must not
+// keep the members from each other.
+func TestStrangersWhoSayNothingDoNotKeepAMemberOut(t *testing.T) {
+	t.Parallel()
+	a, _ := newTransport(t, secretOf(1), 0)
+	b, heard := newTransport(t, secretOf(1), time.Minute)
+	m := serve(t, b)
+
+	for range 2 * maxHandshakes {
+		keep(t, rawDial(t, m.Addr().String()))
+	}
+	out := dial(t, a, m, StreamRaft)
+	in := accept(t, m.Listener(StreamRaft))
+	say(t, out, "ping")
+	if got := hear(t, in, 4); got != "ping" {
+		t.Errorf("the listening side heard %q, want ping", got)
+	}
+	if got := heard.next(t); !strings.Contains(got.Error(), "gave way") {
+		t.Errorf("refused for %v, want it to have given way to a newer one", got)
+	}
+}
+
 func TestAnUnknownStreamIsRefused(t *testing.T) {
 	t.Parallel()
 	a, _ := newTransport(t, secretOf(1), 0)
