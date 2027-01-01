@@ -10,11 +10,12 @@ import (
 )
 
 // What the planner asks once per address has to cost the same however many
-// there are. Searching the lists for the answer makes these take a minute
-// instead of a fraction of a second, and every other change waits for them.
+// there are. Searching the lists for the answer makes these take more than a
+// minute under the race detector instead of seconds, and every other change
+// waits for them. A busy CI runner has needed 16 seconds.
 func TestLargeChangePlansInTime(t *testing.T) {
 	t.Parallel()
-	const addresses, limit = 100_000, 10 * time.Second
+	const addresses, limit = 100_000, 45 * time.Second
 
 	soa := zone.DefaultSOA(zone.MustParseName("ns1.example.com."), zone.MustParseName("h.example.com."))
 	zoneAt := func(apex string) *zone.Zone {
