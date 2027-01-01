@@ -425,15 +425,16 @@ func TestSetupAfterAStartThatFailed(t *testing.T) {
 			<-h.ended
 			return func() {}
 		},
-		"on the port for the API": func(t *testing.T, h *host) func() {
+		"on a port taken since it was tried": func(t *testing.T, h *host) func() {
 			t.Helper()
-			held, err := net.Listen("tcp", h.api)
+			held, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, said, err := h.setup(map[string]string{"answer DNS queries?": freeAddr(t), "This is what will happen": "y"})
-			if err == nil || !strings.Contains(err.Error(), "for the API") {
-				t.Errorf("err = %v\n%s", err, said)
+			h.free = func(context.Context, string) error { return nil }
+			_, said, err := h.setup(map[string]string{"answer DNS queries?": held.Addr().String(), "This is what will happen": "y"})
+			if err == nil || !strings.Contains(err.Error(), "did not start") || h.starts != 1 {
+				t.Errorf("%d starts, err = %v\n%s", h.starts, err, said)
 			}
 			return func() { held.Close() }
 		},
@@ -447,6 +448,24 @@ func TestSetupAfterAStartThatFailed(t *testing.T) {
 				t.Errorf("it reported %+v, %v\n%s", done, err, said)
 			}
 		})
+	}
+}
+
+// Another Wegweiser answers just like the one that was started, and would be
+// given the zones.
+func TestSetupBesideAnotherServer(t *testing.T) {
+	t.Parallel()
+	h, other := newHost(t), newServer(t)
+	h.write("api:\n  listen: \"" + strings.TrimPrefix(other.addr, "http://") + "\"\n")
+	before := h.read()
+	_, said, err := h.setup(map[string]string{
+		"answer DNS queries?": freeAddr(t), "Which domain": "example.com", "This is what will happen": "y",
+	})
+	if err == nil || !strings.Contains(err.Error(), "ss -lntp") || strings.Contains(said, "Which domain") {
+		t.Errorf("err = %v\n%s", err, said)
+	}
+	if h.read() != before || h.starts != 0 {
+		t.Errorf("%d starts, with\n%s", h.starts, h.read())
 	}
 }
 

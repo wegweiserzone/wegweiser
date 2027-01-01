@@ -434,7 +434,7 @@ func readSettings(ctx context.Context, client *gen.ClientWithResponses) (*gen.Se
 
 func (s *setup) askAll(ctx context.Context) error {
 	steps := []func(context.Context) error{
-		s.askStanding, s.askCluster, s.askDNS, s.askInterface, s.askZones, s.askNeighbours,
+		s.askStanding, s.askCluster, s.askDNS, s.askInterface, s.checkInterface, s.askZones, s.askNeighbours,
 	}
 	for _, step := range steps {
 		if err := step(ctx); err != nil {
@@ -766,6 +766,25 @@ func (s *setup) askInterface(ctx context.Context) error {
 		s.change("api.listen", ":"+port, s.cfg.APIListen.Value)
 	}
 	return nil
+}
+
+// checkInterface makes sure that nobody else is where the API is going to be.
+// Its port is not asked for, and another Wegweiser there would be taken for the
+// one that was just started.
+func (s *setup) checkInterface(ctx context.Context) error {
+	if s.running {
+		return nil
+	}
+	at := s.after("api.listen", s.cfg.APIListen.Value)
+	l, err := new(net.ListenConfig).Listen(ctx, "tcp", at)
+	if err != nil {
+		_, port, _ := net.SplitHostPort(at) //nolint:errcheck // askInterface took it apart
+		return fmt.Errorf("the web interface and the API cannot answer at %s: %w\n\n"+
+			"This shows which program is there:\n\n  ss -lntp 'sport = :%s'\n\n"+
+			"Stop it, or change api.listen in %s, and run weg setup again",
+			at, err, port, s.m.config)
+	}
+	return l.Close()
 }
 
 // fresh reports whether this is a server's first setup, or one that says it has
@@ -1154,9 +1173,8 @@ func (s *setup) await(ctx context.Context, since time.Time) error {
 	listen := s.after("api.listen", s.cfg.APIListen.Value)
 	slow := time.After(5 * time.Second)
 	for {
-		if s.answers(ctx, listen) {
-			return nil
-		}
+		// First whether the service runs, because an answer alone could be
+		// somebody else's.
 		state, err := s.m.systemctl(ctx, "show", serviceUnit, "--property", "SubState", "--value")
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -1167,6 +1185,9 @@ func (s *setup) await(ctx context.Context, since time.Time) error {
 				said = "journalctl -u wegweiser says why"
 			}
 			return fmt.Errorf("wegweiser did not start:\n%s", said)
+		}
+		if s.answers(ctx, listen) {
+			return nil
 		}
 		select {
 		case <-ctx.Done():
