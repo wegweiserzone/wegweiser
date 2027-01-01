@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
 	"github.com/wegweiserzone/wegweiser/internal/cli/output"
@@ -495,6 +496,15 @@ func newIDPSetCommand(opts *options, f *clientFlags) *cobra.Command {
 			if err := fl.refuseStrayUsername(); err != nil {
 				return err
 			}
+			var given []string
+			c.LocalNonPersistentFlags().VisitAll(func(flag *pflag.Flag) {
+				if flag.Changed && flag.Name != "dry-run" && flag.Name != "username" {
+					given = append(given, flag.Name)
+				}
+			})
+			if len(given) == 0 && !fl.dryRun {
+				return usageError{errors.New("nothing to change: pass a setting, such as --map or --disabled")}
+			}
 			client, err := f.client()
 			if err != nil {
 				return err
@@ -502,6 +512,9 @@ func newIDPSetCommand(opts *options, f *clientFlags) *cobra.Command {
 			p, err := pickIDP(c.Context(), client, args[0])
 			if err != nil {
 				return err
+			}
+			if kerr := refuseOtherKind(p, given); kerr != nil {
+				return kerr
 			}
 			in := inputOf(p)
 			if aerr := fl.apply(c, opts, &in); aerr != nil {
@@ -527,6 +540,26 @@ func newIDPSetCommand(opts *options, f *clientFlags) *cobra.Command {
 	fl.registerOIDC(cmd)
 	fl.registerLDAP(cmd)
 	return cmd
+}
+
+// refuseOtherKind refuses a flag that sets something a provider of this kind
+// does not have, which [idpFlags.apply] would leave out.
+func refuseOtherKind(p *gen.IdentityProvider, given []string) error {
+	var fl idpFlags
+	other := &cobra.Command{}
+	is, belongs := "a directory", "an OpenID Connect provider"
+	if p.Kind == gen.IdentityProviderKindOidc {
+		is, belongs = belongs, is
+		fl.registerLDAP(other)
+	} else {
+		fl.registerOIDC(other)
+	}
+	for _, name := range given {
+		if other.Flags().Lookup(name) != nil {
+			return usageError{fmt.Errorf("--%s is a setting of %s, and %s is %s", name, belongs, p.Name, is)}
+		}
+	}
+	return nil
 }
 
 // inputOf is a provider as it stands, ready to be sent back with changes.

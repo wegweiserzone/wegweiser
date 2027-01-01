@@ -70,6 +70,20 @@ func TestIdentityProviders(t *testing.T) {
 		}
 	})
 
+	t.Run("set refuses what would change nothing", func(t *testing.T) {
+		for want, args := range map[string][]string{
+			"nothing to change": {"idp", "set", "FreeIPA"},
+			"--client-id is a setting of an OpenID Connect provider, and FreeIPA is a directory": {
+				"idp", "set", "FreeIPA", "--client-id", "weg", "--enabled"},
+			"--bind-dn is a setting of a directory, and Authentik is an OpenID Connect provider": {
+				"idp", "set", "Authentik", "--bind-dn", "uid=weg"},
+		} {
+			if code, _, errOut := run(t, srv, args...); code != ExitUsage || !strings.Contains(errOut, want) {
+				t.Errorf("%v: exit code %d, stderr %q; want %d and %q", args, code, errOut, ExitUsage, want)
+			}
+		}
+	})
+
 	t.Run("a mapping is written GROUP=SCOPE", func(t *testing.T) {
 		for _, m := range []string{"admins", "admins=root", "=admin"} {
 			if code, _, _ := run(t, srv, "idp", "set", "FreeIPA", "--map", m); code != ExitUsage {

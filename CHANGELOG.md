@@ -63,6 +63,8 @@ public API is unstable and may change without a deprecation period.
   server is not trusted yet. It suggests nothing until a command has asked about the certificate.
 - `weg zone import` and `weg zone reconcile` say which addresses already answer with another name and so
   got no reverse entry. They left it out, and so did the import in the web interface.
+- `weg idp set` refuses a flag that belongs to the other kind of provider, such as `--client-secret-file`
+  for a directory, and a call without any setting. It reported the provider as changed.
 
 ## [0.18.0] - 2027-01-01
 
