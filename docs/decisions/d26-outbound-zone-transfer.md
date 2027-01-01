@@ -1,6 +1,7 @@
 # D26 — Outbound zone transfer: who may ask, and what is answered
 
 - Decided: 2026-08-25
+- Amended by: [D70](d70-the-journal-says-what-was-served.md)
 
 ## Context
 
