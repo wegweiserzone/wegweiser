@@ -99,8 +99,9 @@ func newSettingsSetCommand(opts *options, f *clientFlags) *cobra.Command {
 		Short: "Change a setting",
 		Long: "Change what this server does when nobody has said otherwise.\n\n" +
 			"Only what is named on the command line changes; everything else is\n" +
-			"left as it was. The settings as they stand afterwards are printed, so\n" +
-			"a change can be read back without a second command.",
+			"left as it was. A list is replaced whole, so name what is to stay on\n" +
+			"it. The settings as they stand afterwards are printed, so a change can\n" +
+			"be read back without a second command.",
 		Args: usageArgs(cobra.NoArgs),
 		Example: "  weg settings set --reverse-conflict-policy last-wins\n" +
 			"  weg settings set --transfer-allow 192.0.2.0/24,2001:db8::/32\n" +

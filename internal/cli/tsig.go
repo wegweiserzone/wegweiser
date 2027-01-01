@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -92,8 +93,7 @@ func runTSIGList(ctx context.Context, opts *options, f *clientFlags) error {
 	return p.Print(listed, func(w io.Writer) error {
 		if len(listed) == 0 {
 			_, werr := fmt.Fprintln(w,
-				"no keys. `weg tsig create NAME` makes one, and "+
-					"`weg settings set --transfer-allow key:NAME` lets it transfer")
+				"no keys. `weg tsig create NAME` makes one and says how to let it transfer")
 			return werr
 		}
 
@@ -152,8 +152,8 @@ func newTSIGCreateCommand(opts *options, f *clientFlags) *cobra.Command {
 			"Without --secret one is generated, at least as long as the hash output\n" +
 			"of the algorithm, which is what an operator configuring both ends\n" +
 			"wants. Pass one to match a secondary that already has a key.\n\n" +
-			"Creating a key does not let it transfer anything. Put it on the list\n" +
-			"with `weg settings set --transfer-allow key:NAME`.",
+			"Creating a key does not let it transfer anything. The command that puts\n" +
+			"it on the transfer list, beside what is there, is printed with it.",
 		Args: usageArgs(cobra.ExactArgs(1)),
 		Example: "  weg tsig create secondary.example.com.\n" +
 			"  weg tsig create ns2.example.com. --algorithm hmac-sha512\n" +
@@ -211,7 +211,7 @@ func runTSIGCreate(
 	if resp.JSON201 == nil {
 		return apiError(resp.HTTPResponse.StatusCode, resp.Body)
 	}
-	return printTSIGSecret(opts, tsigCreated{
+	return printTSIGSecret(ctx, client, opts, tsigCreated{
 		Name:      resp.JSON201.Key.Name,
 		Algorithm: strings.TrimSuffix(string(resp.JSON201.Key.Algorithm), "."),
 		Secret:    resp.JSON201.Secret,
@@ -255,7 +255,7 @@ func runTSIGShow(ctx context.Context, opts *options, f *clientFlags, name string
 	if resp.JSON200 == nil {
 		return apiError(resp.HTTPResponse.StatusCode, resp.Body)
 	}
-	return printTSIGSecret(opts, tsigCreated{
+	return printTSIGSecret(ctx, client, opts, tsigCreated{
 		Name:      resp.JSON200.Key.Name,
 		Algorithm: strings.TrimSuffix(string(resp.JSON200.Key.Algorithm), "."),
 		Secret:    resp.JSON200.Secret,
@@ -267,7 +267,9 @@ func runTSIGShow(ctx context.Context, opts *options, f *clientFlags, name string
 // The secret goes to standard output on its own line so it can be captured;
 // everything about it goes to standard error, so that capturing it does not
 // capture the prose as well.
-func printTSIGSecret(opts *options, k tsigCreated, verb string) error {
+func printTSIGSecret(
+	ctx context.Context, client *gen.ClientWithResponses, opts *options, k tsigCreated, verb string,
+) error {
 	p := opts.Printer()
 	return p.Print(k, func(w io.Writer) error {
 		if _, werr := fmt.Fprintln(w, k.Secret); werr != nil {
@@ -278,11 +280,27 @@ func printTSIGSecret(opts *options, k tsigCreated, verb string) error {
 			what = fmt.Sprintf("%s %q, signing with %s.", verb, k.Name, k.Algorithm)
 		}
 		_, werr := fmt.Fprintf(p.ErrOut(),
-			"%s Configure the same name, algorithm and secret on the secondary, and put the "+
-				"key on the transfer list with `weg settings set --transfer-allow key:%s`.\n",
-			what, k.Name)
+			"%s Configure the same name, algorithm and secret on the secondary%s\n",
+			what, tsigNextStep(ctx, client, "key:"+k.Name))
 		return werr
 	})
+}
+
+// tsigNextStep says how a key gets onto the transfer list. The command replaces
+// that list, so it names what is on it too, or running it would shut out every
+// secondary there is.
+func tsigNextStep(ctx context.Context, client *gen.ClientWithResponses, entry string) string {
+	resp, err := client.GetSettingsWithResponse(ctx)
+	if err != nil || resp.JSON200 == nil {
+		return fmt.Sprintf(", and put %s on the transfer list. `weg settings set --transfer-allow` "+
+			"replaces that list, so name what is on it too.", entry)
+	}
+	list := resp.JSON200.TransferAllow
+	if slices.Contains(list, entry) {
+		return ". It is on the transfer list."
+	}
+	return fmt.Sprintf(", and put the key on the transfer list with `weg settings set --transfer-allow %s`.",
+		strings.Join(append(list, entry), ","))
 }
 
 func newTSIGRevokeCommand(opts *options, f *clientFlags) *cobra.Command {

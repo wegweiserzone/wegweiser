@@ -162,6 +162,8 @@ public API is unstable and may change without a deprecation period.
 
 - `weg serve` stops as it does on Ctrl+C when the terminal it runs in is closed. It used to be cut off
   in the middle of what it was doing.
+- The command that `weg tsig create` and `weg tsig show` print for the transfer list keeps what is on
+  it. It used to put the new key in place of the whole list, which shut out the other secondaries.
 
 #### Web
 
