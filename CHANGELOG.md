@@ -146,6 +146,8 @@ public API is unstable and may change without a deprecation period.
 - The zones after the root zone, and the records after those at its apex, are listed. Where a page ended
   at the root, the next one was empty. The record listing with `under=.` no longer leaves the other
   filters out.
+- `weg serve` refuses to start on a database it may not write to, as after a backup was put back by
+  `root`, and names the file. It started and answered queries, and every change and sign-in failed.
 
 #### CLI
 

@@ -152,6 +152,10 @@ func Open(ctx context.Context, opts Options) (_ *Store, err error) {
 	if err != nil {
 		return nil, err
 	}
+	err = tryWriting(ctx, s.write, opts.Path)
+	if err != nil {
+		return nil, err
+	}
 
 	s.read, err = sql.Open("sqlite", dataSourceName(opts.Path, busy, false))
 	if err != nil {
@@ -320,6 +324,24 @@ func enableWAL(ctx context.Context, db *sql.DB, path string, timeout time.Durati
 		case <-time.After(pause):
 		}
 	}
+}
+
+// tryWriting writes something and takes it back. Nothing before says that the file
+// may only be read: SQLite opens it all the same, and begins a transaction that
+// reads in place of one that writes.
+func tryWriting(ctx context.Context, db *sql.DB, path string) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err == nil {
+		_, err = tx.ExecContext(ctx, `CREATE TABLE trying_to_write (x)`)
+		err = errors.Join(err, tx.Rollback())
+	}
+	// Anything else may pass, and the first change says it if it does not.
+	var serr *sqlite3.Error
+	if errors.As(err, &serr) && serr.Code()&0xFF == sqlitelib.SQLITE_READONLY {
+		return fmt.Errorf("sqlite: %s cannot be written to: %w. Check that it belongs to the user "+
+			"the server runs as", path, err)
+	}
+	return nil
 }
 
 // isBusy reports whether an error means the database is held by something else

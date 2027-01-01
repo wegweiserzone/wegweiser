@@ -144,6 +144,31 @@ func TestANewDatabaseIsItsOwnersAlone(t *testing.T) {
 	}
 }
 
+// SQLite opens a file it may only read, and a server on one would answer queries
+// and fail every change.
+func TestOpenRefusesADatabaseItCannotWriteTo(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root writes to any file")
+	}
+
+	path := filepath.Join(t.TempDir(), "weg.db")
+	if err := openAt(t, path).Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	s, err := sqlite.Open(t.Context(), sqlite.Options{Path: path})
+	if err == nil {
+		closeOnCleanup(t, s)
+		t.Fatal("it opened")
+	}
+	if !strings.Contains(err.Error(), path+" cannot be written to") {
+		t.Errorf("the error says %q, want the file and what is wrong with it", err)
+	}
+}
+
 func TestDataSourceName(t *testing.T) {
 	t.Parallel()
 
