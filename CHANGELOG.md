@@ -54,6 +54,12 @@ public API is unstable and may change without a deprecation period.
   secrets and the keys of the sessions. One that exists keeps its permissions, so run `chmod 600` on
   the database and the `-wal` and `-shm` files beside it. Installed from the packages it was never open.
 
+#### CLI
+
+- `weg record delete`, `update`, `enable`, `disable`, `detach` and `canonical` find a record by its data
+  as `weg record add` takes it: a text without its quotes, an IPv6 address written out. Of two texts that
+  differ only in upper and lower case they take the one that was typed, where they took the first.
+
 ## [0.18.0] - 2027-01-01
 
 ### Upgrading

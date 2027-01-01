@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
 	"github.com/wegweiserzone/wegweiser/internal/cli/output"
+	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
 
 // newRecordCommand groups everything that acts on the records inside a zone.
@@ -429,12 +431,26 @@ func resolveRecord(
 // pickRecord finds the one record the arguments describe.
 func pickRecord(found []gen.Record, name, typ, data string) (*gen.Record, error) {
 	if data != "" {
-		for i := range found {
-			if strings.EqualFold(found[i].Data, data) {
-				return &found[i], nil
+		forms := storedForms(typ, data)
+		for _, form := range forms {
+			for i := range found {
+				if found[i].Data == form {
+					return &found[i], nil
+				}
 			}
 		}
-		return nil, fmt.Errorf("%s holds no %s record with data %q", name, typ, data)
+		// Casing is part of a text, so it is let go only where nothing matches
+		// with it, and then only where that leaves one record.
+		var alike []gen.Record
+		for i := range found {
+			if slices.ContainsFunc(forms, func(form string) bool { return strings.EqualFold(form, found[i].Data) }) {
+				alike = append(alike, found[i])
+			}
+		}
+		if len(alike) == 0 {
+			return nil, fmt.Errorf("%s holds no %s record with data %q", name, typ, data)
+		}
+		found = alike
 	}
 
 	switch len(found) {
@@ -450,6 +466,23 @@ func pickRecord(found []gen.Record, name, typ, data string) (*gen.Record, error)
 		}
 		return nil, usageError{fmt.Errorf("%s", b.String())}
 	}
+}
+
+// storedForms are the ways the server may have stored data typed like this: as
+// it stands, and in the canonical form, first read the way weg record add
+// reads it.
+func storedForms(typ, data string) []string {
+	forms := []string{data}
+	t, err := zone.ParseRRType(typ)
+	if err != nil {
+		return forms
+	}
+	for _, typed := range []string{quoteText(typ, data), data} {
+		if stored, perr := zone.ParseRData(t, zone.ClassIN, typed); perr == nil {
+			forms = append(forms, stored.String())
+		}
+	}
+	return forms
 }
 
 // quoteText wraps the data of a text record in the quotes the presentation

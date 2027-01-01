@@ -2,8 +2,11 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/wegweiserzone/wegweiser/internal/api/gen"
 )
 
 func TestRecordAddListDelete(t *testing.T) {
@@ -333,4 +336,53 @@ func TestRecordListSearch(t *testing.T) {
 			t.Errorf("output = %q, want an empty state that says why", out)
 		}
 	})
+}
+
+// A record is named the way it was added, and two that differ in casing alone
+// are two records.
+func TestPickRecord(t *testing.T) {
+	t.Parallel()
+
+	const spf = `"v=spf1 -all"`
+	tests := []struct {
+		name, typ, data string
+		held            []string
+		want            string
+		usage           bool
+	}{
+		{"the casing decides between two texts", "TXT", `"Key=abc"`, []string{`"key=ABC"`, `"Key=abc"`}, `"Key=abc"`, false},
+		{"text whose quotes the shell took", "TXT", "v=spf1 -all", []string{`"other"`, spf}, spf, false},
+		{"two strings whose quotes the shell took", "TXT", "one two", []string{`"one" "two"`}, `"one" "two"`, false},
+		{"an address written out", "AAAA", "2001:0DB8:0:0:0:0:0:10", []string{"2001:db8::10"}, "2001:db8::10", false},
+		{"a name in capitals", "MX", "10 MAIL.example.com.", []string{"10 mail.example.com."}, "10 mail.example.com.", false},
+		{"another casing where one record has it", "TXT", `"KEY=ABC"`, []string{`"key=ABC"`}, `"key=ABC"`, false},
+		{"another casing where two records have it", "TXT", `"KEY=ABC"`, []string{`"key=ABC"`, `"Key=abc"`}, "", true},
+		{"a text nobody wrote", "TXT", "v=spf1 ~all", []string{spf}, "", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var found []gen.Record
+			for _, data := range tc.held {
+				found = append(found, gen.Record{Data: data})
+			}
+			got, err := pickRecord(found, "www.example.com.", tc.typ, tc.data)
+			if tc.want == "" {
+				if got != nil || err == nil {
+					t.Fatalf("picked %v, want nothing", got)
+				}
+				if errors.As(err, new(usageError)) != tc.usage {
+					t.Errorf("error = %v, a usage error is %v", err, tc.usage)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Data != tc.want {
+				t.Errorf("picked %s, want %s", got.Data, tc.want)
+			}
+		})
+	}
 }
