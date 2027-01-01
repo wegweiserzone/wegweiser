@@ -497,6 +497,77 @@ func TestServerShutdownMeetsNewDeadline(t *testing.T) {
 	}
 }
 
+// unreadConn is a connection whose client reads nothing. It tells of the first
+// write deadline before that is set, or of the write that follows it.
+type unreadConn struct {
+	net.Conn
+	asked, set  atomic.Int32
+	atDeadline  func()
+	atTheAnswer func()
+}
+
+func (c *unreadConn) SetWriteDeadline(t time.Time) error {
+	if c.asked.Add(1) == 1 {
+		c.atDeadline()
+	}
+	defer c.set.Add(1)
+	return c.Conn.SetWriteDeadline(t)
+}
+
+func (c *unreadConn) Write(b []byte) (int, error) {
+	c.atTheAnswer()
+	return c.Conn.Write(b)
+}
+
+// TestServerShutdownLeavesAnUnreadAnswer stops the server while a client does
+// not take its answer. It has the idle timeout to do so as long as the server
+// runs, and the shutdown must not wait for that.
+func TestServerShutdownLeavesAnUnreadAnswer(t *testing.T) {
+	t.Parallel()
+
+	for _, qtype := range []zone.RRType{zone.TypeA, zone.TypeAXFR} {
+		for _, when := range []string{"before the write has its deadline", "during the write"} {
+			t.Run(qtype.String()+", "+when, func(t *testing.T) {
+				t.Parallel()
+				s := NewServer(Config{TCPIdleTimeout: time.Hour})
+				s.SetSnapshot(resolveFixture(t))
+				s.started.Store(true)
+
+				ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+				defer cancel()
+				stopped := make(chan error, 1)
+				stop := sync.OnceFunc(func() {
+					go func() { stopped <- s.Shutdown(ctx) }()
+					for !s.closing.Load() {
+						time.Sleep(time.Millisecond)
+					}
+				})
+
+				client, server := net.Pipe()
+				defer client.Close()
+				conn := &unreadConn{Conn: server, atDeadline: func() {}, atTheAnswer: stop}
+				if when != "during the write" {
+					conn.atTheAnswer = func() {}
+					conn.atDeadline = func() {
+						stop()
+						for conn.set.Load() == 0 && ctx.Err() == nil { // by the shutdown
+							time.Sleep(time.Millisecond)
+						}
+					}
+				}
+				s.takeSlot()
+				s.wg.Add(1)
+				go s.serveConn(conn)
+				writeFramed(t, client, packQuery(t, "example.com.", qtype))
+
+				if err := <-stopped; err != nil {
+					t.Errorf("shutdown: %v", err)
+				}
+			})
+		}
+	}
+}
+
 // TestServerStartTwice covers the guard rather than the case: a server started
 // twice would bind a second set of sockets and leak the first.
 func TestServerStartTwice(t *testing.T) {

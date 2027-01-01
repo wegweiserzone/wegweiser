@@ -109,6 +109,8 @@ public API is unstable and may change without a deprecation period.
   as soon as the provider was switched back on.
 - Every answer of the API says `Cache-Control: no-store`. Without it a browser could keep one that holds
   a secret, such as that of a TSIG key, on the disk.
+- Stopping the server no longer waits for a client on port 53 that does not read its answer over TCP. It
+  took the full five seconds and ended in an error in the log.
 
 #### CLI
 

@@ -398,7 +398,8 @@ func answerFrom(oob []byte) []byte {
 // Shutdown stops the server and waits for the queries in flight, or for ctx to
 // expire. Listeners close first so nothing new arrives, and open connections
 // have their read deadline moved into the past, waking a reader that would
-// otherwise wait out its idle period. A query being answered is answered.
+// otherwise wait out its idle period. A query being answered is answered, if
+// its client takes the answer within [lastWrite].
 func (s *Server) Shutdown(ctx context.Context) error {
 	if !s.started.Load() || s.closing.Swap(true) {
 		return nil
@@ -417,7 +418,8 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	for conn := range s.conns {
 		// A connection that will not take a deadline is one that has already
 		// gone; closing it reaches the same place by the shorter route.
-		if err := conn.SetReadDeadline(time.Now()); err != nil {
+		now := time.Now()
+		if err := errors.Join(conn.SetReadDeadline(now), conn.SetWriteDeadline(now.Add(lastWrite))); err != nil {
 			conn.Close()
 		}
 	}
@@ -435,6 +437,22 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	case <-ctx.Done():
 		return fmt.Errorf("dns: the server did not drain: %w", ctx.Err())
 	}
+}
+
+// lastWrite is how long a client has to take a message once the server stops.
+const lastWrite = time.Second
+
+// boundWrite gives a client until the idle timeout to take the next message, and
+// no longer than [lastWrite] once the server stops.
+func (s *Server) boundWrite(conn net.Conn) error {
+	if err := conn.SetWriteDeadline(time.Now().Add(s.cfg.TCPIdleTimeout)); err != nil {
+		return err
+	}
+	// Asked after the deadline is set, as for a read in serveConn.
+	if s.closing.Load() {
+		return conn.SetWriteDeadline(time.Now().Add(lastWrite))
+	}
+	return nil
 }
 
 // closeListeners shuts the sockets, which is what unblocks the readers.
@@ -704,7 +722,7 @@ func (s *Server) serveConn(conn net.Conn) {
 		copy(frame[2:], packed)
 		binary.BigEndian.PutUint16(frame, uint16(size))
 
-		if err := conn.SetWriteDeadline(time.Now().Add(s.cfg.TCPIdleTimeout)); err != nil {
+		if err := s.boundWrite(conn); err != nil {
 			s.observe(r, TCP, from, start, 0)
 			return
 		}

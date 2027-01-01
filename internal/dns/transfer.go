@@ -250,7 +250,7 @@ func (s *Server) transfer(
 		binary.BigEndian.PutUint16(frame, uint16(size))
 		copy(frame[2:], out)
 
-		if derr := conn.SetWriteDeadline(time.Now().Add(s.cfg.TCPIdleTimeout)); derr != nil {
+		if derr := s.boundWrite(conn); derr != nil {
 			return derr
 		}
 		if _, werr := conn.Write(frame); werr != nil {
