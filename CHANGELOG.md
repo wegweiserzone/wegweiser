@@ -93,6 +93,8 @@ public API is unstable and may change without a deprecation period.
 - The trends and findings go on while a large import is being written. They stood still until it was done,
   and then recorded all of that time as one point: queries, requests and CPU ten times as high as they
   were. A write that hangs for more than 30 seconds turns critical now while it hangs.
+- The lists on the *Traffic* page and the zones in a report are called an estimate only where queries
+  were left out of the count, above 2,000 a second. On a busy server they nearly always were.
 
 #### CLI
 

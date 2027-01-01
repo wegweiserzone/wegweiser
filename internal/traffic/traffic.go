@@ -98,6 +98,9 @@ type Tally struct {
 	covering func(zone.Name) (zone.Name, bool)
 	now      func() time.Time
 	started  time.Time
+	// leftOut is how many exchanges the hub had not passed on when they were
+	// last counted in. Only [Tally.Run] uses it.
+	leftOut uint64
 
 	// mu is never taken on the query path, which only offers to the hub.
 	mu    sync.Mutex
@@ -131,7 +134,6 @@ func (t *Tally) Run(ctx context.Context) {
 	defer second.Stop()
 
 	var batch []dns.Event
-	var counted uint64
 	for {
 		select {
 		case <-ctx.Done():
@@ -139,18 +141,25 @@ func (t *Tally) Run(ctx context.Context) {
 		case ev := <-t.sub.Events():
 			batch = append(batch, ev)
 		case <-second.C:
-			// With nothing received, what was matched waits for the next batch,
-			// so that the total stays what the server was asked.
-			if len(batch) == 0 {
-				continue
-			}
-			matched := t.sub.Stats().Matched
-			t.count(batch, matched-counted)
-			counted = matched
+			t.take(batch)
 			clear(batch)
 			batch = batch[:0]
 		}
 	}
+}
+
+// take counts what a second brought, which stands for what the hub left out as
+// well. One it has passed on and nobody has read yet is in the next second. With
+// nothing received, what was left out waits for the next batch, so that the
+// total stays what the server was asked.
+func (t *Tally) take(batch []dns.Event) {
+	if len(batch) == 0 {
+		return
+	}
+	st := t.sub.Stats()
+	leftOut := st.Sampled + st.Dropped
+	t.count(batch, uint64(len(batch))+leftOut-t.leftOut)
+	t.leftOut = leftOut
 }
 
 // count adds a second's exchanges, which stand for matched of them.

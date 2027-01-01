@@ -199,6 +199,24 @@ func TestAFloodOfRandomNamesStaysBounded(t *testing.T) {
 }
 
 // Past sampleRate the counts are scaled back up, and the total is exact.
+// A second can end between an exchange being passed on and being read. Nothing
+// was left out then, and the lists are no estimate.
+func TestAnExchangeStillOnItsWayIsNotLeftOut(t *testing.T) {
+	t.Parallel()
+	ta, _ := tally(t)
+	for range 3 {
+		ta.Observe(asked("192.0.2.1", "www.example.com.", 0))
+	}
+	ta.take([]dns.Event{<-ta.sub.Events(), <-ta.sub.Events()})
+	if top := view(t, ta, "15m", 10); top.Estimated || top.Total != 2 {
+		t.Errorf("total %d, estimated %v with two of three read; want 2 that were counted", top.Total, top.Estimated)
+	}
+	ta.take([]dns.Event{<-ta.sub.Events()})
+	if top := view(t, ta, "15m", 10); top.Estimated || top.Total != 3 {
+		t.Errorf("total %d, estimated %v with all three read; want 3 that were counted", top.Total, top.Estimated)
+	}
+}
+
 func TestAFloodIsScaledBackUp(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
