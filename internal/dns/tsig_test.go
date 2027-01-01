@@ -3,6 +3,7 @@ package dns
 import (
 	"encoding/binary"
 	"fmt"
+	"net"
 	"slices"
 	"testing"
 	"time"
@@ -315,17 +316,22 @@ func hostLine(i int) string {
 // signedQuery asks one ordinary question, signed, and reads the answer back.
 func signedQuery(t *testing.T, addr, name string, typ zone.RRType, key TSIGKey) *wire.Msg {
 	t.Helper()
+	return signedQueryOn(t, dialTCP(t, addr), queryID, name, typ, key)
+}
+
+// signedQueryOn is signedQuery on a connection that is there already.
+func signedQueryOn(t *testing.T, conn net.Conn, id uint16, name string, typ zone.RRType, key TSIGKey) *wire.Msg {
+	t.Helper()
 
 	m := new(wire.Msg)
 	m.SetQuestion(name, uint16(typ))
-	m.Id = queryID
+	m.Id = id
 	m.SetTsig(key.Name.String(), key.Algorithm.String(), tsigFudge, time.Now().Unix())
 	query, requestMAC, err := wire.TsigGenerate(m, key.base64Secret(), "", false)
 	if err != nil {
 		t.Fatalf("sign the query: %v", err)
 	}
 
-	conn := dialTCP(t, addr)
 	writeFramed(t, conn, query)
 	raw := readFramed(t, conn)
 	got := parse(t, raw)
@@ -339,6 +345,21 @@ func signedQuery(t *testing.T, addr, name string, typ zone.RRType, key TSIGKey) 
 		t.Errorf("the answer does not verify: %v", verr)
 	}
 	return got
+}
+
+// A connection is there for more than one question (RFC 7766 §6.2.1), and the
+// answer to each carries the ID of its own.
+func TestSignedQueriesShareAConnection(t *testing.T) {
+	t.Parallel()
+
+	key := testKey("secondary.example.com.", zone.HMACSHA256)
+	s := startServer(t, resolveFixture(t), Config{Keys: ring(key)})
+	conn := dialTCP(t, s.Addr().String())
+	for id := uint16(0xAB00); id < 0xAB03; id++ {
+		if m := signedQueryOn(t, conn, id, "www.example.com.", zone.TypeA, key); m.Id != id || len(m.Answer) == 0 {
+			t.Errorf("the answer to %#x has the ID %#x and %d records", id, m.Id, len(m.Answer))
+		}
+	}
 }
 
 // An ordinary query, not a transfer. BIND signs the SOA refresh it sends before

@@ -653,9 +653,10 @@ func (s *Server) serveConn(conn net.Conn) {
 			return
 		}
 
+		// Moved before the length is written: packed may begin where the length goes.
 		frame = growTo(frame, size+2)
-		binary.BigEndian.PutUint16(frame, uint16(size))
 		copy(frame[2:], packed)
+		binary.BigEndian.PutUint16(frame, uint16(size))
 
 		if err := conn.SetWriteDeadline(time.Now().Add(s.cfg.TCPIdleTimeout)); err != nil {
 			s.observe(r, TCP, from, start, 0)

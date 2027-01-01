@@ -151,6 +151,8 @@ public API is unstable and may change without a deprecation period.
   connection for good, without anybody signing in.
 - A request whose method or headers are larger than 64 KB is refused with 431. An open connection kept
   up to 1 MB of them in the server's memory, without anybody signing in.
+- Every signed query on one TCP connection is answered with its own ID. From the second one on the answer
+  carried another, and the client dropped it.
 
 #### CLI
 
