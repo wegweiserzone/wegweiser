@@ -107,4 +107,10 @@ test("the name an address reverses to can be changed from the finding", async ({
   await expect(page.getByText("The reverse entry was handed over")).toBeVisible();
   await expect(page.getByText("The address now reverses to that name.")).toBeVisible();
   await expect(page.getByText(/answered in reverse as mail\.claim\.example\./)).toBeVisible();
+
+  // That was a change to this zone, so its settings can be saved after it.
+  await page.getByLabel("Zone", { exact: true }).getByRole("link", { name: "Settings" }).click();
+  await page.getByLabel("Comment").fill("mine");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 });

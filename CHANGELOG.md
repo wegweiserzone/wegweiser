@@ -83,6 +83,8 @@ public API is unstable and may change without a deprecation period.
   showed what the filter left out, and broke the page once both had the same query.
 - A link or bookmark to a zone opens it after signing in. It ended on an error page until the page was
   loaded again.
+- The settings of a zone can be saved right after a change made on its *Check* page. They were refused as if
+  somebody else had changed the zone.
 
 ## [0.18.0] - 2027-01-01
 

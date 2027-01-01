@@ -8,6 +8,7 @@
    * record is not in the same condition as one holding a record nothing can
    * answer.
    */
+  import { invalidateAll } from "$app/navigation";
   import { api, ApiError, NetworkError } from "#lib/api/index.ts";
   import type { Finding } from "#lib/api/index.ts";
   import { standing } from "#lib/standing.svelte.ts";
@@ -89,6 +90,8 @@
     try {
       await api.post("/records/{recordId}/canonical", { path: { recordId: record } });
       await run();
+      // The serial moved, and the settings are saved against the one held here.
+      await invalidateAll();
       done = {
         title: "The reverse entry was handed over",
         text: "The address now reverses to that name.",
@@ -113,6 +116,7 @@
         ? `Written, and the zone is now at serial ${result.commit.serialTo}.`
         : "The zone needed nothing after all.";
       await run();
+      await invalidateAll();
       done = { title: "The missing entries were written", text: outcome };
     } catch (err) {
       trouble =
