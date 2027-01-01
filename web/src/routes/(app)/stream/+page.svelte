@@ -37,6 +37,8 @@
   let trouble = $state<string | null>(null);
   let paused = $state(false);
   let missed = $state(0);
+  /** attempt counts the times somebody asked for a stream that had ended. */
+  let attempt = $state(0);
 
   // Filters, as the server takes them. The address may name them, which is how
   // a row of the traffic lists leads here; a type or a code the controls below
@@ -174,6 +176,7 @@
     void client;
     void type;
     void rcode;
+    void attempt;
     const stop = open();
     return stop;
   });
@@ -350,7 +353,7 @@
       <Notice tone="crit" title="The stream is not running">
         {trouble}
         {#snippet actions()}
-          <Button onclick={() => ((name = name), open())}>Try again</Button>
+          <Button onclick={() => (attempt += 1)}>Try again</Button>
         {/snippet}
       </Notice>
     </div>

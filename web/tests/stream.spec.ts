@@ -149,6 +149,22 @@ test("the filter is the server's, so changing it reopens the stream", async ({ p
   await expect(page.getByRole("cell", { name: "outside.invalid." })).toHaveCount(0);
 });
 
+test("a stream tried again is the only one", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.route(/\/queries\/stream/, (route) => route.abort(), { times: 1 });
+  await page.getByRole("link", { name: "Query stream" }).click();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Live", { exact: true })).toBeVisible();
+
+  // The filter ends the stream before it, so what it leaves out stays out.
+  await page.getByLabel("Watch a name and everything below it").fill("only.example.com");
+  await expect(page.getByText("Live", { exact: true })).toBeVisible();
+  await ask("other.example.com");
+  await ask("only.example.com");
+  await expect(page.getByRole("link", { name: "only.example.com." })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "other.example.com." })).toHaveCount(0);
+});
+
 test("pausing holds the table and says what was missed", async ({ page, server }) => {
   await signIn(page, server);
   await page.goto(`${server.url}/stream`);

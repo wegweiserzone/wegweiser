@@ -79,6 +79,8 @@ public API is unstable and may change without a deprecation period.
 - Editing a record writes only the fields that were changed. After a refusal because somebody else had
   changed the zone, *Reload* kept the old values in the dialog, and saving put them back over that change.
   The dialog now shows the record as it is.
+- *Try again* on the query stream starts one stream. The one before kept running under the next filter,
+  showed what the filter left out, and broke the page once both had the same query.
 
 ## [0.18.0] - 2027-01-01
 
