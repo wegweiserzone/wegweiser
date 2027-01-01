@@ -14,6 +14,7 @@
   import type { Conflict, LameNameServer, MissingZone, Record_ } from "#lib/api/index.ts";
   import { relative } from "#lib/format.ts";
   import { everyType } from "#lib/records.ts";
+  import { notSeconds } from "#lib/seconds.ts";
   import { standing } from "#lib/standing.svelte.ts";
   import Button from "#lib/components/Button.svelte";
   import ReadOnly from "#lib/components/ReadOnly.svelte";
@@ -192,6 +193,8 @@
   let newName = $state("");
   let newType = $state("A");
   let newTtl = $state("");
+  /** Left empty, the zone's default is used. */
+  const newTtlProblem = $derived(newTtl.trim() ? notSeconds(newTtl) : undefined);
   let newData = $state("");
   let newInvalid = $state(false);
   let refused = $state<string | null>(null);
@@ -262,6 +265,7 @@
 
   let editing = $state<Record_ | null>(null);
   let editTtl = $state("");
+  const editTtlProblem = $derived(notSeconds(editTtl));
   let editData = $state("");
   let editInvalid = $state(false);
   /** The record a generated one follows, written out rather than identified. */
@@ -670,6 +674,7 @@
       bind:value={newTtl}
       placeholder={String(zone.defaultTtl)}
       inputmode="numeric"
+      problem={newTtlProblem}
       hint="Left empty, the zone's default is used."
     />
 
@@ -682,7 +687,7 @@
       weight="primary"
       type="submit"
       form="add-record"
-      disabled={working || newInvalid || !newData.trim() || !newType.trim()}
+      disabled={working || newInvalid || Boolean(newTtlProblem) || !newData.trim() || !newType.trim()}
     >
       {working ? "Adding…" : "Add record"}
     </Button>
@@ -721,6 +726,7 @@
       label="TTL"
       bind:value={editTtl}
       inputmode="numeric"
+      problem={editTtlProblem}
       disabled={editing !== null && managed(editing)}
     />
 
@@ -734,7 +740,12 @@
         {working ? "Taking over…" : "Take it over"}
       </Button>
     {:else}
-      <Button weight="primary" type="submit" form="edit-record" disabled={working || editInvalid}>
+      <Button
+        weight="primary"
+        type="submit"
+        form="edit-record"
+        disabled={working || editInvalid || Boolean(editTtlProblem)}
+      >
         {working ? "Saving…" : "Save"}
       </Button>
     {/if}

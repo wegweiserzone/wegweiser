@@ -172,3 +172,12 @@ test("settings saved over a change made meanwhile are refused", async ({ page, s
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 });
+
+test("a zone's timers are not saved empty", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.goto(`${server.url}/zones/168.192.in-addr.arpa./settings`);
+
+  await page.getByLabel("Minimum").fill("");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Minimum has to be a whole number of seconds")).toBeVisible();
+});

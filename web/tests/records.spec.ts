@@ -437,3 +437,28 @@ test("a record added over a change made meanwhile is refused", async ({ page, se
   await expect(page.getByRole("cell", { name: "203.0.113.20" })).toBeVisible();
   await expect(page.getByRole("cell", { name: '"written elsewhere"' })).toBeVisible();
 });
+
+test("a TTL that is not a number of seconds is said so before it is sent", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.goto(at(server.url, "example.com."));
+
+  const ttl = page.getByLabel("TTL", { exact: true });
+  const said = page.getByText("This has to be a whole number of seconds");
+  await page.getByRole("button", { name: /^Edit scanner\.example\.com\. A$/ }).click();
+  for (const typed of ["", "1h"]) {
+    await ttl.fill(typed);
+    await expect(said).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  }
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  // A new record may leave it out: that is the zone's default.
+  await page.getByRole("button", { name: "+ New record" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("short");
+  await page.getByLabel("Address", { exact: true }).fill("203.0.113.21");
+  const add = page.getByRole("button", { name: "Add record" });
+  await expect(add).toBeEnabled();
+  await ttl.fill("5m");
+  await expect(said).toBeVisible();
+  await expect(add).toBeDisabled();
+});

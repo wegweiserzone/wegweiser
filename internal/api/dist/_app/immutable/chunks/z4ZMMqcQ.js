@@ -1,0 +1,1 @@
+function e(e){return/^\d+$/.test(e.trim())?void 0:`This has to be a whole number of seconds, such as 3600.`}export{e as t};

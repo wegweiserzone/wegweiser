@@ -69,6 +69,11 @@ public API is unstable and may change without a deprecation period.
   `WEG_API_LISTEN`. They read only the configuration file, and a container that set the port with the
   variable was reported as unhealthy.
 
+#### Web
+
+- A TTL or timer that is left empty or is not a whole number of seconds is refused where it is typed. An
+  empty TTL was saved as 0, and one like `1h` was dropped without a word.
+
 ## [0.18.0] - 2027-01-01
 
 ### Upgrading

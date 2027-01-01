@@ -9,6 +9,7 @@
   import { api, ApiError, NetworkError } from "#lib/api/index.ts";
   import type { Zone, ZoneImported } from "#lib/api/index.ts";
   import { ago, count, exact, relative } from "#lib/format.ts";
+  import { notSeconds } from "#lib/seconds.ts";
   import { standing } from "#lib/standing.svelte.ts";
   import Bar from "#lib/components/Bar.svelte";
   import Button from "#lib/components/Button.svelte";
@@ -41,6 +42,8 @@
   let creating = $state(false);
   let newName = $state("");
   let newTtl = $state("");
+  /** Left empty, the server's own default is used. */
+  const ttlProblem = $derived(newTtl.trim() ? notSeconds(newTtl) : undefined);
   let newNsAddress = $state("");
   let refused = $state<string | null>(null);
   let working = $state(false);
@@ -506,6 +509,7 @@
       bind:value={newTtl}
       placeholder="3600"
       inputmode="numeric"
+      problem={ttlProblem}
       hint="Applied to a record added without one. Left empty, this server's own default is used."
     />
     <Field
@@ -529,7 +533,7 @@
 
   {#snippet actions()}
     <Button weight="quiet" onclick={() => (creating = false)}>Cancel</Button>
-    <Button weight="primary" type="submit" form="create-zone" disabled={working || !newName.trim()}>
+    <Button weight="primary" type="submit" form="create-zone" disabled={working || !newName.trim() || Boolean(ttlProblem)}>
       {working ? "Creating…" : "Create zone"}
     </Button>
   {/snippet}

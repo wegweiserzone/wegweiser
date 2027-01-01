@@ -9,6 +9,7 @@
   import { api, ApiError } from "#lib/api/index.ts";
   import type { Zone } from "#lib/api/index.ts";
   import { exact } from "#lib/format.ts";
+  import { notSeconds } from "#lib/seconds.ts";
   import { standing } from "#lib/standing.svelte.ts";
   import Button from "#lib/components/Button.svelte";
   import Field from "#lib/components/Field.svelte";
@@ -74,11 +75,8 @@
 
   /** seconds turns a field back into what the API wants, refusing nonsense. */
   function seconds(raw: string, what: string): number {
-    const value = Number(raw.trim());
-    if (!Number.isInteger(value) || value < 0) {
-      throw new Error(`${what} has to be a whole number of seconds`);
-    }
-    return value;
+    if (notSeconds(raw)) throw new Error(`${what} has to be a whole number of seconds`);
+    return Number(raw.trim());
   }
 
   async function save() {
