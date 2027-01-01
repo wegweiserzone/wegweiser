@@ -83,12 +83,14 @@ export async function meanwhile(server: Server, apex: string, name: string): Pro
  * reset empties the server of zones.
  *
  * Every spec file starts with one, because they share a server and run in file
- * order. Two things it does not clear, and both have caught a test out:
+ * order. Three things it does not clear, and each has caught a test out:
  *
  * - **The history.** A commit outlives the zone it describes, so that "who
  *   deleted example.com" survives the delete, and `/history` therefore lists
  *   every zone this server has ever had. An assertion about a commit names the
  *   zone it belongs to, or the next file to use the same zone name breaks it.
+ * - **Where a serial ended.** A zone created again goes on from the serial it was
+ *   deleted at, so what it starts with depends on the files that ran before.
  * - **The reverse zones another file's addresses fall into.** A file that
  *   creates a reverse zone picks up every address record inside it, including
  *   ones seeded for something else. Keep a file's addresses to a range it does
