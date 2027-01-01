@@ -99,6 +99,9 @@ public API is unstable and may change without a deprecation period.
 - Wrong tokens and passwords from IPv6 are counted for each network of 64 bits, as one host can send from
   any address in it. Each address had ten tries of its own. Very many addresses failing at once no longer
   slow down every other request.
+- A request without a token for something called `healthz`, as in `DELETE /zones/healthz`, is answered
+  with 401. It was let past the sign-in, found nothing there, and on a cluster member that does not lead
+  it ended in a 500 and an error in the log.
 
 #### CLI
 

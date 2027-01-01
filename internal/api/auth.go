@@ -408,9 +408,9 @@ type stillMayKey struct{}
 // the health check, and the ways a browser comes to have one.
 func (s *Server) unauthenticated(r *http.Request) bool {
 	switch {
-	case strings.HasSuffix(r.URL.Path, healthPath):
+	case r.URL.Path == HealthPath:
 		return true
-	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, sessionPath):
+	case r.Method == http.MethodPost && r.URL.Path == basePath+sessionPath:
 		return true
 	case r.Method == http.MethodGet && r.URL.Path == basePath+signInProvidersPath:
 		return true
@@ -592,7 +592,7 @@ func unauthorized(detail string) *apiError {
 // access away rather than using it, and a read-only token that could not log
 // out would be a read-only token that cannot stop being logged in.
 func scopeNeeded(r *http.Request) Scope {
-	if strings.HasSuffix(r.URL.Path, sessionPath) {
+	if r.URL.Path == basePath+sessionPath {
 		return ScopeRead
 	}
 	return scopeFor(r.Method)

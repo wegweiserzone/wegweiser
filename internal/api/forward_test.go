@@ -402,3 +402,25 @@ func TestAFollowerForwardsTheConditionOnAWrite(t *testing.T) {
 		t.Errorf("the leader was not told the version the write expects")
 	}
 }
+
+// Only the health check goes without a credential, and not whatever ends in
+// its name: a member that does not lead has nobody to pass such a write on as.
+func TestOnlyTheHealthCheckNeedsNoCredential(t *testing.T) {
+	t.Parallel()
+	leader := newLeading(t)
+	for name, h := range map[string]*harness{
+		"the leader": leader.harness,
+		"a follower": newHarness(t, func(cfg *Config) { cfg.Cluster = &follower{leader: leader.port} }),
+	} {
+		for _, req := range []string{
+			"DELETE /zones/healthz", "DELETE /records/healthz", "DELETE /tokens/healthz",
+			"DELETE /cluster/members/healthz", "POST /zones/auth/session",
+		} {
+			method, path, _ := strings.Cut(req, " ")
+			resp := h.do(method, path, nil, func(r *http.Request) { r.Header.Del("Authorization") })
+			if resp.StatusCode != http.StatusUnauthorized {
+				t.Errorf("%s: %s without a credential is %d, want 401", name, req, resp.StatusCode)
+			}
+		}
+	}
+}
