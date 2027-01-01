@@ -143,6 +143,9 @@ public API is unstable and may change without a deprecation period.
   return.
 - A `cursor` that is not one of the listing it is given to is answered with 400. It ended in a 500 and an
   error in the log.
+- The zones after the root zone, and the records after those at its apex, are listed. Where a page ended
+  at the root, the next one was empty. The record listing with `under=.` no longer leaves the other
+  filters out.
 
 #### CLI
 

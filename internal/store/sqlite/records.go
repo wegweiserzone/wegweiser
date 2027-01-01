@@ -125,13 +125,11 @@ func recordConditions(f store.RecordFilter, after cursor) where {
 		// A sort key terminates every label with two zero octets, so the key of
 		// a name is a byte prefix of the key of everything below it, and one
 		// indexed range covers the whole branch.
+		// The root has no upper end, and everything is below it.
 		low := f.Under.SortKey()
-		high, ok := upperBound(low)
-		if !ok {
-			// The root, below which everything lies. No bound to add.
-			return w
+		if high, ok := upperBound(low); ok {
+			w.add(`sort_key >= ? AND sort_key < ?`, low, high)
 		}
-		w.add(`sort_key >= ? AND sort_key < ?`, low, high)
 	}
 	if len(f.Types) > 0 {
 		marks := make([]string, len(f.Types))

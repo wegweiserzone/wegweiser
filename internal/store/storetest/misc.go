@@ -409,6 +409,28 @@ func testCursors(t *testing.T, open Open) {
 	})
 }
 
+// The root sorts before everything else, with a key that is empty.
+func testRootZone(t *testing.T, open Open) {
+	s := open(t)
+	root := createZone(t, s, ".")
+	createZone(t, s, "example.com.")
+	createRecord(t, s, root.ID, ".", zone.TypeNS, "a.example.net.")
+	createRecord(t, s, root.ID, ".", zone.TypeNS, "b.example.net.")
+	createRecord(t, s, root.ID, "www.", zone.TypeA, "192.0.2.10")
+
+	one := store.Paging{Limit: 1}
+	if got := drainZones(t, s, store.ZoneFilter{Paging: one}); len(got) != 2 {
+		t.Errorf("one by one there are %d zones, want 2", len(got))
+	}
+	if got := drainRecords(t, s, store.RecordFilter{ZoneID: root.ID, Paging: one}); len(got) != 3 {
+		t.Errorf("one by one there are %d records, want 3", len(got))
+	}
+	got := drainRecords(t, s, store.RecordFilter{Under: root.Name, Types: []zone.RRType{zone.TypeA}})
+	if len(got) != 1 || got[0].Type != zone.TypeA {
+		t.Errorf("the addresses below the root are %v, want the one", recordKeys(got))
+	}
+}
+
 // The index is what keeps a node from carrying out a batch it has already
 // carried out, so it has to survive on its own and read back exactly.
 func testAppliedIndex(t *testing.T, open Open) {

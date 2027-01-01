@@ -69,6 +69,11 @@ func decodeCursor(c store.Cursor, kind string) (cursor, error) {
 	if err := dec.Decode(&out); err != nil || out.Kind != kind || out.ID == "" {
 		return cursor{}, invalidCursor(c)
 	}
+	if out.Sort == nil {
+		// The key of the root is empty, which was left out. As NULL, nothing
+		// would come after it.
+		out.Sort = []byte{}
+	}
 	return out, nil
 }
 

@@ -42,6 +42,7 @@ func Run(t *testing.T, open Open) {
 		"ReplicatedIn":    testReplicatedRestore,
 		"Transactions":    testTransactions,
 		"Cursors":         testCursors,
+		"RootZone":        testRootZone,
 	}
 	for name, suite := range suites {
 		t.Run(name, func(t *testing.T) {
