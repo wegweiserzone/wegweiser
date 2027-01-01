@@ -114,6 +114,8 @@ public API is unstable and may change without a deprecation period.
 - A secondary that answers a notification within microseconds, as one on the same machine does, is asked
   for its serial afterwards. Now and then it was not asked about that zone again until the next change,
   and was shown in the state of before.
+- A secondary that is off is reported as not answering also for a zone that changes every few minutes. As
+  long as the changes went on, it was shown in the state it was last found in.
 
 #### CLI
 

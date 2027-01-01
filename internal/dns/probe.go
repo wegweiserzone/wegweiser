@@ -32,6 +32,11 @@ const (
 	// notification finished (D73).
 	probeSettle = 5 * time.Second
 
+	// probeTold is how long a secondary that does not answer its notification is
+	// left alone. The notifier gives up after that, but starts over with each
+	// change, and a zone may change more often.
+	probeTold = notifyAttempts * notifyInterval
+
 	// probeFloor is the longest a pair goes unasked. It is what catches the
 	// secondary that quietly lost a zone it already had, where nothing changed
 	// here and so nothing would ever become due.
@@ -139,10 +144,11 @@ type ProbeConfig struct {
 	// describes unless somebody says so. May be nil.
 	Forget func(zone.Name, netip.AddrPort)
 
-	// Wait, Settle and Floor override the constants above. Tests set them; an
-	// operator has no reason to.
+	// Wait, Settle, Told and Floor override the constants above. Tests set them;
+	// an operator has no reason to.
 	Wait   time.Duration
 	Settle time.Duration
+	Told   time.Duration
 	Floor  time.Duration
 }
 
@@ -189,10 +195,10 @@ type probeState struct {
 	id       uint16
 	deadline time.Time
 
-	// suppressed is set while this zone has a notification outstanding to this
-	// secondary. It has been told and has not had its chance yet, so a serial
-	// behind ours says nothing (D36).
-	suppressed bool
+	// told is since when this zone has had a notification outstanding to this
+	// secondary, and zero while it has none. It has been told and has not had its
+	// chance yet, so a serial behind ours says nothing (D36).
+	told time.Time
 
 	// last is what the most recent finished question established, which is
 	// what [Prober.Standing] reports. A pair that has not been asked yet has
@@ -273,6 +279,9 @@ func NewProber(cfg ProbeConfig) *Prober {
 	if cfg.Settle <= 0 {
 		cfg.Settle = probeSettle
 	}
+	if cfg.Told <= 0 {
+		cfg.Told = probeTold
+	}
 	if cfg.Floor <= 0 {
 		cfg.Floor = probeFloor
 	}
@@ -321,6 +330,7 @@ func (p *Prober) SetTargets(targets []NotifyTarget) {
 // changed rather than to how many zones it holds.
 func (p *Prober) Notified(ev NotifyEvent) {
 	key := probeKey{zone: ev.Zone, addr: ev.Target}
+	now := time.Now()
 
 	p.mu.Lock()
 	if p.closed {
@@ -332,26 +342,40 @@ func (p *Prober) Notified(ev NotifyEvent) {
 		st = &probeState{}
 		p.pending[key] = st
 	}
+	sooner := ev.Outcome != NotifySent
 	switch ev.Outcome {
 	case NotifySent:
-		st.suppressed = true
+		if st.told.IsZero() {
+			st.told = now
+			// In step until now, it may not be due for an hour.
+			if late := now.Add(p.cfg.Told); st.due.After(late) {
+				st.due, sooner = late, true
+			}
+		}
 		// What is in flight is about to be out of date whatever it says.
-		st.id, st.deadline = 0, time.Time{}
+		if p.beingTold(st, now) {
+			st.id, st.deadline = 0, time.Time{}
+		}
 	case NotifyAnswered, NotifyAbandoned:
-		st.suppressed = false
+		st.told = time.Time{}
 		st.backoff = 0
 		// One that is due sooner stays, or a zone that changes all the time
 		// would never be asked about.
-		now := time.Now()
 		if settled := now.Add(p.cfg.Settle); st.due.Before(now) || st.due.After(settled) {
 			st.due = settled
 		}
 	}
 	p.mu.Unlock()
 
-	if ev.Outcome != NotifySent {
+	if sooner {
 		p.nudge()
 	}
+}
+
+// beingTold reports whether a secondary is to be left alone because it has been
+// told of a change and has not had its chance yet. Called with the lock held.
+func (p *Prober) beingTold(st *probeState, now time.Time) bool {
+	return !st.told.IsZero() && now.Before(st.told.Add(p.cfg.Told))
 }
 
 // Close stops asking and waits for the goroutines to leave.
@@ -435,10 +459,12 @@ func (p *Prober) round(now time.Time) time.Duration {
 	live := p.reconcile(snap, now, asking, &gone)
 	for key, st := range p.pending {
 		switch {
-		case !live[key] || st.suppressed:
-			// Not a pair this server has, or one whose secondary is still
-			// being told and has not had its chance yet.
+		case !live[key]:
+			// Not a pair this server has.
 			continue
+
+		case p.beingTold(st, now):
+			nextDue = min(nextDue, st.told.Add(p.cfg.Told).Sub(now))
 
 		case !st.deadline.IsZero() && st.deadline.After(now):
 			nextDue = min(nextDue, st.deadline.Sub(now))
@@ -620,7 +646,7 @@ func (p *Prober) answer(m *wire.Msg, from netip.AddrPort) {
 		return
 	}
 	st.id, st.deadline = 0, time.Time{}
-	suppressed := st.suppressed
+	suppressed := p.beingTold(st, time.Now())
 	p.mu.Unlock()
 
 	// A notification went out while this was in flight, so whatever the
@@ -652,7 +678,7 @@ func (p *Prober) answer(m *wire.Msg, from netip.AddrPort) {
 		}
 		// A notification went out while this was being worked out, which is
 		// the same reason as above to keep quiet about it.
-		suppressed = st.suppressed
+		suppressed = p.beingTold(st, now)
 	}
 	p.mu.Unlock()
 

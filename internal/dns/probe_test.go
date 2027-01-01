@@ -404,6 +404,43 @@ func TestProbeAsksAboutAZoneThatKeepsChanging(t *testing.T) {
 	})
 }
 
+// The notifier starts over with every change, so a secondary that is off is
+// never given up on while a zone changes more often than that takes.
+func TestProbeAsksASecondaryThatIsToldForTooLong(t *testing.T) {
+	t.Parallel()
+
+	z, snap := ixfrZone(t, 12)
+	sec := newAnswerer(t, 12, true)
+	c := new(probeLog)
+	const told = 300 * time.Millisecond
+	p := newProber(ProbeConfig{
+		Targets:   []NotifyTarget{{Addr: sec.addr}},
+		Snapshots: holder{snap},
+		Observe:   c.observe,
+		Told:      told,
+		Floor:     time.Hour,
+	})
+	// It was in step before, and so has an hour until it is asked again.
+	p.pending[probeKey{zone: z.Name, addr: sec.addr}] = &probeState{due: time.Now().Add(time.Hour)}
+
+	began := time.Now()
+	p.Notified(NotifyEvent{Zone: z.Name, Target: sec.addr, Outcome: NotifySent})
+	if len(p.wake) != 1 {
+		t.Error("the prober sleeps on until the hour is over")
+	}
+	runProber(t, p)
+	waitFor(t, "the secondary is found silent", func() bool {
+		p.Notified(NotifyEvent{Zone: z.Name, Target: sec.addr, Outcome: NotifySent})
+		return len(c.seen()) > 0
+	})
+	if ev := c.seen()[0]; ev.Outcome != ProbeSilent {
+		t.Errorf("the secondary is %s, want %s", ev.Outcome, ProbeSilent)
+	}
+	if took := time.Since(began); took < told {
+		t.Errorf("it was asked after %s, want it left alone for %s", took, told)
+	}
+}
+
 func TestProbeAsksAfterTheNotifierGivesUp(t *testing.T) {
 	t.Parallel()
 
