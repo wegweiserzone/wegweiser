@@ -339,3 +339,25 @@ func TestDeleteZone(t *testing.T) {
 		}
 	})
 }
+
+// stored is a zone as the store holds it.
+func (f *fixture) stored(z *zone.Zone) *zone.Zone {
+	f.t.Helper()
+	got, err := f.s.ZoneByName(f.t.Context(), z.Name)
+	if err != nil {
+		f.t.Fatalf("ZoneByName(%s): %v", z.Name, err)
+	}
+	return got
+}
+
+// What a zone's creation is answered with is the zone as it is then, and a
+// reverse zone holds the entries that were filled in (D57).
+func TestAReverseZoneIsAnsweredAsFilled(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.addA("www.example.com.", "192.0.2.10")
+	rev := f.reverseZone("2.0.192.in-addr.arpa.")
+	if got := f.stored(rev).SOA.Serial; rev.SOA.Serial != got {
+		t.Errorf("the caller is told serial %s, and the zone is at %s", rev.SOA.Serial, got)
+	}
+}

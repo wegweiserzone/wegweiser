@@ -452,8 +452,9 @@ func (s *Server) ReconcileZone(
 		Conflicts:    conflictsToAPI(res.Conflicts),
 		MissingZones: missingZonesToAPI(res.MissingZones),
 	}
-	if c := res.Commit(); c != nil {
-		out.Commit = ptr(commitToAPI(c))
+	// The entries of a forward zone are written to others.
+	if res.Changed() {
+		out.Commit = ptr(commitToAPI(res.Commits[0]))
 	}
 	return gen.ReconcileZone200JSONResponse{
 		Body:    out,

@@ -196,6 +196,33 @@ func TestAWriteAnswersWithTheVersionItLeft(t *testing.T) {
 		}
 	})
 
+	// The entry an address reverses to lies in another zone, and so does every
+	// commit of a change that only moves it. The zone in the path stands still.
+	t.Run("the version of the zone in the path, where only others changed", func(t *testing.T) {
+		h.createZone("198.51.100.0/24")
+		h.createRecord(z.Id, gen.CreateRecord{Name: "a.example.com.", Type: "A", Data: "198.51.100.1"})
+		b := h.createRecord(z.Id, gen.CreateRecord{Name: "b.example.com.", Type: "A", Data: "198.51.100.1"}).Record
+		h.createRecord(z.Id, gen.CreateRecord{Name: "c.example.com.", Type: "TXT", Data: `"x"`})
+		current := currentTag(h, z.Id)
+
+		resp := h.do(http.MethodPost, "/records/"+b.Id+"/canonical", nil, withIfMatch(current))
+		var out gen.RecordWritten
+		h.decode(resp, http.StatusOK, &out)
+		if got := resp.Header.Get("ETag"); got != current {
+			t.Errorf("ETag = %q, want %q, where the zone still is", got, current)
+		}
+		if gone := deref(out.Removed, nil); len(gone) != 1 || gone[0].Data != "a.example.com." {
+			t.Errorf("the answer lists %v as removed, want the entry that was taken over", gone)
+		}
+	})
+
+	t.Run("the version the filling in left, in a reverse zone", func(t *testing.T) {
+		rev := h.createZone("192.0.2.0/24") // versioned put www there
+		if got, want := tagFor(rev.Soa.Serial), currentTag(h, rev.Id); got != want {
+			t.Errorf("the zone is created at %s and is at %s", got, want)
+		}
+	})
+
 	// A change that changes nothing makes no commit, and the version it found
 	// is the one it was told to expect.
 	unchanged := gen.UpdateZone{DefaultTtl: ptr(z.DefaultTtl)}

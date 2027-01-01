@@ -136,6 +136,10 @@ type Result struct {
 	// order the zones were touched. It is empty when nothing changed.
 	Commits []*journal.Commit
 
+	// addressed is the zone the change was made to. What is reached from there
+	// lies in others.
+	addressed zone.ZoneID
+
 	Conflicts    []Conflict
 	MissingZones []MissingZone
 
@@ -151,12 +155,34 @@ type Result struct {
 // Changed reports whether anything was written.
 func (r *Result) Changed() bool { return r != nil && len(r.Commits) > 0 }
 
-// Commit returns the commit for the zone the change was addressed to, or nil.
+// wrote adds the commits of a batch to what a change to z produced.
+func (r *Result) wrote(z *zone.Zone, b *Batch) {
+	r.addressed = z.ID
+	r.Commits = append(r.Commits, b.Commits...)
+}
+
+// Commit returns the commit that left the zone the change was addressed to
+// where it is now, or nil where that zone did not change.
 func (r *Result) Commit() *journal.Commit {
-	if !r.Changed() {
+	if r == nil {
 		return nil
 	}
-	return r.Commits[0]
+	for _, c := range slices.Backward(r.Commits) {
+		if c.ZoneID == r.addressed {
+			return c
+		}
+	}
+	return nil
+}
+
+// Elsewhere returns the commits for the other zones the change reached.
+func (r *Result) Elsewhere() []*journal.Commit {
+	if r == nil {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(r.Commits), func(c *journal.Commit) bool {
+		return c.ZoneID == r.addressed
+	})
 }
 
 // ErrSerialMismatch refuses a change prepared against a serial the zone has
@@ -537,9 +563,7 @@ func (a *Applier) commitAs(
 	if err := b.planned(ctx, tx); err != nil {
 		return nil, err
 	}
-	// Appended, not assigned: a zone's lifecycle can reach this more than once
-	// for one result, and the caller's commits are the whole set.
-	res.Commits = append(res.Commits, b.Commits...)
+	res.wrote(primary, b)
 	return b, nil
 }
 

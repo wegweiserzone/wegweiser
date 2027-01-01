@@ -365,11 +365,8 @@ func (s *Server) recordWritten(
 // removedBy lists what the automation took away in the other zones a write
 // reached, such as the PTR of an address that moved or went.
 func removedBy(res *apply.Result) *[]gen.RemovedRecord {
-	if res == nil || len(res.Commits) < 2 {
-		return nil
-	}
 	var out []gen.RemovedRecord
-	for _, c := range res.Commits[1:] {
+	for _, c := range res.Elsewhere() {
 		for i := range c.Events {
 			e := &c.Events[i]
 			if e.Op != journal.OpDel {

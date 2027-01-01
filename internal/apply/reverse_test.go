@@ -1254,9 +1254,11 @@ func TestReconcile(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Reconcile: %v", err)
 		}
-		c := res.Commit()
-		if c == nil || c.ZoneID != rev.ID || c.Source != meta.Source || c.Comment != meta.Comment {
-			t.Fatalf("the reconciliation wrote %+v, want one commit in %s from %q saying %q",
+		if len(res.Commits) != 1 {
+			t.Fatalf("the reconciliation wrote %d commits, want one", len(res.Commits))
+		}
+		if c := res.Commits[0]; c.ZoneID != rev.ID || c.Source != meta.Source || c.Comment != meta.Comment {
+			t.Errorf("the reconciliation wrote %+v, want one commit in %s from %q saying %q",
 				c, rev.Name, meta.Source, meta.Comment)
 		}
 	})
@@ -1450,10 +1452,17 @@ func TestMakeCanonicalTakesTheEntry(t *testing.T) {
 		RecordID: f.recordID("mail.example.com.", zone.TypeA),
 	})
 	cmd.Comment = "mail answers for it"
-	c := f.mustApply(cmd)
+	res, err := f.a.Apply(t.Context(), cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// The forward zone does not change, so the reverse commit is the only one,
 	// and it is what the person did rather than something that followed.
+	if len(res.Commits) != 1 || res.Commit() != nil {
+		t.Fatalf("got %d commits, and %v for the zone that did not change", len(res.Commits), res.Commit())
+	}
+	c := res.Commits[0]
 	if c.ZoneID != rev.ID || c.Source != journal.SourceAPI || c.Comment != cmd.Comment {
 		t.Errorf("the commit is in %s from %q saying %q, want %s from %q saying %q",
 			c.ZoneName, c.Source, c.Comment, rev.Name, journal.SourceAPI, cmd.Comment)

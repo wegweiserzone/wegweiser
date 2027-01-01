@@ -32,6 +32,10 @@ public API is unstable and may change without a deprecation period.
   gives its place to somebody else.
 - An `AAAA` record that holds an IPv4 address, such as `::ffff:192.0.2.1`, no longer keeps the
   reverse zone of that network from being filled.
+- The `ETag` after `POST /records/{recordId}/canonical` and `POST /zones/{zoneId}/reconcile` is the
+  one of the zone the request was about. It could be that of the reverse zone, and the next change with
+  it in `If-Match` failed with 412. `removed` lists the entry that was taken over, and a new reverse
+  zone is answered with the serial it has once its entries are filled in.
 - A new database can be read by the user the server runs as and by nobody else. Started by hand,
   `weg serve` created it readable by everybody on the machine, and it holds the TLS key, the TSIG
   secrets and the keys of the sessions. One that exists keeps its permissions, so run `chmod 600` on

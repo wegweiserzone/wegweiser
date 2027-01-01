@@ -83,7 +83,7 @@ func (a *Applier) CreateZone(
 	// so nothing would ever write the entries its records imply (D21). Filling
 	// it is a commit of its own, taken once the lock the creation held is gone.
 	if z.Kind == zone.KindReverse {
-		if ferr := a.fill(ctx, res, z.ID, meta); ferr != nil {
+		if ferr := a.fill(ctx, res, z, meta); ferr != nil {
 			return nil, ferr
 		}
 	}
@@ -91,16 +91,17 @@ func (a *Applier) CreateZone(
 }
 
 // fill reconciles a zone and folds what that wrote into res, so the caller
-// tells the secondaries about both commits and reports both.
+// tells the secondaries about both commits and reports both. A reverse zone
+// holds those entries itself, so z moves on to the serial they left it at.
 //
 // A failure here fails the operation it was part of. The zone is created or
 // updated either way, and the alternative is a zone that quietly holds none of
 // the entries it implies, which is the failure this automation exists to
 // remove. [Applier.Reconcile] is the way back from it.
-func (a *Applier) fill(ctx context.Context, res *Result, zid zone.ZoneID, meta Meta) error {
+func (a *Applier) fill(ctx context.Context, res *Result, z *zone.Zone, meta Meta) error {
 	// The zone is written, so its entries are too, however little of the
 	// request's time is left.
-	filled, err := a.Reconcile(context.WithoutCancel(ctx), zid, Meta{
+	filled, err := a.Reconcile(context.WithoutCancel(ctx), z.ID, Meta{
 		Source: meta.Source, Actor: meta.Actor,
 		Comment: "fill in the reverse entries this zone's records imply",
 	})
@@ -108,6 +109,9 @@ func (a *Applier) fill(ctx context.Context, res *Result, zid zone.ZoneID, meta M
 		return err
 	}
 	res.Commits = append(res.Commits, filled.Commits...)
+	if c := filled.Commit(); c != nil {
+		z.SOA.Serial = c.SerialTo
+	}
 	res.Conflicts = append(res.Conflicts, filled.Conflicts...)
 	res.MissingZones = append(res.MissingZones, filled.MissingZones...)
 	return nil
@@ -176,7 +180,7 @@ func (a *Applier) createZoneIn(
 	if werr := b.planned(ctx, tx); werr != nil {
 		return nil, werr
 	}
-	res.Commits = append(res.Commits, b.Commits...)
+	res.wrote(z, b)
 	return b, nil
 }
 
@@ -235,7 +239,7 @@ func (a *Applier) UpdateZone(
 	// Switching it off does not take them away again; what may be removed is
 	// the question D4 leaves to the person.
 	if !was && a.autoReverse(z) {
-		if ferr := a.fill(ctx, res, z.ID, meta); ferr != nil {
+		if ferr := a.fill(ctx, res, z, meta); ferr != nil {
 			return nil, ferr
 		}
 	}
@@ -346,7 +350,7 @@ func (a *Applier) updateZoneIn(
 	if werr := b.planned(ctx, tx); werr != nil {
 		return nil, werr
 	}
-	res.Commits = append(res.Commits, b.Commits...)
+	res.wrote(z, b)
 	return b, nil
 }
 
@@ -450,7 +454,7 @@ func (a *Applier) deleteZoneIn(
 	if werr := b.planned(ctx, tx); werr != nil {
 		return nil, werr
 	}
-	res.Commits = append(res.Commits, b.Commits...)
+	res.wrote(z, b)
 	return b, nil
 }
 
