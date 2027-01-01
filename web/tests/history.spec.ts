@@ -2,7 +2,7 @@
  * The history, and putting a zone back.
  */
 
-import { expect, reset, seed, signIn, test } from "./fixtures";
+import { expect, hold, reset, seed, signIn, test } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -181,4 +181,22 @@ test("the history narrows to one name, and widens again", async ({ page, server 
 
   await page.getByRole("button", { name: "Show every name again" }).click();
   await expect(rows.filter({ hasText: "add mail A" }).first()).toBeVisible();
+});
+
+test("the changes shown are those of the commit chosen last", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.goto(`${server.url}/history?zone=example.com.`);
+  await expect(page.getByText("192.0.2.25").first()).toBeVisible();
+
+  const www = page.getByRole("button", { name: /add www A 192\.0\.2\.10/ });
+  const mail = page.getByRole("button", { name: /add mail A 192\.0\.2\.25/ });
+  const late = await hold(page, /\/commits\/[^/?]+$/);
+  await www.click();
+  await late.asked;
+  await mail.click();
+  const changes = page.getByText(/^mail\.example\.com\..*IN A\s+192\.0\.2\.25/);
+  await expect(changes).toBeVisible();
+  await late.release();
+  await expect(changes).toBeVisible();
+  await expect(page.getByText(/^www\.example\.com\..*IN A\s+192\.0\.2\.10/)).toHaveCount(0);
 });

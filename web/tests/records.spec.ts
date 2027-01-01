@@ -6,7 +6,7 @@ import { request } from "@playwright/test";
 
 import { assemble, disassemble, shapes } from "#lib/rdata.ts";
 
-import { expect, meanwhile, reset, seed, signIn, test } from "./fixtures";
+import { expect, hold, meanwhile, reset, seed, signIn, test } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -154,6 +154,41 @@ test("the search narrows the whole zone, not the page", async ({ page, server })
 
   await search.fill("nothing-like-this");
   await expect(page.getByRole("heading", { name: "Nothing matches" })).toBeVisible();
+});
+
+// Answers come back in the order the server has them, which need not be the
+// order they were asked in.
+test("an older search that answers late changes nothing", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.goto(at(server.url, "example.com."));
+  await expect(page.getByRole("cell", { name: "NS", exact: true })).toBeVisible();
+
+  const late = await hold(page, /\/records\?.*search=scan(&|$)/);
+  const search = page.getByLabel("Search records");
+  await search.fill("scan");
+  await late.asked;
+  await search.fill("printer");
+  const scanner = page.getByRole("cell", { name: "scanner", exact: true });
+  await expect(scanner).toHaveCount(0);
+  await late.release();
+  await expect(scanner).toHaveCount(0);
+  await expect(page.getByRole("cell", { name: "printer", exact: true })).toBeVisible();
+});
+
+test("a zone left behind does not show its records in the next", async ({ page, server }) => {
+  await signIn(page, server);
+  const late = await hold(page, new RegExp(`/zones/${example}/records\\?`));
+  await page.goto(at(server.url, "example.com."));
+  await late.asked;
+
+  await page.keyboard.press("Control+k");
+  await page.getByRole("textbox", { name: "Command" }).fill("0.168.192");
+  await page.getByRole("dialog", { name: "Commands" }).getByRole("button", { name: /0\.168\.192/ }).first().click();
+  await expect(page).toHaveURL(/0\.168\.192\.in-addr\.arpa\.$/);
+  await expect(page.getByRole("cell", { name: "44", exact: true })).toBeVisible();
+  await late.release();
+  await expect(page.getByRole("cell", { name: "scanner", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("cell", { name: "44", exact: true })).toBeVisible();
 });
 
 test("the type filter is the server's too", async ({ page, server }) => {

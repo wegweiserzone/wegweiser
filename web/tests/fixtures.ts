@@ -80,6 +80,40 @@ export async function meanwhile(server: Server, apex: string, name: string): Pro
 }
 
 /**
+ * hold keeps back the first request to an address that matches, so that a later
+ * one is answered before it. asked is when it was made, and release lets it
+ * through and waits until the page has its answer.
+ */
+export async function hold(
+  page: Page,
+  address: RegExp,
+): Promise<{ asked: Promise<void>; release: () => Promise<void> }> {
+  let arrived = () => {};
+  let letThrough = () => {};
+  const asked = new Promise<void>((resolve) => (arrived = resolve));
+  const released = new Promise<void>((resolve) => (letThrough = resolve));
+  await page.route(
+    address,
+    async (route) => {
+      arrived();
+      await released;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  return {
+    asked,
+    release: async () => {
+      const answered = page.waitForResponse(address);
+      letThrough();
+      await (await answered).finished();
+      // The page takes an answer in after the browser has it.
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    },
+  };
+}
+
+/**
  * reset empties the server of zones.
  *
  * Every spec file starts with one, because they share a server and run in file

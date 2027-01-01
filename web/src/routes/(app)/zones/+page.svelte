@@ -161,7 +161,11 @@
     }
   }
 
+  /** turn is the newest reading. An older one that answers later is dropped. */
+  let turn = 0;
+
   async function load() {
+    const mine = ++turn;
     loading = true;
     trouble = null;
     void loadCopies();
@@ -174,10 +178,12 @@
           ...(kind ? { kind } : {}),
         },
       });
+      if (mine !== turn) return;
       zones = answer.items;
       nextCursor = answer.nextCursor;
       if (answer.nextCursor) cursors[pageIndex + 1] = answer.nextCursor;
     } catch (err) {
+      if (mine !== turn) return;
       zones = [];
       nextCursor = undefined;
       trouble =
@@ -187,7 +193,7 @@
             ? (err.detail ?? err.title)
             : "The zones could not be read.";
     } finally {
-      loading = false;
+      if (mine === turn) loading = false;
     }
   }
 

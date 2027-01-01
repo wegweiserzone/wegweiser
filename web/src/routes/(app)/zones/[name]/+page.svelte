@@ -78,7 +78,11 @@
     return r.managedBy !== undefined || r.managedKind !== undefined;
   }
 
+  /** turn is the newest reading. An older one that answers later is dropped. */
+  let turn = 0;
+
   async function load() {
+    const mine = ++turn;
     loading = true;
     trouble = null;
     try {
@@ -91,6 +95,7 @@
           ...(typeFilter ? { type: typeFilter } : {}),
         },
       });
+      if (mine !== turn) return;
       records = answer.items;
       tag = read;
       nextCursor = answer.nextCursor;
@@ -98,6 +103,7 @@
       // Previous can come back without re-walking from the start.
       if (answer.nextCursor) cursors[pageIndex + 1] = answer.nextCursor;
     } catch (err) {
+      if (mine !== turn) return;
       records = [];
       tag = undefined;
       nextCursor = undefined;
@@ -108,7 +114,7 @@
             ? (err.detail ?? err.title)
             : "The records could not be read.";
     } finally {
-      loading = false;
+      if (mine === turn) loading = false;
     }
   }
 

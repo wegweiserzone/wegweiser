@@ -69,19 +69,22 @@
     const id = zone.id;
     const name = zone.name;
     void zone.soa.serial;
+    let current = true;
     void api
       .get("/commits", { query: { zoneId: id, limit: 1 } })
-      .then((r) => (last = r.items[0] ?? null))
-      .catch(() => (last = null));
+      .then((r) => current && (last = r.items[0] ?? null))
+      .catch(() => current && (last = null));
     void api
       .get("/secondary-status")
       .then((all) => {
+        if (!current) return;
         const mine = all.filter((pair) => pair.zone === name);
         copies = mine.length
           ? { all: mine.length, inStep: mine.filter((p) => p.state === "inStep").length }
           : null;
       })
-      .catch(() => (copies = null));
+      .catch(() => current && (copies = null));
+    return () => (current = false);
   });
 
   const facts = $derived<{ label: string; value: string; title?: string; href?: string }[]>([
@@ -172,4 +175,8 @@
   {/if}
 </dl>
 
-{@render children()}
+<!-- A page per zone: kept for the next one, it would bring along what was typed,
+     found or written in the last. -->
+{#key zone.id}
+  {@render children()}
+{/key}

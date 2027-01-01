@@ -73,6 +73,9 @@ public API is unstable and may change without a deprecation period.
 
 - A TTL or timer that is left empty or is not a whole number of seconds is refused where it is typed. An
   empty TTL was saved as 0, and one like `1h` was dropped without a word.
+- The records of a zone, the list of zones and the history show the answer to what was asked last. After a
+  quick change of the zone, the search or a filter, an older answer could arrive later and take its place:
+  the records of one zone stood under another, with the buttons that edit and delete them.
 
 ## [0.18.0] - 2027-01-01
 

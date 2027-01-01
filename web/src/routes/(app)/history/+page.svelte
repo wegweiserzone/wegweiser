@@ -101,7 +101,11 @@
     }
   }
 
+  /** turn is the newest reading. An older one that answers later is dropped. */
+  let turn = 0;
+
   async function load() {
+    const mine = ++turn;
     loading = true;
     trouble = null;
     try {
@@ -115,6 +119,7 @@
           ...(nameFilter ? { name: nameFilter } : {}),
         },
       });
+      if (mine !== turn) return;
       commits = answer.items;
       nextCursor = answer.nextCursor;
       if (answer.nextCursor) cursors[pageIndex + 1] = answer.nextCursor;
@@ -123,6 +128,7 @@
       // after a revert it is the revert, so its diff is what just happened.
       if (!selected && commits[0]) show(commits[0], false);
     } catch (err) {
+      if (mine !== turn) return;
       commits = [];
       nextCursor = undefined;
       trouble =
@@ -132,7 +138,7 @@
             ? (err.detail ?? err.title)
             : "The history could not be read.";
     } finally {
-      loading = false;
+      if (mine === turn) loading = false;
     }
   }
 
@@ -160,8 +166,10 @@
     detailTrouble = null;
     if (clear) reverted = null;
     try {
-      detail = await api.get("/commits/{commitId}", { path: { commitId: commit.id } });
+      const read = await api.get("/commits/{commitId}", { path: { commitId: commit.id } });
+      if (selected?.id === commit.id) detail = read;
     } catch (err) {
+      if (selected?.id !== commit.id) return;
       detailTrouble =
         err instanceof ApiError
           ? (err.detail ?? err.title)
