@@ -292,6 +292,15 @@ func TestCheckReportsALameDelegation(t *testing.T) {
 			},
 			want: 1,
 		},
+		{
+			name: "a disabled record sends nobody there",
+			records: func(t *testing.T) []zone.Record {
+				off := rec(t, "sub.example.com.", 3600, zone.TypeNS, "ns9.example.com.")
+				off.Disabled = true
+				return append(apexNS(t), off,
+					rec(t, "ns1.example.com.", 300, zone.TypeA, "192.0.2.53"))
+			},
+		},
 	}
 
 	for _, tc := range tests {
@@ -316,6 +325,32 @@ func TestCheckReportsALameDelegation(t *testing.T) {
 				t.Errorf("Errors() = %d, want 0: a lame delegation is not a refusal", rep.Errors())
 			}
 		})
+	}
+}
+
+func TestCheckTakesADisabledNameServerForNone(t *testing.T) {
+	t.Parallel()
+
+	records := apexNS(t)
+	for i := range records {
+		records[i].Disabled = true
+	}
+	rep := runCheck(t, records, addressedFrom(records))
+	if len(rep.Findings) != 1 || rep.Findings[0].Scope != zone.ScopeZone || rep.Errors() != 1 {
+		t.Errorf("the findings are %+v, want the one that no name server is left", rep.Findings)
+	}
+}
+
+func TestADisabledNameServerIsNoneOfTheZones(t *testing.T) {
+	t.Parallel()
+
+	ns, z := apexNS(t), newTestZone(t, "example.com.")
+	if got := zone.NameServersInside(z, ns); len(got) != 1 {
+		t.Fatalf("the zone has %+v, want the one name server", got)
+	}
+	ns[0].Disabled = true
+	if got := zone.NameServersInside(z, ns); len(got) != 0 {
+		t.Errorf("the zone has %+v with its NS record disabled, want none", got)
 	}
 }
 

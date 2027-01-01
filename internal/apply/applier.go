@@ -958,11 +958,12 @@ func validateName(
 	}
 	// RFC 1034 §4.2.1: a zone names its own authoritative servers. Losing
 	// the last one leaves a zone no parent can delegate to, which no single
-	// record can notice on its own.
-	if !hasNS {
+	// record can notice on its own. A disabled one is not answered, and names
+	// nobody.
+	if !slices.ContainsFunc(records, func(r zone.Record) bool { return r.Type == zone.TypeNS && !r.Disabled }) {
 		return false, fmt.Errorf(
-			"%w: this would remove the last NS record at the apex of %q, and a zone must name "+
-				"at least one authoritative server (RFC 1034 §4.2.1)", zone.ErrInvalid, z.Name)
+			"%w: this would leave the apex of %q without an NS record that is answered, and a zone must "+
+				"name at least one authoritative server (RFC 1034 §4.2.1)", zone.ErrInvalid, z.Name)
 	}
 	return false, nil
 }

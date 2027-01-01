@@ -172,7 +172,7 @@ func (c *Check) Add(r *Record) {
 	}
 	c.owned = append(c.owned, *r)
 
-	if r.Type == TypeNS {
+	if r.Type == TypeNS && !r.Disabled {
 		if c.zone.IsApex(r.Name) {
 			c.apexNS = true
 		}
@@ -199,7 +199,7 @@ func (c *Check) Done(addressed Addressed) (Report, error) {
 			Scope:    ScopeZone,
 			Name:     c.zone.Name,
 			Detail: fmt.Sprintf(
-				"the zone %q has no NS record at its apex; a zone must name at least one "+
+				"the zone %q has no NS record at its apex that is answered; a zone must name at least one "+
 					"authoritative server (RFC 1034 §4.2.1)", c.zone.Name),
 		})
 	}
@@ -246,8 +246,8 @@ type NameServer struct {
 
 // NameServersInside returns the name servers these NS records name that live
 // inside the zone, in canonical order and each once. One outside the zone is
-// somebody else's to answer for, and two records naming one server are one
-// question.
+// somebody else's to answer for, two records naming one server are one
+// question, and a disabled record sends nobody there.
 //
 // It is separate from the walk so that the zone's own read can ask the same
 // question from the NS records alone, without reading every record in the zone
@@ -256,7 +256,7 @@ func NameServersInside(z Zone, ns []Record) []NameServer {
 	seen := make(map[Name]NameServer, len(ns))
 	for i := range ns {
 		r := &ns[i]
-		if r.Type != TypeNS {
+		if r.Type != TypeNS || r.Disabled {
 			continue
 		}
 		target, err := ParseName(r.RData.String())

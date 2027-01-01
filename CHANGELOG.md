@@ -60,6 +60,9 @@ public API is unstable and may change without a deprecation period.
   every request of the web interface slower. The list of ended sessions grew with each round. Once 200
   sessions of one token or person have been ended within twelve hours, the next sign-out ends all that
   are open.
+- The last `NS` record at the apex of a zone can no longer be disabled, as it cannot be deleted: the zone
+  named no server any more. The warning about a name server without an address is no longer silenced by
+  an address that is disabled.
 
 #### CLI
 

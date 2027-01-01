@@ -531,6 +531,24 @@ func TestApplyRefusesRemovingTheLastApexNS(t *testing.T) {
 	f.mustApply(f.command(apply.RecordOp{Action: apply.ActionDelete, RecordID: ns.ID}))
 }
 
+// A disabled record is not answered, so the zone would name no server either.
+func TestApplyRefusesDisablingTheLastApexNS(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+
+	off := *f.recordAt("example.com.", zone.TypeNS, "ns1.example.com.")
+	off.Disabled = true
+	disable := f.command(apply.RecordOp{Action: apply.ActionUpdate, RecordID: off.ID, Record: &off})
+	if _, err := f.a.Apply(t.Context(), disable); !errors.Is(err, zone.ErrInvalid) {
+		t.Fatalf("Apply = %v, want an error wrapping zone.ErrInvalid", err)
+	}
+
+	f.mustApply(f.command(apply.RecordOp{
+		Action: apply.ActionAdd, Record: f.record("example.com.", zone.TypeNS, 3600, "ns2.example.com."),
+	}))
+	f.mustApply(disable)
+}
+
 func TestApplyRefusesEditingAGeneratedRecord(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

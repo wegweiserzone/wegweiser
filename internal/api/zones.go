@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
 	"github.com/wegweiserzone/wegweiser/internal/apply"
@@ -462,7 +463,8 @@ func (s *Server) ReconcileZone(
 	}, nil
 }
 
-// hasAddress reports whether a zone answers for a name with an address.
+// hasAddress reports whether a zone answers for a name with an address, which it
+// does not with one that is disabled.
 func hasAddress(
 	ctx context.Context, r store.Reader, zid zone.ZoneID, name zone.Name,
 ) (bool, error) {
@@ -470,10 +472,10 @@ func hasAddress(
 		ZoneID: zid,
 		Name:   name,
 		Types:  []zone.RRType{zone.TypeA, zone.TypeAAAA},
-		Paging: store.Paging{Limit: 1},
+		Paging: store.Paging{Limit: store.MaxLimit},
 	})
 	if err != nil {
 		return false, err
 	}
-	return len(page.Items) > 0, nil
+	return slices.ContainsFunc(page.Items, func(r *zone.Record) bool { return !r.Disabled }), nil
 }

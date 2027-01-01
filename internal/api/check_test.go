@@ -144,12 +144,20 @@ func TestReadingAZoneCarriesTheLameNameServers(t *testing.T) {
 	}
 
 	// Give it one, and the zone stops carrying the warning.
-	h.createRecord(created.Id, gen.CreateRecord{
+	address := h.createRecord(created.Id, gen.CreateRecord{
 		Name: "ns1.example.com.", Type: "A", Data: "192.0.2.53",
 	})
 	h.decode(h.do(http.MethodGet, "/zones/"+created.Id, nil), http.StatusOK, &z)
 	if len(z.LameNameServers) != 0 {
 		t.Errorf("still lame after an address was added: %+v", z.LameNameServers)
+	}
+
+	// Disabled, the address is not answered.
+	h.decode(h.do(http.MethodPatch, "/records/"+address.Record.Id, gen.UpdateRecord{Disabled: ptr(true)}),
+		http.StatusOK, nil)
+	h.decode(h.do(http.MethodGet, "/zones/"+created.Id, nil), http.StatusOK, &z)
+	if len(z.LameNameServers) != 1 {
+		t.Errorf("got %d lame name servers with the address disabled, want 1", len(z.LameNameServers))
 	}
 }
 
