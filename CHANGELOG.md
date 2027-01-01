@@ -56,6 +56,10 @@ public API is unstable and may change without a deprecation period.
 - A change that was confirmed survives a power cut. On a server that is in no cluster, everything since
   the last time the database was brought in order could be missing afterwards. Each change now waits for
   the disk once more, which takes a few milliseconds.
+- Signing in and out over and over, which a token that may only read is enough for, no longer makes
+  every request of the web interface slower. The list of ended sessions grew with each round. Once 200
+  sessions of one token or person have been ended within twelve hours, the next sign-out ends all that
+  are open.
 
 #### CLI
 

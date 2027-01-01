@@ -101,4 +101,6 @@ provider also by a sign-in that opens no session, through
 `/identity-providers/{providerId}/try-sign-in`, `weg idp check --sign-in` and its page. Every
 session of one person is ended through `/identity-providers/{providerId}/end-sessions`,
 `weg idp end-sessions` and the provider's page, as an entry in `ended_sessions` naming the
-provider and the person, which refuses each of their sessions that ends before it does.
+provider and the person, which refuses each of their sessions that ends before it does. The same
+kind of entry takes the place of the single ones once two hundred sessions of one token or person
+have been ended within twelve hours, so that signing in and out in a loop cannot make the list grow.

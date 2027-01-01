@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"mime"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -474,7 +475,7 @@ func (s *Server) credential(r *http.Request) (context.Context, *subject, error) 
 
 	ctx = context.WithValue(ctx, subjectKey{}, sub)
 	ctx = context.WithValue(ctx, sessionKey{}, sess)
-	ctx = context.WithValue(ctx, endingKey{}, &ending{ID: endedID(sess.ID), Until: sess.Expires})
+	ctx = context.WithValue(ctx, endingKey{}, ptr(sess.ending(sub.tokenID)))
 	return ctx, sub, nil
 }
 
@@ -499,24 +500,26 @@ func (s *Server) openedSession(ctx context.Context, value string) (*session, *su
 		if sess = openSession(keys, value, now); sess == nil {
 			return ErrTokenInvalid
 		}
-		ended, eerr := apply.StoredEndedSessions(ctx, r)
-		if eerr != nil {
-			return eerr
-		}
-		id := endedID(sess.ID)
-		for _, e := range ended {
-			if e.Ends(id, sess.Provider, sess.Name, sess.Expires) {
-				return ErrTokenInvalid
-			}
-		}
+		var (
+			by  store.TokenID
+			err error
+		)
 		if sess.Provider != "" {
-			var perr error
-			person, perr = personOf(ctx, r, sess)
-			return perr
+			person, err = personOf(ctx, r, sess)
+		} else if tok, err = r.TokenByHash(ctx, sess.Token); err == nil {
+			by = tok.ID
 		}
-		var terr error
-		tok, terr = r.TokenByHash(ctx, sess.Token)
-		return terr
+		if err != nil {
+			return err
+		}
+		ended, err := apply.StoredEndedSessions(ctx, r)
+		if err != nil {
+			return err
+		}
+		if this := sess.ending(by); slices.ContainsFunc(ended, func(e apply.EndedSession) bool { return e.Ends(this) }) {
+			return ErrTokenInvalid
+		}
+		return nil
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil, ErrTokenInvalid

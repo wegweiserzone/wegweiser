@@ -187,6 +187,14 @@ func endedID(id string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// ending is the session as it is recorded once it is ended, with the token it was
+// opened with, which is none for a person's.
+func (sess *session) ending(token store.TokenID) ending {
+	return ending{
+		ID: endedID(sess.ID), Token: token, Provider: sess.Provider, Name: sess.Name, Until: sess.Expires,
+	}
+}
+
 // randomSecret returns an unguessable value in a form a cookie may carry.
 func randomSecret() (string, error) {
 	raw := make([]byte, sessionBytes)
@@ -307,10 +315,7 @@ func (s *Server) DeleteSession(
 
 // ending is a session being ended, as the member that holds the cookie
 // describes it to the one that leads.
-type ending struct {
-	ID    string    `json:"id"`
-	Until time.Time `json:"until"`
-}
+type ending = apply.EndedSession
 
 // endSession records a session as ended, here or on the leader. It decides
 // the way a write is forwarded, and one handed over by another member is
@@ -323,7 +328,7 @@ func (s *Server) endSession(ctx context.Context, e *ending) error {
 		}
 		return s.forwardEnding(ctx, e)
 	}
-	return s.applier.EndSession(ctx, e.ID, e.Until)
+	return s.applier.EndSession(ctx, *e)
 }
 
 // sessionOpened writes the two cookies and the body.

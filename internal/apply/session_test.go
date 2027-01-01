@@ -2,6 +2,8 @@ package apply_test
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -67,7 +69,7 @@ func TestEndingASessionKeepsTheListToWhatCanStillBeRefused(t *testing.T) {
 	}
 	end := func(id string, until time.Time) {
 		t.Helper()
-		if err := f.a.EndSession(t.Context(), id, until); err != nil {
+		if err := f.a.EndSession(t.Context(), apply.EndedSession{ID: id, Until: until}); err != nil {
 			t.Fatalf("EndSession %s: %v", id, err)
 		}
 	}
@@ -141,7 +143,7 @@ func TestEndingAPersonCoversTheSessionsTheyHadOpen(t *testing.T) {
 		{"an alice at another provider", "01ARZ3NDEKTSV4RRFFQ69G5FAV", "alice", opened.Add(-time.Hour), false},
 		{"a token's", "", "", opened.Add(-time.Hour), false},
 	} {
-		if got := e.Ends("x", c.provider, c.name, c.expires); got != c.want {
+		if got := e.Ends(apply.EndedSession{ID: "x", Provider: c.provider, Name: c.name, Until: c.expires}); got != c.want {
 			t.Errorf("%s: ended = %v, want %v", c.what, got, c.want)
 		}
 	}
@@ -151,5 +153,57 @@ func TestEndingAPersonCoversTheSessionsTheyHadOpen(t *testing.T) {
 	}
 	if err := f.a.EndPersonSessions(t.Context(), p.ID, " "); !errors.Is(err, zone.ErrInvalid) {
 		t.Errorf("no name gave %v, want it refused", err)
+	}
+}
+
+// Signing in and out in a loop must not make the list longer for ever, and what
+// takes the place of its entries must still refuse every one of those sessions.
+func TestEndingManySessionsOfOneTokenKeepsTheListShort(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	session := func(i int, token store.TokenID) apply.EndedSession {
+		return apply.EndedSession{
+			ID: fmt.Sprintf("%s-%d", token, i), Token: token, Until: f.now.Add(apply.SessionLifetime),
+		}
+	}
+	var ended []apply.EndedSession
+	end := func(s apply.EndedSession) {
+		t.Helper()
+		if err := f.a.EndSession(t.Context(), s); err != nil {
+			t.Fatalf("EndSession %s: %v", s.ID, err)
+		}
+		if err := f.s.View(t.Context(), func(r store.Reader) error {
+			var verr error
+			ended, verr = apply.StoredEndedSessions(t.Context(), r)
+			return verr
+		}); err != nil {
+			t.Fatalf("StoredEndedSessions: %v", err)
+		}
+	}
+	refused := func(s apply.EndedSession) bool {
+		return slices.ContainsFunc(ended, func(e apply.EndedSession) bool { return e.Ends(s) })
+	}
+
+	other := session(0, "other")
+	end(other)
+	var all []apply.EndedSession
+	for i := range 450 {
+		f.now = f.now.Add(time.Second)
+		s := session(i, "loop")
+		all = append(all, s)
+		end(s)
+		if len(ended) > 210 {
+			t.Fatalf("the list holds %d sessions after %d were ended", len(ended), i+1)
+		}
+	}
+	for _, s := range append(all, other) {
+		if !refused(s) {
+			t.Fatalf("session %s was ended and is open again", s.ID)
+		}
+	}
+	f.now = f.now.Add(time.Second)
+	if refused(session(1000, "loop")) || refused(session(1, "other")) {
+		t.Errorf("a session nobody ended is refused: %+v", ended)
 	}
 }

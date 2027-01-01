@@ -181,46 +181,56 @@ func StoredSessionKeys(ctx context.Context, r store.Reader) (SessionKeys, error)
 	return keys, nil
 }
 
-// EndedSession is one session ended before its time, or every session one
-// person had open when an administrator ended them.
+// endedEach is how many sessions of one token or person are recorded as ended
+// one by one. Past it a single entry ends every session they have: the list is
+// written whole each time and read with every request that carries a cookie, so
+// whoever signs in and out in a loop must not make it longer for ever.
+const endedEach = 200
+
+// EndedSession is one session ended before its time, or without an ID every
+// session its token or person had open.
 type EndedSession struct {
 	// ID is the SHA-256 of the session's identifier, in hex. What is stored
 	// is not what a cookie carries, for the reason D5 stores a token's hash.
 	ID string `json:"id,omitempty"`
 
-	// Provider and Name, given in place of ID, are a person as their sessions
-	// carry them: the provider they signed in through and what they are
-	// called in a commit, compared without case.
+	// Token is the token the session was opened with.
+	Token store.TokenID `json:"token,omitempty"`
+
+	// Provider and Name are the person who opened it, as their sessions carry
+	// them: the provider they signed in through and what they are called in a
+	// commit, compared without case.
 	Provider string `json:"idp,omitempty"`
 	Name     string `json:"name,omitempty"`
 
 	// Until is when the session would have ended anyway. After it there is
-	// nothing left to refuse, and the entry is dropped. For a person it is
+	// nothing left to refuse, and the entry is dropped. Without an ID it is
 	// one lifetime after they were ended, so that it covers every session
 	// opened before and none opened after.
 	Until time.Time `json:"until"`
 }
 
-// Ends reports whether the entry refuses a session: the one by this hashed
-// identifier, or one of this person's that ends no later than the entry.
+// Ends reports whether the entry refuses the session s describes: the one by
+// this hashed identifier, or one of the same token or person that ends no later
+// than the entry.
 //
 // shortcut: this trusts the members' clocks to agree with the leader's, as
 // every session's expiry already does. A member whose clock is behind refuses
 // a person signing in again for the difference; one whose clock is ahead lets
 // a session it opened that much before the end survive it. Worth a margin if
 // members are ever expected to run without time sync.
-func (e EndedSession) Ends(id, provider, name string, expires time.Time) bool {
+func (e EndedSession) Ends(s EndedSession) bool {
 	if e.ID != "" {
-		return e.ID == id
+		return e.ID == s.ID
 	}
-	return e.Provider != "" && e.Provider == provider && strings.EqualFold(e.Name, name) &&
-		!expires.After(e.Until)
+	return e.sameOwner(s) && !s.Until.After(e.Until)
 }
 
-// replaces reports whether e and o name the same session or the same person,
-// so that one written second takes the place of the first.
-func (e EndedSession) replaces(o EndedSession) bool {
-	return e.ID == o.ID && e.Provider == o.Provider && strings.EqualFold(e.Name, o.Name)
+// sameOwner reports whether both were opened with one token or by one person.
+// A session handed over by a member that does not say whose it is has no owner.
+func (e EndedSession) sameOwner(o EndedSession) bool {
+	return (e.Token != "" || e.Provider != "") &&
+		e.Token == o.Token && e.Provider == o.Provider && strings.EqualFold(e.Name, o.Name)
 }
 
 // StoredEndedSessions returns the sessions ended before their time, including
@@ -241,13 +251,12 @@ func StoredEndedSessions(ctx context.Context, r store.Reader) ([]EndedSession, e
 }
 
 // EndSession records a session as ended, so that no member opens it again.
-func (a *Applier) EndSession(ctx context.Context, id string, until time.Time) error {
-	if id == "" {
+func (a *Applier) EndSession(ctx context.Context, s EndedSession) error {
+	if s.ID == "" {
 		return fmt.Errorf("%w: no session named to end", zone.ErrInvalid)
 	}
-	return a.endSessions(ctx, func(_ store.Reader, _ time.Time) (EndedSession, error) {
-		return EndedSession{ID: id, Until: until.UTC()}, nil
-	})
+	s.Until = s.Until.UTC()
+	return a.endSessions(ctx, func(_ store.Reader, _ time.Time) (EndedSession, error) { return s, nil })
 }
 
 // EndPersonSessions ends every session the person by this name holds through
@@ -275,7 +284,7 @@ func (a *Applier) EndPersonSessions(ctx context.Context, provider, name string) 
 // The list is written whole, and the entries whose sessions would have ended
 // by now are dropped while it is planned, so that every node is handed the
 // same list rather than each pruning by its own clock (D24). It never holds
-// more than one lifetime's worth.
+// more than one lifetime's worth, nor more than endedEach of one token or person.
 func (a *Applier) endSessions(
 	ctx context.Context, entry func(store.Reader, time.Time) (EndedSession, error),
 ) error {
@@ -300,12 +309,22 @@ func (a *Applier) endSessions(
 	}); err != nil {
 		return err
 	}
-	if !now.Before(next.Until) {
+	ended = slices.DeleteFunc(ended, func(e EndedSession) bool { return !now.Before(e.Until) })
+	if !now.Before(next.Until) || slices.ContainsFunc(ended, func(e EndedSession) bool { return e.Ends(next) }) {
 		return nil
 	}
-	ended = slices.DeleteFunc(ended, func(e EndedSession) bool {
-		return e.replaces(next) || !now.Before(e.Until)
-	})
+	theirs := 1
+	for _, e := range ended {
+		if e.sameOwner(next) {
+			theirs++
+		}
+	}
+	if theirs > endedEach {
+		next.ID, next.Until = "", now.Add(SessionLifetime).UTC()
+	}
+	if next.ID == "" {
+		ended = slices.DeleteFunc(ended, func(e EndedSession) bool { return e.sameOwner(next) })
+	}
 	ended = append(ended, next)
 
 	raw, err := json.Marshal(ended)
