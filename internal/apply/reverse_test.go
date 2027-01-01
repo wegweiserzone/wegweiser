@@ -629,6 +629,46 @@ func TestReverseCanBeTurnedOff(t *testing.T) {
 			t.Errorf("entries were generated for a zone that has it off: %v", got)
 		}
 	})
+
+	// What was generated before stays, and still goes with its source. The store
+	// would drop it on its own, past the reverse zone's journal and serial.
+	for name, op := range map[string]func(*fixture) apply.RecordOp{
+		"an address that goes takes its entry along": func(f *fixture) apply.RecordOp {
+			return apply.RecordOp{Action: apply.ActionDelete, RecordID: f.recordID("www.example.com.", zone.TypeA)}
+		},
+		"an address that moves leaves no entry behind": func(f *fixture) apply.RecordOp {
+			return apply.RecordOp{
+				Action: apply.ActionUpdate, RecordID: f.recordID("www.example.com.", zone.TypeA),
+				Record: f.record("www.example.com.", zone.TypeA, 3600, "192.0.2.11"),
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			rev := f.reverseZone("2.0.192.in-addr.arpa.")
+			f.addA("www.example.com.", "192.0.2.10")
+			off := *f.z
+			off.AutoReverse = ref(false)
+			if _, err := f.a.UpdateZone(t.Context(), &off, testMeta()); err != nil {
+				t.Fatalf("UpdateZone: %v", err)
+			}
+			if got := f.ptrs(rev); len(got) != 1 {
+				t.Fatalf("switching it off left %v, want the one entry untouched", got)
+			}
+
+			res, err := f.a.Apply(t.Context(), f.command(op(f)))
+			if err != nil {
+				t.Fatalf("Apply: %v", err)
+			}
+			if got := f.ptrs(rev); len(got) != 0 {
+				t.Errorf("the reverse zone still holds %v", got)
+			}
+			if len(res.Commits) != 2 || res.Commits[1].ZoneID != rev.ID {
+				t.Errorf("%d commits, want the reverse zone to have one of its own", len(res.Commits))
+			}
+		})
+	}
 }
 
 // Creating a zone generates the entries its records imply, in the same

@@ -96,13 +96,13 @@ func (a *Applier) autoReverse(z *zone.Zone) bool {
 }
 
 // expandReverse adds to the change set the reverse entries that the changes
-// already in it imply.
+// already in it imply, and takes away the ones they leave without a source. The
+// second happens with the automation off as well: the store lets go of a
+// generated entry together with its source, and only from here does the zone
+// that held it learn of it (D21).
 func (a *Applier) expandReverse(
 	ctx context.Context, tx store.Tx, cs *changeSet, src *zone.Zone, res *Result,
 ) error {
-	if !a.autoReverse(src) {
-		return nil
-	}
 	pending := cs.pending(src.ID)
 	if pending == nil {
 		return nil
@@ -124,6 +124,9 @@ func (a *Applier) expandReverse(
 		if err := a.retireGenerated(ctx, tx, cs, &u.before); err != nil {
 			return err
 		}
+	}
+	if !a.autoReverse(src) {
+		return nil
 	}
 
 	for i := range pending.updates {

@@ -111,6 +111,10 @@ public API is unstable and may change without a deprecation period.
   although it had been in no cluster.
 - `weg cluster init` finishes when `weg` is stopped in the middle of it. Servers that joined after
   such a start came up without the zones that were there before.
+- Where the reverse automation is off, an address that is changed, disabled or deleted still takes
+  along the PTR that was generated for it, and the reverse zone gets a new serial. The PTR used to be
+  gone from the database only: this server answered with it until its next start, and the secondaries
+  kept it.
 
 #### Web
 
