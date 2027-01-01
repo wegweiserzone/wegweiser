@@ -138,6 +138,8 @@ public API is unstable and may change without a deprecation period.
   not say which were disabled, so what was deleted there comes back enabled.
 - Rolling back a reverse zone no longer brings back the PTRs of hosts that are gone. They came back as
   if somebody had written them, and the automation never took them away again.
+- Datagrams that arrive broken no longer count as load. One of them a second, sent by anybody, made the
+  server refuse every query without a DNS cookie.
 
 #### CLI
 

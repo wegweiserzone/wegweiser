@@ -1,8 +1,15 @@
 package dns
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"net"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -18,8 +25,8 @@ import (
 const loadWindow = time.Second
 
 // SO_MEMINFO answers with the memory counters of one socket. The last of them
-// is sk_drops, the datagrams the kernel discarded because nobody took them in
-// time, and it is the only one this server asks about.
+// is sk_drops, the datagrams the kernel discarded on it, and it is the only one
+// this server asks about.
 const (
 	memInfoVars  = 9
 	memInfoDrops = 8
@@ -27,17 +34,23 @@ const (
 
 // loadMeter reports whether the kernel is throwing queries away.
 //
-// A window in which a socket's drop counter moved is a window this machine
-// could not serve, which is what D38 settles as the meaning of load here. It
-// is a fact the kernel keeps rather than a number anybody picked, and reading
-// it costs one getsockopt per socket per window. Nothing here runs on the path
-// of a query.
+// A window in which a socket's drop counter moved, and with it the count of full
+// receive buffers, is a window this machine could not serve, which is what D38
+// and D71 settle as the meaning of load here. Both are facts the kernel keeps
+// rather than numbers anybody picked, and reading them costs one getsockopt per
+// socket and two small files per window. Nothing here runs on the path of a
+// query.
 type loadMeter struct {
 	sockets []*net.UDPConn
 
 	// drops is what each socket's counter read at the end of the last window.
 	// Only the goroutine running the windows touches it.
 	drops []uint32
+
+	// overflows is where the kernel counts the datagrams it found no room for,
+	// and overflowed is what that read at the end of the last window.
+	overflows  []*os.File
+	overflowed uint64
 
 	under atomic.Bool
 
@@ -68,6 +81,13 @@ func newLoadMeter(sockets []*net.UDPConn, report func(error)) *loadMeter {
 			m.drops[i] = drops
 		}
 	}
+
+	var err error
+	if m.overflows, err = openOverflows(); err != nil {
+		m.fail(err)
+	} else if n, rerr := readOverflows(m.overflows); rerr == nil {
+		m.overflowed = n
+	}
 	return m
 }
 
@@ -95,6 +115,9 @@ func (m *loadMeter) run() {
 func (m *loadMeter) close() {
 	close(m.stop)
 	<-m.done
+	for _, f := range m.overflows {
+		f.Close()
+	}
 }
 
 // window decides the state for the window that has just ended.
@@ -107,15 +130,7 @@ func (m *loadMeter) window() {
 	for i, conn := range m.sockets {
 		drops, err := socketDrops(conn)
 		if err != nil {
-			// A kernel that will not say leaves this server answering
-			// everybody, which is what it did before it had cookies at all.
-			m.silent = true
-			m.under.Store(false)
-			if m.report != nil {
-				m.report(fmt.Errorf(
-					"dns: the kernel will not say how many queries it dropped, so a client "+
-						"without a cookie is never refused: %w", err))
-			}
+			m.fail(err)
 			return
 		}
 
@@ -127,7 +142,99 @@ func (m *loadMeter) window() {
 		}
 		m.drops[i] = drops
 	}
-	m.under.Store(dropping)
+
+	// A socket drops what arrives broken too, and that is nobody's load (D71).
+	overflowed, err := readOverflows(m.overflows)
+	if err != nil {
+		m.fail(err)
+		return
+	}
+	m.under.Store(dropping && overflowed != m.overflowed)
+	m.overflowed = overflowed
+}
+
+// fail gives up on a kernel that will not say. That leaves this server answering
+// everybody, which is what it did before it had cookies at all.
+func (m *loadMeter) fail(err error) {
+	m.silent = true
+	m.under.Store(false)
+	if m.report != nil {
+		m.report(fmt.Errorf(
+			"dns: the kernel will not say how many queries it dropped, so a client "+
+				"without a cookie is never refused: %w", err))
+	}
+}
+
+// openOverflows opens the files the kernel counts full receive buffers in. They
+// are kept open, because a server that has run out of file descriptors could not
+// open them, and has to go on telling whether it is under load.
+func openOverflows() ([]*os.File, error) {
+	var files []*os.File
+	for _, name := range []string{"/proc/self/net/snmp", "/proc/self/net/snmp6"} {
+		f, err := os.Open(name)
+		switch {
+		case err == nil:
+			files = append(files, f)
+		case !errors.Is(err, fs.ErrNotExist): // a kernel without IPv6 has no snmp6
+			return files, err
+		}
+	}
+	return files, nil
+}
+
+// readOverflows returns how many datagrams the kernel has discarded because the
+// receive buffer they belong in was full, on every UDP socket of this machine.
+func readOverflows(files []*os.File) (uint64, error) {
+	var (
+		total uint64
+		found bool
+	)
+	for _, f := range files {
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return 0, err
+		}
+		text, err := io.ReadAll(f)
+		if err != nil {
+			return 0, err
+		}
+		if n, ok := rcvbufErrors(string(text)); ok {
+			total += n
+			found = true
+		}
+	}
+	if !found {
+		return 0, errors.New("no RcvbufErrors in /proc/self/net/snmp or snmp6")
+	}
+	return total, nil
+}
+
+// rcvbufErrors finds the counter in either layout: for IPv4 a line of names above
+// a line of values, for IPv6 a name and its value on one line.
+func rcvbufErrors(text string) (uint64, bool) {
+	var names []string
+	for line := range strings.Lines(text) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		value := ""
+		switch {
+		case fields[0] == "Udp6RcvbufErrors" && len(fields) == 2:
+			value = fields[1]
+		case fields[0] == "Udp:" && names == nil:
+			names = fields
+			continue
+		case fields[0] == "Udp:":
+			if i := slices.Index(names, "RcvbufErrors"); i > 0 && i < len(fields) {
+				value = fields[i]
+			}
+		default:
+			continue
+		}
+		n, err := strconv.ParseUint(value, 10, 64)
+		return n, err == nil
+	}
+	return 0, false
 }
 
 // socketDrops returns how many datagrams the kernel has discarded on a socket
@@ -162,7 +269,7 @@ func socketDrops(conn *net.UDPConn) (uint32, error) {
 }
 
 // UnderLoad reports whether the kernel is dropping queries this server did not
-// get to in time, which is what D38 settles as the meaning of load.
+// get to in time, which is what D38 and D71 settle as the meaning of load.
 //
 // It is the state the last window left, so it is at most a window out of date
 // and never a judgement made per query. A server that is not running is not

@@ -2,6 +2,8 @@ package dns
 
 import (
 	"net"
+	"os"
+	"path/filepath"
 	"syscall"
 	"testing"
 
@@ -35,6 +37,80 @@ func TestLoadMeterSeesTheKernelDropping(t *testing.T) {
 	m.window()
 	if m.underLoad() {
 		t.Error("the state stayed after the drops stopped")
+	}
+}
+
+// A datagram the kernel throws away for another reason than a full buffer is not
+// a query this server was too slow for (D71). Out of the reach of a test without
+// privileges is a wrong checksum, which the kernel counts as it does a datagram
+// that the socket's filter turned away.
+func TestLoadMeterIgnoresADatagramDroppedForAnotherReason(t *testing.T) {
+	t.Parallel()
+
+	conn := smallSocket(t)
+	m := newLoadMeter([]*net.UDPConn{conn}, nil)
+	// Another test on this machine may be filling a buffer right now.
+	m.overflows = []*os.File{counted(t, "Udp6RcvbufErrors 7\n")}
+	m.overflowed = 6
+	m.window()
+	if m.underLoad() {
+		t.Error("a buffer that was full on another socket reads as load")
+	}
+
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	nothing := unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K}
+	if cerr := raw.Control(func(fd uintptr) {
+		err = unix.SetsockoptSockFprog(int(fd), unix.SOL_SOCKET, unix.SO_ATTACH_FILTER,
+			&unix.SockFprog{Len: 1, Filter: &nothing})
+	}); cerr != nil || err != nil {
+		t.Fatalf("attach a filter: %v, %v", cerr, err)
+	}
+	flood(t, conn)
+
+	before := m.drops[0]
+	m.window()
+	if m.drops[0] == before {
+		t.Fatal("the kernel counted no drop, so this test shows nothing")
+	}
+	if m.underLoad() {
+		t.Error("datagrams that no buffer was too full for read as load")
+	}
+}
+
+// counted is a file in the kernel's place.
+func counted(t *testing.T, text string) *os.File {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "snmp")
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+	return f
+}
+
+func TestRcvbufErrors(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, text string
+		want       uint64
+		ok         bool
+	}{
+		{"IPv4", "Tcp: RtoMin RcvbufErrors\nTcp: 1 2\nUdp: InDatagrams NoPorts RcvbufErrors InCsumErrors\nUdp: 10 20 30 40\n", 30, true},
+		{"IPv6", "Udp6InDatagrams \t10\nUdp6RcvbufErrors \t30\nUdpLite6RcvbufErrors \t40\n", 30, true},
+		{"a kernel that does not count it", "Udp: InDatagrams NoPorts\nUdp: 10 20\n", 0, false},
+		{"values cut short", "Udp: InDatagrams RcvbufErrors\nUdp: 10\n", 0, false},
+		{"nothing", "", 0, false},
+	} {
+		if got, ok := rcvbufErrors(tc.text); got != tc.want || ok != tc.ok {
+			t.Errorf("%s: rcvbufErrors = %d, %v, want %d, %v", tc.name, got, ok, tc.want, tc.ok)
+		}
 	}
 }
 
