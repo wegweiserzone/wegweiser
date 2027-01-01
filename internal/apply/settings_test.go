@@ -27,6 +27,11 @@ func TestParseTransferAllow(t *testing.T) {
 		{name: "nothing at all", in: nil, want: []string{}},
 		{name: "blank entries are dropped", in: []string{"", "  "}, want: []string{}},
 		{
+			name: "what is named twice is there once",
+			in:   []string{"192.0.2.7", "key:NS2.example.com.", "192.0.2.7/32", "key:ns2.example.com."},
+			want: []string{"192.0.2.7/32", "key:ns2.example.com."},
+		},
+		{
 			name: "prefixes come back as they went in",
 			in:   []string{"192.0.2.0/24", "2001:db8::/32"},
 			want: []string{"192.0.2.0/24", "2001:db8::/32"},
@@ -158,6 +163,11 @@ func TestParseAddresses(t *testing.T) {
 		{name: "nothing at all", in: nil, want: []string{}},
 		{name: "blank entries are dropped", in: []string{"", "  "}, want: []string{}},
 		{
+			name: "what is named twice is there once",
+			in:   []string{"10.0.0.5", "::1", "10.0.0.5/32"},
+			want: []string{"10.0.0.5/32", "::1/128"},
+		},
+		{
 			// The usual case: Unbound on the same machine.
 			name: "a bare address is the host it means",
 			in:   []string{"127.0.0.1", "::1"},
@@ -261,6 +271,11 @@ func TestParseNotifyTargets(t *testing.T) {
 	}{
 		{name: "nothing at all", in: nil, want: []string{}},
 		{name: "blank entries are dropped", in: []string{"", "  "}, want: []string{}},
+		{
+			name: "what is named twice is there once, and with a key it is another",
+			in:   []string{"192.0.2.53", "192.0.2.53:53", "192.0.2.53 key:ns2.example.com."},
+			want: []string{"192.0.2.53", "192.0.2.53 key:ns2.example.com."},
+		},
 		{
 			// The port every resolver would have assumed is left off again, so
 			// what an operator typed is what they read back.

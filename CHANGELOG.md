@@ -172,6 +172,8 @@ public API is unstable and may change without a deprecation period.
 - A `TXT` record longer than 255 characters, such as a DKIM key, or one with characters outside ASCII
   can be edited in its field. An edit used to leave quotation marks in the middle of the text. A value
   the fields cannot show in full is edited as one line.
+- *Settings* opens when one of its lists names an address or a key twice, such as `192.0.2.1` and
+  `192.0.2.1/32`. It showed an error instead on every visit. The server now keeps such an entry once.
 
 ## [0.17.0] - 2026-12-31
 

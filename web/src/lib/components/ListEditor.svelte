@@ -43,7 +43,7 @@
 
 <div class="flex flex-col gap-2">
   <ul class="flex flex-wrap gap-1.5" aria-label={label}>
-    {#each items as item (item)}
+    {#each items as item, i (i)}
       <li
         class="num inline-flex max-w-full items-center gap-1 rounded-sm border border-line
                bg-raised py-0.5 pr-0.5 pl-2 text-sm text-ink"

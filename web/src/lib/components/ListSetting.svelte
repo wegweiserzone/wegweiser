@@ -52,7 +52,7 @@
   {#if stored.length === 0}
     <Chip tone="warn">{empty}</Chip>
   {:else}
-    {#each stored as entry (entry)}
+    {#each stored as entry, i (i)}
       <Chip>{entry}</Chip>
     {/each}
   {/if}

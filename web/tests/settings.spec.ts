@@ -94,7 +94,8 @@ test("the transfer list starts at nobody and can be filled in", async ({ page, s
   });
   await expect(section.getByText("nobody", { exact: true })).toBeVisible();
 
-  await section.getByLabel("Allowed clients").fill("192.0.2.0/24, 2001:db8::1");
+  // One of them twice, which has to leave the page as readable as once.
+  await section.getByLabel("Allowed clients").fill("192.0.2.0/24, 2001:db8::1, 2001:db8::1/128");
   await section.getByRole("button", { name: "Save" }).click();
 
   // A bare address comes back as the host prefix it means, which is the

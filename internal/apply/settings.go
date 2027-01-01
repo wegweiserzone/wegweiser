@@ -144,7 +144,7 @@ func ParseTransferAllow(in []string) (TransferAllow, error) {
 				return TransferAllow{}, fmt.Errorf(
 					"%w: %q does not name a TSIG key: %w", zone.ErrInvalid, s, err)
 			}
-			out.Keys = append(out.Keys, name)
+			out.Keys = appendNew(out.Keys, name)
 			continue
 		}
 		p, ok, err := prefixEntry(s)
@@ -156,9 +156,18 @@ func ParseTransferAllow(in []string) (TransferAllow, error) {
 				"%w: %q is not an address, a CIDR prefix, or a key named as key:<name>",
 				zone.ErrInvalid, s)
 		}
-		out.Prefixes = append(out.Prefixes, p)
+		out.Prefixes = appendNew(out.Prefixes, p)
 	}
 	return out, nil
+}
+
+// appendNew adds an entry to a list unless it is on it. The same one may be
+// written in two ways, such as 192.0.2.1 and 192.0.2.1/32.
+func appendNew[T comparable](list []T, entry T) []T {
+	if slices.Contains(list, entry) {
+		return list
+	}
+	return append(list, entry)
 }
 
 // prefixEntry reads one entry of a list of addresses, and reports false for
@@ -280,7 +289,7 @@ func ParseNotifyTargets(in []string) ([]NotifyTarget, error) {
 			return nil, err
 		}
 		target.Addr = addr
-		out = append(out, target)
+		out = appendNew(out, target)
 	}
 	return out, nil
 }
@@ -394,7 +403,7 @@ func ParseAddresses(in []string) ([]netip.Prefix, error) {
 		if !ok {
 			return nil, fmt.Errorf("%w: %q is not an address or a CIDR prefix", zone.ErrInvalid, s)
 		}
-		out = append(out, p)
+		out = appendNew(out, p)
 	}
 	return out, nil
 }
