@@ -264,6 +264,12 @@ func TestRespondRejects(t *testing.T) {
 			wantEDE: true, edeCode: wire.ExtendedErrorCodeOther,
 		},
 		{
+			name:  "two OPT records",
+			query: packQuery(t, "www.example.com.", zone.TypeA, withEDNS(1232, 0), withEDNS(4096, 0)),
+			rcode: wire.RcodeFormatError, questions: 1,
+			wantEDE: true, edeCode: wire.ExtendedErrorCodeOther,
+		},
+		{
 			name:  "an EDNS version from the future",
 			query: packQuery(t, "www.example.com.", zone.TypeA, withEDNS(1232, 1)),
 			rcode: wire.RcodeBadVers, questions: 1,

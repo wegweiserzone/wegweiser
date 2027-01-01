@@ -123,6 +123,8 @@ public API is unstable and may change without a deprecation period.
 - A signed query to a server without any TSIG key is refused with `NOTAUTH` and `BADKEY`, as one signed
   with an unknown key is. It was answered without a signature, which the client discards without saying
   that the key is missing here.
+- A query with more than one `OPT` record is answered with `FORMERR`, as RFC 6891 asks for. The server
+  took the last of them.
 
 #### CLI
 

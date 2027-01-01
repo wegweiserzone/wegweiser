@@ -221,6 +221,10 @@ func (r *Responder) Respond(
 		r.fail(wire.RcodeFormatError, wire.ExtendedErrorCodeOther,
 			"a query carries exactly one question")
 
+	case moreThanOneOPT(&r.req):
+		r.fail(wire.RcodeFormatError, wire.ExtendedErrorCodeOther,
+			"a query carries one OPT record at most")
+
 	case !cookieOK:
 		// RFC 7873 §5.2.2: a cookie option of any other length is malformed,
 		// and there is nothing to answer it with but the code that says so.
@@ -262,6 +266,17 @@ func (r *Responder) Respond(
 	}
 
 	return r.finish(reqOPT, tr, out)
+}
+
+// moreThanOneOPT reports what RFC 6891 §6.1.1 has answered with FORMERR.
+func moreThanOneOPT(m *wire.Msg) bool {
+	n := 0
+	for _, rr := range m.Extra {
+		if rr.Header().Rrtype == wire.TypeOPT {
+			n++
+		}
+	}
+	return n > 1
 }
 
 // begin prepares the response for one exchange.
