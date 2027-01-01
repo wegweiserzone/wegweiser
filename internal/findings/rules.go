@@ -75,6 +75,9 @@ var rules = append([]rule{
 	held("secondary.behind", "secondary.behind", 60, func(v float64) string {
 		return count(v, "zone is", "zones are") + " behind on their secondaries"
 	}),
+	held("secondary.ahead", "secondary.ahead", 60, func(v float64) string {
+		return "Secondaries hold a newer serial for " + count(v, "zone", "zones") + ", and take no changes to it"
+	}),
 	held("secondary.unanswered", "secondary.unanswered", 60, func(v float64) string {
 		return "Secondaries do not answer for " + count(v, "zone", "zones")
 	}),

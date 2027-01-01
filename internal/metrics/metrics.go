@@ -79,6 +79,7 @@ type Metrics struct {
 	probes     *prometheus.CounterVec
 	lag        *prometheus.GaugeVec
 	behind     *prometheus.GaugeVec
+	ahead      *prometheus.GaugeVec
 	unanswered *prometheus.GaugeVec
 
 	apiRequests *prometheus.CounterVec
@@ -211,6 +212,13 @@ func New() *Metrics {
 			Help: "Zones this secondary is known to hold an older serial for.",
 		}, []string{"target"}),
 
+		ahead: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Namespace: namespace, Subsystem: "secondary", Name: "zones_ahead",
+			Help: "Zones this secondary holds a serial for that this server has not reached, " +
+				"so that it takes none of its changes. It got them somewhere else, or this " +
+				"server was put back to an earlier state.",
+		}, []string{"target"}),
+
 		unanswered: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Namespace: namespace, Subsystem: "secondary", Name: "zones_unanswered",
 			Help: "Zones this secondary was asked about and said nothing useful for. " +
@@ -306,7 +314,7 @@ func New() *Metrics {
 
 	m.reg.MustRegister(
 		m.queries, m.dropped, m.truncated, m.duration, m.size, m.notify, m.refusals,
-		m.probes, m.lag, m.behind, m.unanswered, m.apiRequests, m.apiDuration, m.signIns,
+		m.probes, m.lag, m.behind, m.ahead, m.unanswered, m.apiRequests, m.apiDuration, m.signIns,
 		m.writes, m.writeSpent, m.logWrites, oldestWrite,
 		m.zones, m.records, m.built, m.started, underLoad, clusterBehind, certExpiry,
 		buildInfo(), findingsCollector{m: m, desc: prometheus.NewDesc(
@@ -589,6 +597,9 @@ type lagKey struct {
 type lagState struct {
 	lag   uint32
 	known bool
+	// ahead is a serial in front of ours, or one that cannot be ordered
+	// against it. Either way the secondary does not come to fetch.
+	ahead bool
 }
 
 // ObserveProbe records what asking one secondary about one zone found.
@@ -601,10 +612,10 @@ func (m *Metrics) ObserveProbe(ev dns.ProbeEvent) {
 		st = lagState{lag: ev.Lag, known: true}
 	case dns.ProbeInStep:
 		st = lagState{known: true}
-	case dns.ProbeAhead, dns.ProbeUnordered, dns.ProbeSilent, dns.ProbeNoSerial:
-		// Nothing was established. A secondary in front of us, one whose
-		// serial RFC 1982 cannot order against ours, and one that said nothing
-		// are alike to a lag figure: there is not one to report.
+	case dns.ProbeAhead, dns.ProbeUnordered:
+		st = lagState{known: true, ahead: true}
+	case dns.ProbeSilent, dns.ProbeNoSerial:
+		// Nothing was established.
 	}
 
 	key := lagKey{target: ev.Target.String(), zone: ev.Zone.String()}
@@ -629,7 +640,7 @@ func (m *Metrics) ForgetProbe(z zone.Name, target netip.AddrPort) {
 // republish recomputes one secondary's gauges from what is known about its
 // zones. Called with the lock held.
 func (m *Metrics) republish(target string) {
-	var worst, behind, unanswered, pairs uint32
+	var worst, behind, ahead, unanswered, pairs uint32
 	for key, st := range m.pairs {
 		if key.target != target {
 			continue
@@ -638,6 +649,8 @@ func (m *Metrics) republish(target string) {
 		switch {
 		case !st.known:
 			unanswered++
+		case st.ahead:
+			ahead++
 		case st.lag > 0:
 			behind++
 			worst = max(worst, st.lag)
@@ -648,30 +661,34 @@ func (m *Metrics) republish(target string) {
 		// would say it is in step, which is a different thing from absent.
 		m.lag.DeleteLabelValues(target)
 		m.behind.DeleteLabelValues(target)
+		m.ahead.DeleteLabelValues(target)
 		m.unanswered.DeleteLabelValues(target)
 		return
 	}
 	m.lag.WithLabelValues(target).Set(float64(worst))
 	m.behind.WithLabelValues(target).Set(float64(behind))
+	m.ahead.WithLabelValues(target).Set(float64(ahead))
 	m.unanswered.WithLabelValues(target).Set(float64(unanswered))
 }
 
-// secondaryZones is how many zones are behind on a secondary, and how many a
-// secondary gives no answer for. A zone counts once, however many secondaries
-// it is so on.
-func (m *Metrics) secondaryZones() (behind, unanswered float64) {
-	late, quiet := map[string]bool{}, map[string]bool{}
+// secondaryZones is how many zones are behind on a secondary, how many ahead,
+// and how many a secondary gives no answer for. A zone counts once, however many
+// secondaries it is so on.
+func (m *Metrics) secondaryZones() (behind, ahead, unanswered float64) {
+	late, early, quiet := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	m.pairMu.Lock()
 	defer m.pairMu.Unlock()
 	for key, st := range m.pairs {
 		switch {
 		case !st.known:
 			quiet[key.zone] = true
+		case st.ahead:
+			early[key.zone] = true
 		case st.lag > 0:
 			late[key.zone] = true
 		}
 	}
-	return float64(len(late)), float64(len(quiet))
+	return float64(len(late)), float64(len(early)), float64(len(quiet))
 }
 
 // SetSnapshot records what is being answered from. The wiring calls it after

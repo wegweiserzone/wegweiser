@@ -54,6 +54,7 @@ var Signals = []Signal{
 	{Name: "write.disk", Unit: "ms", Peak: true},
 
 	{Name: "secondary.behind", Unit: "zones"},
+	{Name: "secondary.ahead", Unit: "zones"},
 	{Name: "secondary.unanswered", Unit: "zones"},
 
 	{Name: "process.cpu", Unit: "%"},

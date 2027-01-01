@@ -103,6 +103,9 @@ second. Below that a single wrong name is all the answers of its ten seconds, an
 those in a row were a finding. The SERVFAIL share has no such limit, because that is the
 server's own failure however rarely it is asked.
 
+A secondary that holds a newer serial than this server is a fact of its own after ten minutes,
+`secondary.ahead`. It was counted among those that do not answer, which it does.
+
 [D61](d61-every-member-says-how-closely-it-follows.md) adds a fact of the first kind, a member
 that has not heard from its leader, and [D64](d64-a-write-says-where-its-time-went.md) two
 about writes and a deviation of its own. They are built beside the others in

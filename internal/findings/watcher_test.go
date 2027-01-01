@@ -127,6 +127,17 @@ func TestStreakForSecondaries(t *testing.T) {
 	}
 }
 
+// A secondary that is ahead answers, and is as far from in step as one that is
+// behind: it waits for serials this server will take a while to reach.
+func TestASecondaryThatIsAheadIsFound(t *testing.T) {
+	t.Parallel()
+	f := &feeder{t: t, w: open(t, openStore(t))}
+	f.feed(60, trends.Point{"secondary.behind": 0, "secondary.ahead": 1, "secondary.unanswered": 0})
+	if got := only(t, f.w); got.Rule != "secondary.ahead" || got.Severity != Warn {
+		t.Errorf("%+v, want secondary.ahead after ten minutes", got)
+	}
+}
+
 func TestDeviationNeedsFloorAndBaseline(t *testing.T) {
 	t.Parallel()
 

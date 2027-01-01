@@ -49,6 +49,7 @@ var gauges = map[string]struct {
 }{
 	"dns.under_load":       {"dns.under_load", 100},
 	"secondary.behind":     {"secondary.behind", 1},
+	"secondary.ahead":      {"secondary.ahead", 1},
 	"secondary.unanswered": {"secondary.unanswered", 1},
 	"process.resident":     {"process.resident_bytes", 1},
 	"process.heap":         {"process.heap_bytes", 1},

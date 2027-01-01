@@ -82,6 +82,9 @@ public API is unstable and may change without a deprecation period.
   order for a zone with secondaries takes these five seconds longer.
 - The findings and trends about secondaries count a zone once, whichever number of secondaries it is
   behind on. Three zones behind on two secondaries were "6 zones".
+- A secondary that holds a newer serial than this server is reported as that, in the gauge
+  `weg_secondary_zones_ahead`, the signal `secondary.ahead` and a finding after ten minutes. It was
+  counted among the secondaries that do not answer, in `weg_secondary_zones_unanswered`.
 
 #### CLI
 

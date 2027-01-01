@@ -515,6 +515,35 @@ func TestObserveProbeSeparatesSilenceFromBeingInStep(t *testing.T) {
 	}
 }
 
+// A secondary in front of this server answers, and never fetches again. It was
+// reported as one that does not answer.
+func TestObserveProbeTellsAheadFromSilent(t *testing.T) {
+	t.Parallel()
+
+	m := New()
+	m.ObserveProbe(probe("a.example.", dns.ProbeAhead, 0))
+	m.ObserveProbe(probe("b.example.", dns.ProbeUnordered, 0))
+	m.ObserveProbe(probe("c.example.", dns.ProbeNoSerial, 0))
+
+	target := "192.0.2.53:53"
+	if got := testutil.ToFloat64(m.ahead.WithLabelValues(target)); got != 2 {
+		t.Errorf("%v zones ahead, want 2", got)
+	}
+	if got := testutil.ToFloat64(m.unanswered.WithLabelValues(target)); got != 1 {
+		t.Errorf("%v zones unanswered, want 1", got)
+	}
+	if got := testutil.ToFloat64(m.behind.WithLabelValues(target)); got != 0 {
+		t.Errorf("%v zones behind, want 0", got)
+	}
+	c, err := m.Cumulative(time.Now())
+	if err != nil {
+		t.Fatalf("Cumulative: %v", err)
+	}
+	if got := c.Gauges["secondary.ahead"]; got != 2 {
+		t.Errorf("the signal says %v, want 2", got)
+	}
+}
+
 // The signals are about zones. One that is behind on both of its secondaries is
 // one zone.
 func TestAZoneBehindOnTwoSecondariesCountsOnce(t *testing.T) {

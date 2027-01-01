@@ -167,7 +167,7 @@ func (m *Metrics) Cumulative(now time.Time) (Cumulative, error) {
 
 	c.Gauges["write.oldest_seconds"] = gaugeOf(f, namespace+"_write_oldest_seconds")
 	c.Gauges["dns.under_load"] = gaugeOf(f, namespace+"_dns_under_load")
-	c.Gauges["secondary.behind"], c.Gauges["secondary.unanswered"] = m.secondaryZones()
+	c.Gauges["secondary.behind"], c.Gauges["secondary.ahead"], c.Gauges["secondary.unanswered"] = m.secondaryZones()
 	c.Gauges["snapshot.zones"] = gaugeOf(f, namespace+"_snapshot_zones")
 	c.Gauges["snapshot.records"] = gaugeOf(f, namespace+"_snapshot_records")
 	for key, name := range map[string]string{

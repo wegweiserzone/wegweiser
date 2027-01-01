@@ -90,7 +90,10 @@ and the interface's *Secondaries* say where each secondary stands on each zone.
 
 There are three gauges rather than the two above. A secondary that has gone quiet reports
 nothing behind, because nothing about it is known, and that is indistinguishable from health
-unless something says so: `weg_secondary_zones_unanswered` is what says so.
+unless something says so: `weg_secondary_zones_unanswered` is what says so. A fourth,
+`weg_secondary_zones_ahead`, counts the zones a secondary holds a newer serial for, or one that
+cannot be ordered against ours. It answers, and it fetches nothing until this server has passed
+that serial.
 
 **A notification is answered before the zone has been fetched.** This record made a pair due
 once its notification finished, on the reading that a secondary which answered has had its
