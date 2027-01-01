@@ -158,7 +158,7 @@ func newSettingsSetCommand(opts *options, f *clientFlags) *cobra.Command {
 	cmd.Flags().StringSliceVar(&proxies, "proxies", nil,
 		"the reverse proxies in front of the API and the web interface that are trusted "+
 			"to say which client they ask for, and may reach this server over plain HTTP, "+
-			"as `addresses` or CIDR prefixes; empty is nobody")
+			"as `addresses` or CIDR prefixes; empty is nobody. Takes the admin scope")
 	return cmd
 }
 

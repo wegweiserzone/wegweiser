@@ -77,3 +77,7 @@ of the proxy's for a sign-in.
 
 Built. A named proxy that was reached over `http` and names no client opens no session either, on the
 same machine included. Only a browser on this machine, named in `X-Forwarded-For`, may still use one.
+
+Changing the list takes the `admin` scope, where the other settings take `write`. Somebody who
+may only write could otherwise name their own address, claim a new one with every request, and guess
+an administrator's token without running into the limit.

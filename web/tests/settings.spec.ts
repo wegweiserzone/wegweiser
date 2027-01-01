@@ -220,6 +220,21 @@ test("a proxy in front is pointed out, and trusted with one click", async ({ pag
   await expect(notice).toBeVisible();
 });
 
+// Whoever is trusted there can claim to be anybody, so writing is not enough.
+test("the trusted proxies are an administrator's to change", async ({ page, server }) => {
+  const writer = await seed(server, "POST", "/tokens", { name: "writer", scopes: ["write"] });
+  await page.setExtraHTTPHeaders({ "X-Forwarded-For": "192.0.2.31", "X-Forwarded-Proto": "https" });
+  await signIn(page, server, writer.secret as string);
+  await expect(page.getByRole("link", { name: /^The proxy in front/ })).toHaveCount(0);
+
+  await page.goto(`${server.url}/settings`);
+  const section = page.getByRole("region", { name: "A proxy in front" });
+  await expect(section.getByText("Changing it needs the admin scope")).toBeVisible();
+  await expect(section.getByLabel("Proxies")).toBeDisabled();
+  await expect(section.getByRole("button", { name: "Trust 127.0.0.1" })).toBeDisabled();
+  await expect(page.getByLabel("Resolvers")).toBeEnabled();
+});
+
 // D50: behind a resolver every query comes from the resolver, and only one
 // listed here is trusted about the client it asks for.
 test("the trusted resolvers start at nobody and can be listed", async ({

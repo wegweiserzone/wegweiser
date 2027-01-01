@@ -17,7 +17,7 @@ public API is unstable and may change without a deprecation period.
   address rather than for everybody behind the proxy. With `X-Forwarded-Proto: https` the session
   cookies are `Secure`, and the proxy may speak plain HTTP to this server from another host or a
   container. With `http` no session is opened. The list starts empty, and from anywhere else both
-  headers are ignored.
+  headers are ignored. Changing it takes the `admin` scope.
 - `GET /auth/session` says in `via` which proxy the request came through, whether it is trusted, and
   what it says about the client.
 

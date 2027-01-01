@@ -18,6 +18,31 @@ func through(client string) func(*http.Request) {
 	}
 }
 
+// Whoever names a proxy can name themselves, and then be anybody.
+func TestOnlyAnAdministratorNamesAProxy(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	var writer gen.TokenCreated
+	h.decode(h.do(http.MethodPost, "/tokens", gen.CreateToken{
+		Name: "a writer", Scopes: []gen.Scope{gen.ScopeWrite},
+	}), http.StatusCreated, &writer)
+	as := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+writer.Secret) }
+
+	both := gen.UpdateSettings{Proxies: &[]string{"127.0.0.1"}, Resolvers: &[]string{"127.0.0.1"}}
+	if s := h.do(http.MethodPatch, "/settings", both, as).StatusCode; s != http.StatusForbidden {
+		t.Errorf("a writer naming a proxy: status = %d, want 403", s)
+	}
+	var got gen.Settings
+	h.decode(h.do(http.MethodGet, "/settings", nil, as), http.StatusOK, &got)
+	if len(got.Proxies)+len(got.Resolvers) != 0 {
+		t.Errorf("what was refused is there: %+v", got)
+	}
+	h.decode(h.do(http.MethodPatch, "/settings", gen.UpdateSettings{Resolvers: both.Resolvers}, as), http.StatusOK, &got)
+	if len(got.Resolvers) != 1 {
+		t.Errorf("a writer may still change the rest, got %+v", got)
+	}
+}
+
 // docs/decisions/d68-a-proxy-is-believed-when-it-is-named.md
 func TestClientsBehindANamedProxyCountOnTheirOwn(t *testing.T) {
 	t.Parallel()

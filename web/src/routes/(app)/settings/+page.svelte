@@ -40,6 +40,8 @@
   const amiss = $derived(missing(via));
 
   const writable = $derived(standing.writes.allowed);
+  /** Whoever is trusted here can claim to be anybody (docs/decisions/ D68). */
+  const administers = $derived(writable && session.can("admin"));
 
   $effect(() => {
     void load().then(async () => {
@@ -126,7 +128,7 @@
   }
 
   async function saveProxies(list = split(proxies)) {
-    if (!writable) return;
+    if (!administers) return;
     savingProxies = true;
     refused = null;
     try {
@@ -354,7 +356,7 @@
             {#if via && !via.trusted}
               <Button
                 class="mt-3"
-                disabled={!writable || savingProxies}
+                disabled={!administers || savingProxies}
                 onclick={() => saveProxies([...(settings?.proxies ?? []), via.address])}
               >
                 Trust {via.address}
@@ -374,10 +376,13 @@
           stored={settings.proxies}
           reads="This server trusts"
           empty="nobody"
-          disabled={!writable}
+          disabled={!administers}
           saving={savingProxies}
           onsave={() => saveProxies()}
         />
+        {#if writable && !administers}
+          <p class="text-sm text-ink-faint">Changing it needs the admin scope.</p>
+        {/if}
         <p class="text-sm text-ink-faint">
           Addresses or CIDR prefixes, separated by commas. A trusted proxy may use plain HTTP
           to reach this server from another host or a container. Passwords and tokens then cross

@@ -202,7 +202,7 @@
       );
     }
     // Only for somebody who can do something about it.
-    const proxy = session.can("write") ? missing(session.who?.via) : null;
+    const proxy = session.can("admin") ? missing(session.who?.via) : null;
     if (proxy) out.push({ tone: "warn", text: proxy.title, href: "/settings#proxies", title: proxy.detail });
     if (findings) {
       const now = open(findings.findings);
