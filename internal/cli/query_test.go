@@ -55,6 +55,17 @@ func tailUntil(
 	return stdout.String(), stderr.String()
 }
 
+// Nobody at this end asked for it to end, so it is not reported as done.
+func TestATailTheServerEndsIsAFailure(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	srv.stream.Close()
+	code, _, errOut := run(t, srv, "query", "tail")
+	if code == ExitOK || !strings.Contains(errOut, "the server ended the stream") {
+		t.Errorf("exit code %d, stderr: %s", code, errOut)
+	}
+}
+
 // exchange is one query for the stream to carry.
 func exchange(name string, typ zone.RRType, rcode int) dns.Event {
 	return dns.Event{

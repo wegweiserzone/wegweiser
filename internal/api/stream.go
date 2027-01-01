@@ -52,7 +52,7 @@ func (s *Server) StreamQueries(
 		}
 		return nil, internal(err)
 	}
-	return &queryStream{ctx: ctx, sub: sub}, nil
+	return &queryStream{ctx: ctx, over: s.stream.Done(), sub: sub}, nil
 }
 
 // streamFilter turns the query parameters into the filter the stream applies.
@@ -137,10 +137,12 @@ func statusDue(last, now stream.Stats, said, at time.Time) bool {
 	return now != last && at.Unix() != said.Unix()
 }
 
-// queryStream writes the events out until the client goes away.
+// queryStream writes the events out until the client goes away or the server
+// stops.
 type queryStream struct {
-	ctx context.Context
-	sub *stream.Subscription
+	ctx  context.Context
+	over <-chan struct{}
+	sub  *stream.Subscription
 }
 
 func (q *queryStream) VisitStreamQueriesResponse(w http.ResponseWriter) error {
@@ -178,6 +180,8 @@ func (q *queryStream) VisitStreamQueriesResponse(w http.ResponseWriter) error {
 	for {
 		select {
 		case <-q.ctx.Done():
+			return nil
+		case <-q.over:
 			return nil
 		case <-q.sub.Done():
 			return nil

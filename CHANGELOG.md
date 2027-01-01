@@ -155,6 +155,8 @@ public API is unstable and may change without a deprecation period.
   carried another, and the client dropped it.
 - An RRset sent to `PUT /zones/{zoneId}/rrsets` without `records`, or with `null` there, is refused
   with 400. It was deleted, and a misspelled field was enough for that. An empty list still deletes it.
+- The server stops at once while somebody watches the live queries. One open tab used to hold it for
+  five seconds and made it end with an error. `weg query tail` says that the server ended the stream.
 
 #### CLI
 

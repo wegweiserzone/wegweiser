@@ -78,6 +78,8 @@ type Hub struct {
 	watchers atomic.Pointer[[]*Subscription]
 
 	mu sync.Mutex // held only to publish a new watcher list
+
+	done chan struct{}
 }
 
 // NewHub returns a hub nobody is watching yet.
@@ -91,8 +93,16 @@ func NewHub(opts Options) *Hub {
 	if opts.MaxWatchers <= 0 {
 		opts.MaxWatchers = defaultMaxWatchers
 	}
-	return &Hub{opts: opts}
+	return &Hub{opts: opts, done: make(chan struct{})}
 }
+
+// Close says that every stream is over, one opened from here on included. A
+// server that stops waits for its requests, and a watcher has no reason of its
+// own to leave. It may be called once.
+func (h *Hub) Close() { close(h.done) }
+
+// Done is closed by [Hub.Close].
+func (h *Hub) Done() <-chan struct{} { return h.done }
 
 // Observe offers one exchange to every watcher. It is what a [dns.Server] is
 // given as its observer, and it never blocks.

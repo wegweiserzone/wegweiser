@@ -581,6 +581,7 @@ func runServe(
 		// is open, and nobody has to have signed in for that.
 		MaxHeaderBytes: 64 << 10,
 	}
+	httpSrv.RegisterOnShutdown(tail.Close)
 	go func() {
 		if serr := httpSrv.Serve(certs.Listen(apiListener, certManager.TLSConfig())); serr != nil && !errors.Is(serr, http.ErrServerClosed) {
 			report(serr)

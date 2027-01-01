@@ -636,6 +636,38 @@ func TestServeTakesTheHashOfTheFirstToken(t *testing.T) {
 	})
 }
 
+// A watcher has no reason to leave, so the server ends the live view itself when
+// it stops, rather than wait for it and call that a failure.
+func TestServeStopsWhileSomebodyWatches(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	var watching *http.Response
+	t.Run("serving", func(t *testing.T) { // which stops the server at its end
+		status, stderr := serving(t, "--db", filepath.Join(t.TempDir(), "weg.db"))
+		token := bootstrapToken(t, awaitStderr(t, stderr, api.TokenPrefix))
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+			"http://"+status.APIAddress+"/api/v1/queries/stream", http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		if watching, err = http.DefaultClient.Do(req); err != nil {
+			t.Fatal(err)
+		}
+		if watching.StatusCode != http.StatusOK {
+			t.Errorf("status %d, want 200", watching.StatusCode)
+		}
+	})
+	if watching == nil {
+		return
+	}
+	defer watching.Body.Close()
+	if _, err := io.Copy(io.Discard, watching.Body); err != nil {
+		t.Errorf("the stream was cut off rather than ended: %v", err)
+	}
+}
+
 // What a request begins with is kept while its connection is open, so it is kept
 // small, whether it comes as the method or as a header.
 func TestServeRefusesARequestWithAHugeBeginning(t *testing.T) {

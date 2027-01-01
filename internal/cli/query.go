@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -169,7 +170,7 @@ func followStream(ctx context.Context, body io.Reader, p *output.Printer) error 
 	if err := scan.Err(); err != nil {
 		return fmt.Errorf("read the stream: %w", err)
 	}
-	return nil
+	return errors.New("the server ended the stream, as it does when it stops")
 }
 
 // tail renders what arrives.
