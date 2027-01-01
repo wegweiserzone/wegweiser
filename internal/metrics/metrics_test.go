@@ -515,6 +515,32 @@ func TestObserveProbeSeparatesSilenceFromBeingInStep(t *testing.T) {
 	}
 }
 
+// The signals are about zones. One that is behind on both of its secondaries is
+// one zone.
+func TestAZoneBehindOnTwoSecondariesCountsOnce(t *testing.T) {
+	t.Parallel()
+
+	m := New()
+	for _, target := range []string{"192.0.2.53:53", "192.0.2.54:53"} {
+		for z, outcome := range map[string]dns.ProbeOutcome{
+			"a.example.": dns.ProbeBehind, "b.example.": dns.ProbeSilent, "c.example.": dns.ProbeInStep,
+		} {
+			ev := probe(z, outcome, 2)
+			ev.Target = netip.MustParseAddrPort(target)
+			m.ObserveProbe(ev)
+		}
+	}
+	m.ObserveProbe(probe("d.example.", dns.ProbeBehind, 1))
+
+	c, err := m.Cumulative(time.Now())
+	if err != nil {
+		t.Fatalf("Cumulative: %v", err)
+	}
+	if behind, quiet := c.Gauges["secondary.behind"], c.Gauges["secondary.unanswered"]; behind != 2 || quiet != 1 {
+		t.Errorf("%v zones behind and %v unanswered, want 2 and 1", behind, quiet)
+	}
+}
+
 // A gauge outlives what it describes unless somebody says so, which is what
 // D36 asks the wiring to do when a target leaves the notify list.
 func TestForgetProbeDropsTheSeries(t *testing.T) {

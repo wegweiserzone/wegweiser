@@ -80,6 +80,8 @@ public API is unstable and may change without a deprecation period.
 - After a change, a secondary is asked for its serial once it has had five seconds to fetch the zone. It
   was asked at once, and so was reported as behind for half a minute after nearly every change. An ACME
   order for a zone with secondaries takes these five seconds longer.
+- The findings and trends about secondaries count a zone once, whichever number of secondaries it is
+  behind on. Three zones behind on two secondaries were "6 zones".
 
 #### CLI
 

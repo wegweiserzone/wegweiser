@@ -656,6 +656,24 @@ func (m *Metrics) republish(target string) {
 	m.unanswered.WithLabelValues(target).Set(float64(unanswered))
 }
 
+// secondaryZones is how many zones are behind on a secondary, and how many a
+// secondary gives no answer for. A zone counts once, however many secondaries
+// it is so on.
+func (m *Metrics) secondaryZones() (behind, unanswered float64) {
+	late, quiet := map[string]bool{}, map[string]bool{}
+	m.pairMu.Lock()
+	defer m.pairMu.Unlock()
+	for key, st := range m.pairs {
+		switch {
+		case !st.known:
+			quiet[key.zone] = true
+		case st.lag > 0:
+			late[key.zone] = true
+		}
+	}
+	return float64(len(late)), float64(len(quiet))
+}
+
 // SetSnapshot records what is being answered from. The wiring calls it after
 // every publish, because the snapshot is what a query actually sees and the
 // database it was built from may already be ahead of it.

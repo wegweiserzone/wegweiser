@@ -167,8 +167,7 @@ func (m *Metrics) Cumulative(now time.Time) (Cumulative, error) {
 
 	c.Gauges["write.oldest_seconds"] = gaugeOf(f, namespace+"_write_oldest_seconds")
 	c.Gauges["dns.under_load"] = gaugeOf(f, namespace+"_dns_under_load")
-	c.Gauges["secondary.behind"] = gaugeSum(f, namespace+"_secondary_zones_behind")
-	c.Gauges["secondary.unanswered"] = gaugeSum(f, namespace+"_secondary_zones_unanswered")
+	c.Gauges["secondary.behind"], c.Gauges["secondary.unanswered"] = m.secondaryZones()
 	c.Gauges["snapshot.zones"] = gaugeOf(f, namespace+"_snapshot_zones")
 	c.Gauges["snapshot.records"] = gaugeOf(f, namespace+"_snapshot_records")
 	for key, name := range map[string]string{
@@ -267,14 +266,4 @@ func label(s *dto.Metric, name string) string {
 		}
 	}
 	return ""
-}
-
-// gaugeSum adds up a gauge over all its series, as the secondaries' standing
-// over every secondary.
-func gaugeSum(f map[string]*dto.MetricFamily, name string) float64 {
-	var n float64
-	for _, s := range f[name].GetMetric() {
-		n += s.GetGauge().GetValue()
-	}
-	return n
 }
