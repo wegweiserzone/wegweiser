@@ -286,6 +286,39 @@ func TestProbeReportsASecondaryThatDoesNotAnswer(t *testing.T) {
 	waitFor(t, "the secondary to have been asked", func() bool { return sec.questions() > 0 })
 }
 
+// A secondary can stop being reachable at all, and then the question does not
+// even leave. What it was found to hold before says nothing any more.
+func TestProbeReportsASecondaryItCannotSendTo(t *testing.T) {
+	t.Parallel()
+
+	z, snap := ixfrZone(t, 12)
+	c := new(probeLog)
+	var reported atomic.Int32
+	nowhere := netip.MustParseAddrPort("[::1]:0")
+
+	p := newProber(ProbeConfig{
+		Targets:   []NotifyTarget{{Addr: nowhere}},
+		Snapshots: holder{snap},
+		Observe:   c.observe,
+		OnError:   func(error) { reported.Add(1) },
+		Floor:     20 * time.Millisecond,
+	})
+	was := &probeState{}
+	was.last.outcome, was.last.serial, was.last.known = ProbeInStep, zone.NewSerial(12), true
+	p.pending[probeKey{zone: z.Name, addr: nowhere}] = was
+	runProber(t, p)
+
+	if ev := settled(t, c); ev.Outcome != ProbeSilent {
+		t.Errorf("the secondary is %s, want %s", ev.Outcome, ProbeSilent)
+	}
+	if got := p.Standing(); len(got) != 1 || got[0].Outcome != ProbeSilent {
+		t.Errorf("it stands as %+v, want it silent", got)
+	}
+	if reported.Load() == 0 {
+		t.Error("the error was not reported")
+	}
+}
+
 func TestProbeSaysNothingWhileANotificationIsOutstanding(t *testing.T) {
 	t.Parallel()
 

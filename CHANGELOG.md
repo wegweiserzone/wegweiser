@@ -75,6 +75,8 @@ public API is unstable and may change without a deprecation period.
 - `weg serve` refuses to start a cluster member without its cluster section, as when `--config` is
   forgotten. The server ran on its own, and what was written there stayed on that member alone once it was
   back in the cluster. To run a former member alone, discard its Raft directory, as before.
+- A secondary this server has no route to is reported as not answering. It kept the state it was last
+  found in, which could be in step, for as long as it was gone.
 
 #### CLI
 

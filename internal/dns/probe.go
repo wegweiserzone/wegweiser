@@ -417,13 +417,8 @@ func (p *Prober) round(now time.Time) time.Duration {
 			// Waited long enough. A secondary that is genuinely unreachable
 			// says so by saying nothing repeatedly, which the backoff spaces
 			// out rather than turning into a stream of questions.
-			st.id, st.deadline = 0, time.Time{}
-			p.retry(st, now)
-			// The serial anybody last saw is kept, and stops being a current
-			// reading: what it holds now is exactly what nobody knows.
-			st.last.outcome, st.last.lag, st.last.at = ProbeSilent, 0, now
+			silent = append(silent, p.unanswered(key, st, now))
 			nextDue = min(nextDue, st.due.Sub(now))
-			silent = append(silent, ProbeEvent{Zone: key.zone, Target: key.addr, Outcome: ProbeSilent})
 
 		case st.due.After(now):
 			nextDue = min(nextDue, st.due.Sub(now))
@@ -459,19 +454,39 @@ func (p *Prober) round(now time.Time) time.Duration {
 		p.report(err)
 	}
 	for _, q := range out {
-		if _, err := p.conn.WriteToUDPAddrPort(q.msg, q.key.addr); err != nil {
-			if !errors.Is(err, net.ErrClosed) {
-				p.report(fmt.Errorf("probe %s for %s: %w", q.key.addr, q.key.zone, err))
-			}
-			p.mu.Lock()
-			if st, still := p.pending[q.key]; still && st.id == q.id {
-				st.id, st.deadline = 0, time.Time{}
-				p.retry(st, q.when)
-			}
-			p.mu.Unlock()
+		_, err := p.conn.WriteToUDPAddrPort(q.msg, q.key.addr)
+		if errors.Is(err, net.ErrClosed) {
+			break
+		}
+		if err == nil {
+			continue
+		}
+		p.report(fmt.Errorf("probe %s for %s: %w", q.key.addr, q.key.zone, err))
+
+		// A secondary there is no way to is as quiet as one that is off.
+		p.mu.Lock()
+		st, still := p.pending[q.key]
+		still = still && st.id == q.id
+		var ev ProbeEvent
+		if still {
+			ev = p.unanswered(q.key, st, q.when)
+		}
+		p.mu.Unlock()
+		if still {
+			p.observe(ev)
 		}
 	}
 	return max(nextDue, time.Millisecond)
+}
+
+// unanswered ends a question that brought nothing back. The serial anybody last
+// saw is kept, and stops being a current reading: what the secondary holds now
+// is exactly what nobody knows. Called with the lock held.
+func (p *Prober) unanswered(key probeKey, st *probeState, now time.Time) ProbeEvent {
+	st.id, st.deadline = 0, time.Time{}
+	p.retry(st, now)
+	st.last.outcome, st.last.lag, st.last.at = ProbeSilent, 0, now
+	return ProbeEvent{Zone: key.zone, Target: key.addr, Outcome: ProbeSilent}
 }
 
 // reconcile brings the pending set in line with the targets and the zones this
