@@ -95,6 +95,7 @@ func (s *Server) StartOIDCSignIn(
 	secure := secureOf(ctx)
 	back, rerr := returnFor(req.Params.Loopback, req.Params.Key)
 	fail := func(err error) (gen.StartOIDCSignInResponseObject, error) {
+		s.reportCause(ctx, err)
 		return &signInRedirect{to: back.failed(err), secure: secure}, nil
 	}
 	if rerr != nil {
@@ -121,7 +122,7 @@ func (s *Server) StartOIDCSignIn(
 	if err != nil {
 		if flow.Test {
 			var c checker
-			c.fail("Start a sign-in", "%s", failureDetail(err))
+			c.fail("Start a sign-in", "%s", failureInFull(err))
 			return s.tried(keys, p.ID, &c, back, secure)
 		}
 		return fail(err)
@@ -231,9 +232,10 @@ func (s *Server) FinishOIDCSignIn(
 	fail := func(err error) (gen.FinishOIDCSignInResponseObject, error) {
 		if flow != nil && flow.Test {
 			var c checker
-			c.fail(signInStep, "%s", failureDetail(err))
+			c.fail(signInStep, "%s", failureInFull(err))
 			return s.tried(keys, flow.Provider, &c, back, secure)
 		}
+		s.reportCause(ctx, err)
 		return &signInRedirect{to: back.failed(err), clearFlow: true, secure: secure}, nil
 	}
 	if !s.mayTry(from) {
@@ -313,7 +315,7 @@ func (s *Server) finishTest(ctx context.Context, code, state string, flow *oidcF
 	var c checker
 	p, who, err := s.oidcIdentity(ctx, code, state, flow)
 	if err != nil {
-		c.fail(signInStep, "%s", failureDetail(err))
+		c.fail(signInStep, "%s", failureInFull(err))
 		return &c
 	}
 	c.pass(signInStep, "%s took the client secret and the redirect URI, and signed %s in", p.Name, who.name)
@@ -421,7 +423,13 @@ func (s *Server) oidcIdentity(
 	cfg := client.config(p, flow.RedirectURI)
 	tok, err := cfg.Exchange(ctx, code, oauth2.VerifierOption(flow.Verifier))
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s did not exchange the code: %w", p.Name, err)
+		// A refusal by the rules is a code and a sentence meant to be passed on
+		// (RFC 6749 §5.2). Anybody can bring one about, so the log is spared it.
+		var refused *oauth2.RetrieveError
+		if errors.As(err, &refused) && refused.ErrorCode != "" {
+			return nil, nil, fmt.Errorf("%s did not exchange the code: %s", p.Name, brief(err))
+		}
+		return nil, nil, providerFailed(err, "%s did not exchange the code", p.Name)
 	}
 	raw, ok := tok.Extra("id_token").(string)
 	if !ok {
@@ -429,7 +437,7 @@ func (s *Server) oidcIdentity(
 	}
 	idt, err := client.provider.Verifier(&oidc.Config{ClientID: p.OIDC.ClientID}).Verify(ctx, raw)
 	if err != nil {
-		return nil, nil, fmt.Errorf("the ID token from %s does not verify: %w", p.Name, err)
+		return nil, nil, providerFailed(err, "the ID token from %s does not verify", p.Name)
 	}
 	if idt.Nonce != flow.Nonce {
 		return nil, nil, fmt.Errorf("the ID token from %s was not issued for this sign-in", p.Name)
@@ -598,6 +606,53 @@ func failureDetail(err error) string {
 	return err.Error()
 }
 
+// failureInFull is failureDetail with the cause, for an administrator who
+// tries a provider to see what is wrong with it.
+func failureInFull(err error) string {
+	if cause := causeOf(err); cause != nil {
+		return failureDetail(err) + ": " + cause.Error()
+	}
+	return failureDetail(err)
+}
+
+// providerFailed is a provider that did not do its part of a sign-in. What it
+// answered instead may be a whole page with names of its network on it. That is
+// for the log and not for somebody who has not signed in, nor does it fit the
+// address they are sent back to.
+func providerFailed(err error, format string, args ...any) *apiError {
+	return &apiError{
+		status: http.StatusBadGateway, kind: typeUnavailable, title: "The provider could not be asked",
+		detail: fmt.Sprintf(format, args...) + "; the server's log says why",
+		cause:  errors.New(brief(err)),
+	}
+}
+
+// brief is the beginning of an error, on one line.
+func brief(err error) string {
+	s := []rune(strings.Join(strings.Fields(err.Error()), " "))
+	if most := 300; len(s) > most {
+		return string(s[:most]) + " …"
+	}
+	return string(s)
+}
+
+// causeOf is what an error keeps from the person it is told to, or nil.
+func causeOf(err error) error {
+	var problem *apiError
+	if errors.As(err, &problem) {
+		return problem.cause
+	}
+	return nil
+}
+
+// reportCause has the log say what failureDetail points there for, unless it is
+// only that the browser went away meanwhile.
+func (s *Server) reportCause(ctx context.Context, err error) {
+	if causeOf(err) != nil && ctx.Err() == nil {
+		s.report(err)
+	}
+}
+
 // signInReturn is where a sign-in ends: the interface, or the port of
 // 127.0.0.1 that `weg login` waits on, with the key it wants the session
 // sealed to (D52).
@@ -673,7 +728,7 @@ func (c *oidcClients) client(ctx context.Context, p *apply.IdentityProvider) (*o
 	defer cancel()
 	provider, err := oidc.NewProvider(ctx, p.OIDC.Issuer)
 	if err != nil {
-		return nil, fmt.Errorf("%s could not be reached at %s: %w", p.Name, p.OIDC.Issuer, err)
+		return nil, providerFailed(err, "%s could not be reached at %s", p.Name, p.OIDC.Issuer)
 	}
 	made := &oidcClient{updated: p.UpdatedAt, http: hc, provider: provider}
 

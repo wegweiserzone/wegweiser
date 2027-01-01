@@ -102,6 +102,9 @@ public API is unstable and may change without a deprecation period.
 - A request without a token for something called `healthz`, as in `DELETE /zones/healthz`, is answered
   with 401. It was let past the sign-in, found nothing there, and on a cluster member that does not lead
   it ended in a 500 and an error in the log.
+- While an OpenID Connect provider is down, the sign-in page says so in a sentence, and the log of the
+  server why. The page showed whatever the provider had answered, with the names of hosts in it, and
+  nothing was logged. Some answers were too long for a proxy to pass on.
 
 #### CLI
 

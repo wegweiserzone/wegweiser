@@ -39,6 +39,8 @@ type testIDP struct {
 	claims map[string]any
 	// userinfo, when set, is what the user info endpoint answers.
 	userinfo map[string]any
+	// down, when set, is the page every path answers with.
+	down string
 }
 
 type issued struct{ challenge, nonce string }
@@ -76,6 +78,7 @@ func newTestIDP(t *testing.T) *testIDP {
 		idp.mu.Unlock()
 		sum := sha256.Sum256([]byte(r.Form.Get("code_verifier")))
 		if !ok || base64.RawURLEncoding.EncodeToString(sum[:]) != got.challenge {
+			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
 			writeJSON(w, map[string]string{"error": "invalid_grant"})
 			return
@@ -95,7 +98,16 @@ func newTestIDP(t *testing.T) *testIDP {
 		}
 		writeJSON(w, info)
 	})
-	idp.srv = httptest.NewTLSServer(mux)
+	idp.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		idp.mu.Lock()
+		down := idp.down
+		idp.mu.Unlock()
+		if down != "" {
+			http.Error(w, down, http.StatusServiceUnavailable)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	}))
 	t.Cleanup(idp.srv.Close)
 	return idp
 }
@@ -617,4 +629,87 @@ func TestTheRedirectURIIsTheOneOnTheAddressAndSchemeUsed(t *testing.T) {
 			}
 		})
 	}
+}
+
+// What a provider answers while it is down may be a page of any size that names
+// its network. The person signing in is told that it failed, the server's log
+// why, and an administrator trying the provider both.
+func TestAFailingProviderKeepsItsDetailsToItself(t *testing.T) {
+	t.Parallel()
+	const inside = "auth-db-3.corp.internal"
+	page := "<html>" + inside + strings.Repeat("<p>error page</p>\n", 2000)
+	claims := map[string]any{"preferred_username": "alice", "groups": []string{"dns-ops"}}
+
+	for name, failsAt := range map[string]func(b *browser, idp *testIDP, start string) *url.URL{
+		"at the start": func(b *browser, idp *testIDP, start string) *url.URL {
+			idp.fail(page)
+			return b.sentTo(start)
+		},
+		"at the end": func(b *browser, idp *testIDP, start string) *url.URL {
+			back := idp.authorize(b.t, b.sentTo(start).String(), claims)
+			idp.fail(page)
+			return b.sentTo(back.String())
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var (
+				mu       sync.Mutex
+				reported []string
+			)
+			h := newHarness(t, func(cfg *Config) {
+				cfg.OnError = func(err error) {
+					mu.Lock()
+					defer mu.Unlock()
+					reported = append(reported, err.Error())
+				}
+			})
+			idp := newTestIDP(t)
+			p := addOIDCProvider(t, h, idp)
+
+			landed := failsAt(newBrowser(t), idp, h.http.URL+basePath+oidcPath+"/"+p.Id+"/start")
+			told := landed.Query().Get(signInError)
+			if !strings.Contains(told, "log says why") || strings.Contains(told, inside) {
+				t.Errorf("the person is told %.300q, want that it failed and nothing of the page", told)
+			}
+			mu.Lock()
+			if len(reported) != 1 || !strings.Contains(reported[0], inside) || len(reported[0]) > 1000 {
+				t.Errorf("the log has %.300q, want the beginning of the page once", reported)
+			}
+			mu.Unlock()
+
+			idp.fail("")
+			var try gen.TryOIDCSignIn200JSONResponse
+			h.decode(h.do(http.MethodPost, "/identity-providers/"+p.Id+"/try-sign-in", struct{}{}), http.StatusOK, &try)
+			tried := failsAt(newBrowser(t), idp, h.http.URL+try.Url)
+			sealed, err := url.ParseQuery(tried.EscapedFragment())
+			if err != nil {
+				t.Fatalf("the test sign-in ended at %.300s: %v", tried, err)
+			}
+			result, err := h.api.openTried(t.Context(), p.Id, sealed.Get("tried"))
+			if err != nil || len(result.Steps) == 0 || !strings.Contains(result.Steps[0].Detail, inside) ||
+				len(tried.String()) > 4096 {
+				t.Errorf("the administrator is told %.600v (%v) at an address of %d bytes, want the page's beginning",
+					result, err, len(tried.String()))
+			}
+		})
+	}
+}
+
+// fail has every path answer with page from now on, or work again when it is
+// empty.
+func (idp *testIDP) fail(page string) {
+	idp.mu.Lock()
+	defer idp.mu.Unlock()
+	idp.down = page
+}
+
+// sentTo is where an address redirects the browser.
+func (b *browser) sentTo(target string) *url.URL {
+	b.t.Helper()
+	to, err := url.Parse(b.get(target).Header.Get("Location"))
+	if err != nil {
+		b.t.Fatalf("GET %s: %v", target, err)
+	}
+	return to
 }
