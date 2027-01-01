@@ -1,8 +1,11 @@
 package cluster
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,6 +71,16 @@ func (m *member) restart(t *testing.T, st store.Store) *member {
 	})
 }
 
+// clusterSecret is the secret the members of one test share. A port that one of
+// them gives up may go to a member of another test, and with the same secret
+// that one would follow the leader still calling there.
+func clusterSecret(t *testing.T) []byte {
+	t.Helper()
+	name, _, _ := strings.Cut(t.Name(), "/")
+	sum := sha256.Sum256(fmt.Append(nil, name, os.Getpid()))
+	return sum[:]
+}
+
 func startMember(t *testing.T, id string, opts ...func(*memberOptions)) *member {
 	t.Helper()
 	var o memberOptions
@@ -93,7 +106,7 @@ func startMember(t *testing.T, id string, opts ...func(*memberOptions)) *member 
 	if err != nil {
 		t.Fatalf("build the applier: %v", err)
 	}
-	tr, _ := newTransport(t, secretOf(7), 0)
+	tr, _ := newTransport(t, clusterSecret(t), 0)
 	mux := serve(t, tr)
 	ld := &loads{}
 
