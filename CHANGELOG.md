@@ -115,6 +115,8 @@ public API is unstable and may change without a deprecation period.
   along the PTR that was generated for it, and the reverse zone gets a new serial. The PTR used to be
   gone from the database only: this server answered with it until its next start, and the secondaries
   kept it.
+- Two changes made at the same time to the settings of one zone, or to one record, both last. Each
+  was confirmed, and the later one put back what the earlier one had changed.
 
 #### Web
 

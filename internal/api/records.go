@@ -156,40 +156,44 @@ func (s *Server) UpdateRecord(
 	if err != nil {
 		return nil, err
 	}
-	before, err := s.recordByID(ctx, zone.RecordID(req.RecordId))
-	if err != nil {
-		return nil, err
-	}
-	z, err := s.zoneByID(ctx, before.ZoneID)
-	if err != nil {
-		return nil, err
-	}
-
-	after, err := patchRecord(z, before, *req.Body)
+	rid := zone.RecordID(req.RecordId)
+	rec, err := s.recordByID(ctx, rid)
 	if err != nil {
 		return nil, err
 	}
 
-	meta := s.meta(ctx, "")
-	res, err := s.applier.Apply(ctx, apply.Command{
-		ExpectedSerial: want,
-		ZoneID:         z.ID,
-		Ops: []apply.RecordOp{{
-			Action:   apply.ActionUpdate,
-			RecordID: before.ID,
-			Record:   &after,
-		}},
-		Kind:    journal.KindEdit,
-		Source:  meta.Source,
-		Actor:   meta.Actor,
-		Comment: changed(z, *before, after),
-	})
-	if err != nil {
-		return nil, err
+	// What the client does not name stays as it is by then, as in [Server.UpdateZone].
+	var res *apply.Result
+	if aerr := s.applier.Alone(ctx, rec.ZoneID, func(ctx context.Context) error {
+		before, uerr := s.recordByID(ctx, rid)
+		if uerr != nil {
+			return uerr
+		}
+		z, uerr := s.zoneByID(ctx, before.ZoneID)
+		if uerr != nil {
+			return uerr
+		}
+		after, uerr := patchRecord(z, before, *req.Body)
+		if uerr != nil {
+			return uerr
+		}
+		meta := s.meta(ctx, "")
+		res, uerr = s.applier.Apply(ctx, apply.Command{
+			ExpectedSerial: want,
+			ZoneID:         z.ID,
+			Ops:            []apply.RecordOp{{Action: apply.ActionUpdate, RecordID: rid, Record: &after}},
+			Kind:           journal.KindEdit,
+			Source:         meta.Source,
+			Actor:          meta.Actor,
+			Comment:        changed(z, *before, after),
+		})
+		return uerr
+	}); aerr != nil {
+		return nil, aerr
 	}
 	s.tellSecondaries(res)
 
-	written, err := s.recordWritten(ctx, before.ID, res)
+	written, err := s.recordWritten(ctx, rid, res)
 	if err != nil {
 		return nil, err
 	}

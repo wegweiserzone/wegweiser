@@ -106,8 +106,11 @@ func writingOf(ctx context.Context) *writing {
 func CarriedOut(ctx context.Context, d time.Duration) { writingOf(ctx).spent.Log -= d }
 
 // lockKey takes a key's write lock, and counts the wait for it as waiting in
-// line.
+// line. A context that holds it already takes it no second time.
 func (a *Applier) lockKey(ctx context.Context, key string) func() {
+	if ctx.Value(aloneKey{}) == key {
+		return func() {}
+	}
 	since := time.Now()
 	unlock := a.locks.lock(key)
 	writingOf(ctx).spent.Queue += time.Since(since)

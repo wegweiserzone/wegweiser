@@ -179,6 +179,10 @@ var errPlanned = errors.New("the plan is complete")
 // lock, so that a write made on its behalf does not wait for it again.
 type settledKey struct{}
 
+// aloneKey marks a context that holds the lock of the zone it names, for
+// [Applier.Alone].
+type aloneKey struct{}
+
 // settle readies a write that is about to read the store and plan (D24).
 //
 // On a single node it does nothing: the per-zone locks and the store's own
@@ -259,6 +263,22 @@ func (a *Applier) Exclusive(ctx context.Context, fn func(context.Context) error)
 	a.serial.Lock()
 	defer a.serial.Unlock()
 	return fn(context.WithValue(ctx, settledKey{}, true))
+}
+
+// Alone runs fn with no other change to the zone under way, so that fn can read
+// what it is about to change and decide by that. What it writes to the zone
+// belongs to one change, as long as it goes through the context it is given.
+func (a *Applier) Alone(
+	ctx context.Context, zid zone.ZoneID, fn func(context.Context) error,
+) error {
+	ctx, done, err := a.settle(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+	unlock := a.lockKey(ctx, string(zid))
+	defer unlock()
+	return fn(context.WithValue(ctx, aloneKey{}, string(zid)))
 }
 
 // Apply carries out a command: a plan, and then that plan applied.

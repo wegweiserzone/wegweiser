@@ -185,18 +185,25 @@ func (s *Server) UpdateZone(
 	if err != nil {
 		return nil, err
 	}
-	z, err := s.zoneByID(ctx, zone.ZoneID(req.ZoneId))
-	if err != nil {
-		return nil, err
-	}
-	if perr := patchZone(z, *req.Body); perr != nil {
-		return nil, perr
-	}
-
 	meta := s.meta(ctx, "update zone")
 	meta.ExpectedSerial = want
-	res, err := s.applier.UpdateZone(ctx, z, meta)
-	if err != nil {
+
+	// A client names the settings it changes. The others stay as they are by
+	// then, so they are read with no other change in between.
+	var z *zone.Zone
+	var res *apply.Result
+	zid := zone.ZoneID(req.ZoneId)
+	if err := s.applier.Alone(ctx, zid, func(ctx context.Context) error {
+		var zerr error
+		if z, zerr = s.zoneByID(ctx, zid); zerr != nil {
+			return zerr
+		}
+		if perr := patchZone(z, *req.Body); perr != nil {
+			return perr
+		}
+		res, zerr = s.applier.UpdateZone(ctx, z, meta)
+		return zerr
+	}); err != nil {
 		return nil, err
 	}
 	s.tellSecondaries(res)
