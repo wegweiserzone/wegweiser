@@ -68,6 +68,10 @@ public API is unstable and may change without a deprecation period.
 - In a cluster whose members advertise host names, the others reach the leader under its name. The leader
   handed them the address its own machine looked up, which on Debian is `127.0.1.1`, and writes sent to
   another member then failed.
+- A server that joins a cluster as a voter, and is stopped or cut off before it has its vote, gets it on
+  the next start with the same `--join`. It stayed without one, and the cluster had a voter fewer than
+  it was meant to. The same gives a vote to a member that joined as `nonvoter` and is now started with
+  `--join` and the role `voter`, which is the default.
 
 #### CLI
 

@@ -157,6 +157,9 @@ func startMember(
 		// A unit file that keeps the flag is harmless, and restarting a
 		// repaired member with the same line is exactly its rejoin (D44).
 		log.Info("this node is a cluster member already; --join is ignored", "member", port.id)
+		if join.role == string(cluster.RoleVoter) {
+			node.FinishJoin(join.addr)
+		}
 	default:
 		if herr := refuseHeldContent(ctx, st); herr != nil {
 			return nil, errors.Join(herr, node.Close())

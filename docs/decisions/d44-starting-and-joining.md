@@ -85,6 +85,12 @@ adds every new member without a vote. The node waits until the log has reached i
 again, and only that second request makes it a voter. A node nobody can reach stays a
 non-voter and costs the cluster nothing.
 
+A node that is stopped between the two is a member without a vote, and the flag is past
+joining on its next start. So it makes the second request then, where the flag asks for a
+voter: in the background and again every half minute, since a restart must not wait for a
+leader. A member that joined without a vote and is started with `--role voter` later gets one
+the same way.
+
 Before the first of the two steps the leader looks at who asks. It refuses a name that is
 listed at another address, because Raft would take the newcomer for that member and move it
 there. It refuses an address without a host, and it asks at the given one who answers: two

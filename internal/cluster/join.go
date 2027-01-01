@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/netip"
 	"time"
+
+	"github.com/hashicorp/raft"
 )
 
 // Role is what a node joins as (docs/decisions/d25-cluster-shape.md).
@@ -123,7 +125,67 @@ const logWait = time.Minute
 // reached it, so that a node the leader cannot reach never counts towards
 // quorum (docs/decisions/d44-starting-and-joining.md, where it stands).
 func (n *Node) Join(ctx context.Context, addr string, role Role) error {
-	req := JoinRequest{ID: string(n.id), Address: string(n.addr), Role: role}
+	return n.join(ctx, addr, JoinRequest{ID: string(n.id), Address: string(n.addr), Role: role})
+}
+
+// voteRetry is how long a member waits before it asks for its vote again.
+const voteRetry = 30 * time.Second
+
+// FinishJoin asks for the vote of a voter whose join was cut off after the
+// first of its two steps, and does nothing on a member that has one. It returns
+// at once and goes on asking while the member runs: a restart does not wait for
+// a leader, and addr may be a member that is gone by now.
+func (n *Node) FinishJoin(addr string) {
+	if n.votes() {
+		return
+	}
+	n.log.Info("this member has no vote yet and asks for it", "member", string(n.id))
+	n.wg.Go(func() {
+		for {
+			err := n.askForVote(addr)
+			if err == nil {
+				n.log.Info("this member has its vote", "member", string(n.id))
+				return
+			}
+			if n.ctx.Err() != nil || n.Left() != nil {
+				return
+			}
+			n.log.Warn("this member is still without a vote and asks again", "reason", err.Error())
+			select {
+			case <-n.ctx.Done():
+				return
+			case <-time.After(voteRetry):
+			}
+		}
+	})
+}
+
+func (n *Node) askForVote(addr string) error {
+	if err := n.awaitLog(n.ctx, 0); err != nil {
+		return err
+	}
+	if n.votes() { // what the log held that this member had not seen
+		return nil
+	}
+	if _, leader := n.Leader(); leader != "" {
+		addr = leader
+	}
+	return n.join(n.ctx, addr,
+		JoinRequest{ID: string(n.id), Address: string(n.addr), Role: RoleVoter, HoldsLog: true})
+}
+
+// votes reports whether this member's copy of the configuration counts it as a
+// voter.
+func (n *Node) votes() bool {
+	for _, srv := range n.raft.GetConfiguration().Configuration().Servers {
+		if srv.ID == n.id {
+			return srv.Suffrage == raft.Voter
+		}
+	}
+	return false
+}
+
+func (n *Node) join(ctx context.Context, addr string, req JoinRequest) error {
 	if err := req.check(); err != nil {
 		return err
 	}
@@ -160,7 +222,8 @@ func (n *Node) Join(ctx context.Context, addr string, role Role) error {
 //
 // The store's own index is asked as well as Raft's, because Raft counts an
 // entry as applied once it is handed over rather than once it is written, and
-// a restored log snapshot is what moves the store's.
+// a restored log snapshot is what moves the store's. That snapshot can be older
+// than this node's addition, which is then in an entry after it.
 func (n *Node) awaitLog(ctx context.Context, want uint64) error {
 	ctx, cancel := context.WithTimeout(ctx, logWait)
 	defer cancel()
@@ -175,7 +238,7 @@ func (n *Node) awaitLog(ctx context.Context, want uint64) error {
 			return err
 		}
 		committed := n.raft.CommitIndex()
-		if held > 0 && held >= want && committed > 0 && n.raft.AppliedIndex() >= committed {
+		if held > 0 && held >= want && committed > 0 && n.raft.AppliedIndex() >= committed && !n.removed() {
 			return nil
 		}
 		select {
@@ -197,6 +260,8 @@ func askToJoin(ctx context.Context, t *Transport, addr string, req JoinRequest) 
 		return joinReply{}, err
 	}
 	defer func() { err = errors.Join(err, closeQuietly(conn)) }()
+	// So that a node that is stopped does not wait for the answer.
+	defer context.AfterFunc(ctx, func() { conn.Close() })()
 	if deadline, ok := ctx.Deadline(); ok {
 		if derr := conn.SetDeadline(deadline); derr != nil {
 			return joinReply{}, derr

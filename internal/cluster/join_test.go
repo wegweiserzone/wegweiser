@@ -71,6 +71,86 @@ func TestAVoterNobodyCanReachLeavesTheQuorumAlone(t *testing.T) {
 	holds(t, a, 1)
 }
 
+// hungUpOn is a member that reports nothing when another one ends the connection
+// it is being answered on, which a test that stops does.
+func hungUpOn(o *memberOptions) { o.onError = func(error) {} }
+
+// A node can be stopped between the two requests a voter makes. It is a member
+// from the first one on, so its next start does not join again.
+func TestAVoterCutOffBetweenTheTwoStepsStillGetsItsVote(t *testing.T) {
+	t.Parallel()
+	a := startAlone(t, "a", hungUpOn) // the vote is there before its answer is
+	b := startMember(t, "b")
+	propose(t, a, "example.com.")
+	reply, err := askToJoin(t.Context(), b.tr, a.addr, JoinRequest{ID: "b", Address: b.addr, Role: RoleVoter})
+	if err != nil || !reply.Staged {
+		t.Fatalf("the first request = %+v, %v; want b staged", reply, err)
+	}
+	holds(t, b, 1)
+
+	b.node.FinishJoin(unreachable(t))
+	waitFor(t, "b to have its vote", func() bool { s, _ := suffrageOf(t, a, "b"); return s == raft.Voter })
+}
+
+// A node that starts from a log snapshot older than its addition is listed
+// nowhere until the next entry arrives, which looks like having been removed.
+func TestAMemberAsksForItsVoteOnceItIsListed(t *testing.T) {
+	t.Parallel()
+	a := startAlone(t, "a", hungUpOn) // the vote is there before its answer is
+	b := startMember(t, "b")
+	propose(t, a, "example.com.")
+	if err := b.node.Join(t.Context(), a.addr, RoleNonvoter); err != nil {
+		t.Fatalf("Join: %v", err)
+	}
+	// Raft tells a member once that it was taken out, and does not repeat it.
+	waitFor(t, "b to learn that it was taken out", func() bool {
+		if err := a.node.Remove("b"); err != nil {
+			t.Fatalf("Remove: %v", err)
+		}
+		time.Sleep(200 * time.Millisecond)
+		if b.node.removed() {
+			return true
+		}
+		if err := a.node.AddNonvoter("b", b.addr); err != nil {
+			t.Fatalf("AddNonvoter: %v", err)
+		}
+		return false
+	})
+
+	b.node.FinishJoin(a.addr)
+	time.Sleep(200 * time.Millisecond)
+	if _, ok := suffrageOf(t, a, "b"); ok {
+		t.Error("b asked for a vote while no member lists it")
+	}
+	if err := a.node.AddNonvoter("b", b.addr); err != nil {
+		t.Fatalf("AddNonvoter: %v", err)
+	}
+	waitFor(t, "b to have its vote", func() bool { s, _ := suffrageOf(t, a, "b"); return s == raft.Voter })
+}
+
+// Stopping does not wait for an answer that nobody gives.
+func TestAMemberThatIsStoppedStopsAskingToJoin(t *testing.T) {
+	t.Parallel()
+	a := startAlone(t, "a", hungUpOn)
+	a.node.admitting.Lock()
+	defer a.node.admitting.Unlock()
+	b := startMember(t, "b")
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- b.node.Join(ctx, a.addr, RoleVoter) }()
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("Join returned without an error, and nobody answered it")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("Join still waits for its answer five seconds after it was told to stop")
+	}
+}
+
 // D44: a member that does not lead names the one that does, and the node
 // asks again there.
 func TestAskingAFollowerIsSentToTheLeader(t *testing.T) {
