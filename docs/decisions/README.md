@@ -100,6 +100,7 @@ before it gets a commit; see [CONTRIBUTING.md](../../CONTRIBUTING.md). Keep one 
 | **D70** | [The journal says what was served](d70-the-journal-says-what-was-served.md) |
 | **D71** | [Under load is a full receive buffer](d71-under-load-is-a-full-receive-buffer.md) |
 | **D72** | [A confirmed change is on the disk](d72-a-confirmed-change-is-on-the-disk.md) |
+| **D73** | [A probe waits five seconds after a notification](d73-a-probe-waits-after-a-notification.md) |
 
 D18 through D28 were written as architecture decision records in a directory of their own.
 They are the same kind of document and were folded into one series, keeping the dates they
@@ -113,7 +114,3 @@ is not an extension of D5, whose subject is unrelated to it.
 - **Wire-format response caching** for hot RRsets is an obvious optimisation and is
   deliberately not designed yet. It only earns its complexity if the allocation target in D12
   turns out unreachable without it.
-- **How long a probe waits after a notification finishes.** D36 made a pair due the moment
-  its notification was answered, and a real secondary answers before it has fetched, so the
-  first reading after every change says `behind` when it means "not yet". The record says
-  what is wrong with it; what the wait should be derived from is open.

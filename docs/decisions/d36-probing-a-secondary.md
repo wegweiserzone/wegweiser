@@ -1,6 +1,7 @@
 # D36 — A secondary is asked for its serial after it is notified, not on a sweep
 
 - Decided: 2026-09-02
+- Amended by: [D73](d73-a-probe-waits-after-a-notification.md)
 
 ## Context
 
@@ -99,4 +100,4 @@ before the change. The backoff corrects it at the next ask, so nothing stays wro
 first reading after every change is a `behind` that means only that the transfer had not
 finished yet. That is the noise the rule above exists to prevent, produced by the rule
 itself. What it wants is a short wait after the notification finishes rather than none, and
-what that wait should be derived from is not settled here.
+[D73](d73-a-probe-waits-after-a-notification.md) says how long.
