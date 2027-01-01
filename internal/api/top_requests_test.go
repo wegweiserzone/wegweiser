@@ -96,6 +96,26 @@ func TestTopRequestsSayWhoCalledTheAPI(t *testing.T) {
 	}), http.StatusForbidden, nil)
 }
 
+// A method is whatever the client sent, up to a megabyte of it, and no
+// credential is needed to send one. So it is not kept as sent.
+func TestAMethodNobodyDefinedIsNotKept(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	for i := range 3 {
+		h.do("X"+strings.Repeat("Y", i), "/zones", nil, func(r *http.Request) { r.Header.Del("Authorization") })
+	}
+	h.do(http.MethodDelete, "/zones", nil)
+
+	var got gen.TopRequests
+	h.decode(h.do(http.MethodGet, "/requests/top?limit=100", nil), http.StatusOK, &got)
+	if r := routeIn(&got, "other", "unmatched"); r.Count != 3 || len(got.Routes) != 2 {
+		t.Errorf("routes %+v, want the three made-up methods in one row", got.Routes)
+	}
+	if r := routeIn(&got, http.MethodDelete, "unmatched"); r.Count != 1 {
+		t.Errorf("routes %+v, want a method that exists kept as sent", got.Routes)
+	}
+}
+
 // A program talks to one member and somebody guesses at another, so the lists
 // are the whole cluster's, and a forwarded write is in them once.
 func TestTopRequestsAreTheClustersSum(t *testing.T) {

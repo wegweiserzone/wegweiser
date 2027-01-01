@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,6 +33,14 @@ func noteCaller(ctx context.Context, sub *subject) {
 	}
 }
 
+// knownMethods are the ones counted by name. A client may send any other, up to
+// a megabyte long and without a credential, and what is counted is kept for a
+// day.
+var knownMethods = []string{
+	http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete,
+	http.MethodConnect, http.MethodOptions, http.MethodTrace,
+}
+
 // observe counts and times every request the API's own listener answers,
 // under the route pattern it matches (D59), and who called it (D63).
 //
@@ -59,6 +68,10 @@ func (s *Server) observe(routes *chi.Mux) http.Handler {
 		if rctx := chi.NewRouteContext(); routes.Match(rctx, r.Method, path) {
 			route = rctx.RoutePattern()
 		}
+		method := r.Method
+		if !slices.Contains(knownMethods, method) {
+			method = "other"
+		}
 		code := ww.Status()
 		if code == 0 {
 			code = http.StatusOK
@@ -66,7 +79,7 @@ func (s *Server) observe(routes *chi.Mux) http.Handler {
 		streaming := strings.HasPrefix(ww.Header().Get("Content-Type"), "text/event-stream")
 		s.metrics.ObserveAPI(route, code, took, streaming)
 		s.activity.Observe(activity.Request{
-			At: s.now(), Route: activity.Route{Method: r.Method, Path: strings.TrimPrefix(route, basePath)},
+			At: s.now(), Route: activity.Route{Method: method, Path: strings.TrimPrefix(route, basePath)},
 			Caller: *from, Code: code, Took: took, Stream: streaming,
 			Spent: spentIn(ww.Header()),
 		})

@@ -97,6 +97,8 @@ public API is unstable and may change without a deprecation period.
   colons in it or an `OPENPGPKEY` that is not base64. It was accepted, and then questions for it got
   no answer and transfers of the zone broke off. A record like that from before has to be corrected
   or deleted.
+- Requests with an unknown HTTP method are counted together, as `other`. Counting each by itself let
+  the memory of the server grow without anybody signing in.
 
 #### Web
 
