@@ -311,7 +311,7 @@ func ephemeralPort(addr string) bool {
 // being the bottleneck at the rate D12 asks for, and gives each reader its own
 // socket buffer.
 func (s *Server) bind() error {
-	lc := net.ListenConfig{Control: reusePort}
+	lc := net.ListenConfig{Control: datagramOptions}
 	addr := s.cfg.Addr
 
 	for range s.cfg.UDPSockets {
@@ -345,17 +345,51 @@ func (s *Server) bind() error {
 	return nil
 }
 
-// reusePort sets SO_REUSEPORT before the socket is bound, which is the only
-// moment the option can be set.
-func reusePort(_, _ string, c syscall.RawConn) error {
+// datagramOptions sets SO_REUSEPORT before the socket is bound, which is the only
+// moment that option can be set, and asks for the address each datagram was sent
+// to. An IPv6 socket that takes IPv4 as well says both the same way.
+func datagramOptions(network, _ string, c syscall.RawConn) error {
+	level, sentTo := unix.IPPROTO_IPV6, unix.IPV6_RECVPKTINFO
+	if network == "udp4" {
+		level, sentTo = unix.IPPROTO_IP, unix.IP_PKTINFO
+	}
 	var setErr error
 	err := c.Control(func(fd uintptr) {
-		setErr = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_REUSEPORT, 1)
+		setErr = errors.Join(
+			unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_REUSEPORT, 1),
+			unix.SetsockoptInt(int(fd), level, sentTo, 1))
 	})
 	if err != nil {
 		return err
 	}
 	return setErr
+}
+
+// answerFrom turns what the kernel said about where a datagram was sent to into
+// what it is to send the answer from, in place. Left to itself it picks the
+// address its routes prefer, and a resolver drops an answer from any other than
+// the one it asked (RFC 2181 §4.1).
+//
+// Which interface the answer leaves by is still up to the routes, except from a
+// link-local address, which means nothing without one.
+func answerFrom(oob []byte) []byte {
+	if len(oob) < unix.SizeofCmsghdr {
+		return nil // the kernel said nothing, and what reads it below needs a header
+	}
+	h, data, _, err := unix.ParseOneSocketControlMessage(oob)
+	switch {
+	case err != nil:
+		return nil
+	case h.Level == unix.IPPROTO_IPV6 && h.Type == unix.IPV6_PKTINFO && len(data) == unix.SizeofInet6Pktinfo:
+		if !netip.AddrFrom16([16]byte(data)).IsLinkLocalUnicast() {
+			clear(data[16:])
+		}
+	case h.Level == unix.IPPROTO_IP && h.Type == unix.IP_PKTINFO && len(data) == unix.SizeofInet4Pktinfo:
+		clear(data[:4])
+	default:
+		return nil
+	}
+	return oob
 }
 
 // Shutdown stops the server and waits for the queries in flight, or for ctx to
@@ -441,10 +475,11 @@ func (s *Server) readUDP(conn *net.UDPConn, meter *loadMeter) {
 	r.load = meter
 	in := make([]byte, maxUDPQuery)
 	out := make([]byte, r.limits.MaxUDPResponse)
+	oob := make([]byte, unix.CmsgSpace(unix.SizeofInet6Pktinfo))
 
 	failing := false
 	for {
-		n, from, err := conn.ReadFromUDPAddrPort(in)
+		n, oobn, _, from, err := conn.ReadMsgUDPAddrPort(in, oob)
 		if err != nil {
 			if s.closing.Load() || errors.Is(err, net.ErrClosed) {
 				return
@@ -464,13 +499,13 @@ func (s *Server) readUDP(conn *net.UDPConn, meter *loadMeter) {
 		}
 		failing = false
 
-		s.answerDatagram(conn, r, in[:n], out, from)
+		s.answerDatagram(conn, r, in[:n], out, answerFrom(oob[:oobn]), from)
 	}
 }
 
 // answerDatagram answers one query, or drops it where §2.2 says to drop it.
 func (s *Server) answerDatagram(
-	conn *net.UDPConn, r *Responder, query, out []byte, from netip.AddrPort,
+	conn *net.UDPConn, r *Responder, query, out, source []byte, from netip.AddrPort,
 ) {
 	start := s.startedAt()
 
@@ -486,7 +521,7 @@ func (s *Server) answerDatagram(
 		return
 	}
 	sent := len(packed)
-	if _, err := conn.WriteToUDPAddrPort(packed, from); err != nil {
+	if _, _, err := conn.WriteMsgUDPAddrPort(packed, source, from); err != nil {
 		if !s.closing.Load() {
 			s.report(fmt.Errorf("write a response to %s: %w", from, err))
 		}

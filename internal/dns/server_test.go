@@ -1,6 +1,7 @@
 package dns
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -15,8 +16,10 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 
 	wire "github.com/miekg/dns"
+	"golang.org/x/sys/unix"
 
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
@@ -203,6 +206,80 @@ func TestServerOneAddress(t *testing.T) {
 		if got := parse(t, askUDP(t, want, packQuery(t, "www.example.com.", zone.TypeA))); len(got.Answer) != 2 {
 			t.Fatalf("the answer holds %d records, want 2", len(got.Answer))
 		}
+	}
+}
+
+// An answer comes from the address the query was sent to (RFC 2181 §4.1). The
+// kernel would send one to 127.0.0.1 from there as well, whichever of the
+// host's addresses had been asked, and the client takes it for somebody else's.
+func TestServerAnswersFromTheAddressItWasAskedAt(t *testing.T) {
+	t.Parallel()
+	query := packQuery(t, "www.example.com.", zone.TypeA)
+
+	t.Run("on every address", func(t *testing.T) {
+		t.Parallel()
+		s := startServer(t, resolveFixture(t), Config{Addr: ":0"})
+		_, port, err := net.SplitHostPort(s.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, host := range []string{"127.0.0.1", "127.0.0.2", "::1"} {
+			if askUDP(t, net.JoinHostPort(host, port), query) == nil {
+				t.Errorf("no answer from %s", host)
+			}
+		}
+	})
+
+	// What ":53" is on a machine without IPv6.
+	t.Run("on every IPv4 address", func(t *testing.T) {
+		t.Parallel()
+		pc, err := (&net.ListenConfig{Control: datagramOptions}).ListenPacket(t.Context(), "udp4", "0.0.0.0:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn, ok := pc.(*net.UDPConn)
+		if !ok {
+			t.Fatalf("got a %T", pc)
+		}
+		s := NewServer(Config{OnError: func(err error) { t.Errorf("the server reported a fault: %v", err) }})
+		s.SetSnapshot(resolveFixture(t))
+		s.wg.Add(1)
+		go s.readUDP(conn, nil)
+		t.Cleanup(func() {
+			conn.Close()
+			s.wg.Wait()
+		})
+		_, port, err := net.SplitHostPort(conn.LocalAddr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if askUDP(t, net.JoinHostPort("127.0.0.2", port), query) == nil {
+			t.Error("no answer from 127.0.0.2")
+		}
+	})
+}
+
+// A link-local address means nothing without its interface, and any other is
+// answered over whichever interface the routes say.
+func TestAnswerFromKeepsTheInterfaceOfALinkLocalAddress(t *testing.T) {
+	t.Parallel()
+	for addr, want := range map[string]byte{"fe80::1": 7, "2001:db8::1": 0, "::ffff:192.0.2.1": 0} {
+		oob := make([]byte, unix.CmsgSpace(unix.SizeofInet6Pktinfo))
+		h := (*unix.Cmsghdr)(unsafe.Pointer(&oob[0]))
+		h.Level, h.Type = unix.IPPROTO_IPV6, unix.IPV6_PKTINFO
+		h.SetLen(unix.CmsgLen(unix.SizeofInet6Pktinfo))
+		data := oob[unix.CmsgLen(0):]
+		ip := netip.MustParseAddr(addr).As16()
+		copy(data, ip[:])
+		data[16] = 7
+
+		got := answerFrom(oob)
+		if got == nil || !bytes.Equal(got[unix.CmsgLen(0):][:16], ip[:]) || got[unix.CmsgLen(16)] != want {
+			t.Errorf("%s: %v, want the address kept and interface %d", addr, got, want)
+		}
+	}
+	if got := answerFrom(nil); got != nil {
+		t.Errorf("answerFrom(nil) = %v, want the kernel left to choose", got)
 	}
 }
 

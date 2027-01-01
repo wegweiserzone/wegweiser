@@ -8,7 +8,13 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+#### Server and API
+
+- A server that listens on every address, as with `:53`, answers a query over UDP from the address the
+  query was sent to. On a host with several addresses of one family, such as one that keepalived gives
+  an address to, the answer could come from another of them, and the client dropped it.
 
 ## [0.18.0] - 2027-01-01
 
