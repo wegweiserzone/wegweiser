@@ -657,7 +657,9 @@ type Following struct {
 // a node in no cluster, and on a member that has stopped or left, whose
 // silence is expected rather than a fault.
 func (n *Node) Following() (Following, bool) {
-	if !n.Replicating() || n.raft.State() == raft.Shutdown || n.Left() != nil {
+	// Raft's own state is not enough: a follower about to settle on another leader
+	// may write that over the one it was stopped with.
+	if n.ctx.Err() != nil || !n.Replicating() || n.raft.State() == raft.Shutdown || n.Left() != nil {
 		return Following{}, false
 	}
 	var f Following
