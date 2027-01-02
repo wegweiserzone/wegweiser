@@ -218,10 +218,10 @@ func runZoneExport(ctx context.Context, opts *options, f *clientFlags, name stri
 
 	return opts.Printer().Print(
 		zoneExported{Zone: z.Name, Content: string(resp.Body)},
-		func(w io.Writer) error {
+		func(io.Writer) error {
 			// The file itself, unchanged: this is the one command whose output
 			// is meant to be read by another server rather than by a person.
-			_, werr := w.Write(resp.Body)
+			_, werr := opts.Printer().Out().Write(resp.Body)
 			return werr
 		})
 }

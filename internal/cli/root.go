@@ -161,7 +161,7 @@ func Execute(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return ExitCancelled
 
 	default:
-		fmt.Fprintf(stderr, "weg: %v\n", err)
+		fmt.Fprintf(stderr, "weg: %s\n", output.Clean(err.Error()))
 
 		var ue usageError
 		if errors.As(err, &ue) {

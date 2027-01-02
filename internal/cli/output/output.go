@@ -110,10 +110,37 @@ func (p *Printer) Paint(c Color, s string) string {
 	return "\x1b[" + string(c) + "m" + s + "\x1b[0m"
 }
 
-var painted = regexp.MustCompile("\x1b\\[\\d+m")
+// control matches what would act on a terminal instead of being shown by it,
+// with the sequences [Printer.Paint] writes as a match of their own.
+var (
+	control = regexp.MustCompile("\x1b\\[(?:0|1|2|31|32|33)m|[\x00-\x08\x0b-\x1f\x7f-\u009f]")
+	painted = regexp.MustCompile("\x1b\\[\\d+m")
+)
+
+// Clean puts a mark in the place of every control character but a tab and a
+// line break. A comment or a token's name is written by somebody else, and
+// could otherwise move the cursor, or paint over what stands before it.
+func Clean(s string) string { return clean(s, false) }
+
+func clean(s string, colours bool) string {
+	return control.ReplaceAllStringFunc(strings.ReplaceAll(s, "\r\n", "\n"), func(found string) string {
+		if colours && len(found) > 2 {
+			return found
+		}
+		return "\uFFFD"
+	})
+}
 
 // Width is how many characters s takes on a terminal, colours left out.
 func Width(s string) int { return utf8.RuneCountInString(painted.ReplaceAllString(s, "")) }
+
+// cleaner writes text through [Clean], and lets a Printer's colours pass.
+type cleaner struct{ p *Printer }
+
+func (c cleaner) Write(b []byte) (int, error) {
+	_, err := io.WriteString(c.p.out, clean(string(b), c.p.color))
+	return len(b), err
+}
 
 // Out returns the writer results are printed to.
 func (p *Printer) Out() io.Writer { return p.out }
@@ -149,10 +176,10 @@ func (p *Printer) Print(v any, text func(w io.Writer) error) error {
 
 	case FormatText:
 		if text == nil {
-			_, err := fmt.Fprintln(p.out, v)
+			_, err := fmt.Fprintln(cleaner{p}, v)
 			return err
 		}
-		return text(p.out)
+		return text(cleaner{p})
 
 	default:
 		return fmt.Errorf("%w: %q", ErrUnknownFormat, p.format)

@@ -54,6 +54,8 @@ public API is unstable and may change without a deprecation period.
 
 #### CLI
 
+- Control characters in comments, names of tokens and the like are shown as `�`. They reached the
+  terminal, and could move the cursor or paint over other lines. `weg zone export` writes the file as it is.
 - `weg record delete` and the other commands that name a record refuse empty DATA, as from a variable
   that is not set. It was read as left out, and the only record of that name and type was deleted.
 - `weg record delete` deletes nothing when the record was changed while its question was open.

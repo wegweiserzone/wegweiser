@@ -168,3 +168,36 @@ func TestColorEnabled(t *testing.T) {
 		})
 	}
 }
+
+// What somebody else wrote is shown, and does nothing to the terminal. The
+// colours a command paints with are let through where there are any.
+func TestPrintShowsControlCharacters(t *testing.T) {
+	const foreign = "a\x1b]0;owned\x07b\x1b[2Jc\u009bd\re\n\tf\r\n"
+	const shown = "a\uFFFD]0;owned\uFFFDb\uFFFD[2Jc\uFFFDd\uFFFDe\n\tf\n"
+
+	for _, colours := range []bool{true, false} {
+		if colours {
+			t.Setenv("CLICOLOR_FORCE", "1")
+		} else {
+			t.Setenv("CLICOLOR_FORCE", "0")
+		}
+		var out bytes.Buffer
+		p := output.New(&out, io.Discard, output.FormatText)
+		err := p.Print(nil, func(w io.Writer) error {
+			n, werr := io.WriteString(w, p.Paint(output.ColorRed, "red")+foreign)
+			if want := len(p.Paint(output.ColorRed, "red") + foreign); n != want {
+				t.Errorf("wrote %d octets, want %d", n, want)
+			}
+			return werr
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := out.String(), p.Paint(output.ColorRed, "red")+shown; got != want {
+			t.Errorf("colours %v: printed %q, want %q", colours, got, want)
+		}
+	}
+	if got := output.Clean("\x1b[31mred" + foreign); got != "\uFFFDred"+shown {
+		t.Errorf("Clean = %q", got)
+	}
+}

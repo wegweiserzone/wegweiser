@@ -591,7 +591,7 @@ func confirm(opts *options, action string) error {
 
 	// If the question cannot be written, the read below will not get an
 	// answer either, and that is where it is reported.
-	fmt.Fprintf(opts.stderr, "%s? [y/N] ", action)
+	fmt.Fprintf(opts.stderr, "%s? [y/N] ", output.Clean(action))
 
 	line, err := bufio.NewReader(in).ReadString('\n')
 	if err != nil && line == "" {
