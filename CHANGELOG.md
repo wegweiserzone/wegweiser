@@ -8,6 +8,10 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.19.0] - 2027-01-02
+
 ### Upgrading
 
 - The API refuses a request body with a field the operation does not have. It used to ignore one, so a
@@ -2201,7 +2205,8 @@ public API is unstable and may change without a deprecation period.
 - Reverse automation is on for an applier that was never told either way. As a plain `bool`
   its zero value switched the headline feature off; it is a `*bool` now, nil meaning on.
 
-[Unreleased]: https://github.com/wegweiserzone/wegweiser/compare/v0.18.1...HEAD
+[Unreleased]: https://github.com/wegweiserzone/wegweiser/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/wegweiserzone/wegweiser/releases/tag/v0.19.0
 [0.18.1]: https://github.com/wegweiserzone/wegweiser/releases/tag/v0.18.1
 [0.18.0]: https://github.com/wegweiserzone/wegweiser/releases/tag/v0.18.0
 [0.17.0]: https://github.com/wegweiserzone/wegweiser/releases/tag/v0.17.0
