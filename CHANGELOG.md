@@ -89,6 +89,7 @@ public API is unstable and may change without a deprecation period.
 - Ctrl+K and the other keys do nothing while a dialog is open. The command palette opened behind it, and
   Enter ran its first command.
 - Ask and History follow a link or a command that leads to the page they are already on.
+- "Did you mean" leads to a zone with a slash in its name, such as `0/26.2.0.192.in-addr.arpa`.
 
 ## [0.18.1] - 2027-01-02
 

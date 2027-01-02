@@ -21,7 +21,7 @@
       There is no zone <span class="num text-ink">{page.error.zone}</span> on this server.
       {#if page.error.nearest}
         Did you mean
-        <a href="/zones/{page.error.nearest}" class="num text-signal hover:underline"
+        <a href="/zones/{encodeURIComponent(page.error.nearest)}" class="num text-signal hover:underline"
           >{page.error.nearest}</a
         >?
       {/if}

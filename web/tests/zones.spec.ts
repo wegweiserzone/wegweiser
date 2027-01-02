@@ -138,6 +138,15 @@ test("a zone name with a slip in it offers the one it meant", async ({ page, ser
   await expect(page).toHaveURL(/\/zones\/typo\.example\.$/);
 });
 
+test("the one it meant may have a slash in its name", async ({ page, server }) => {
+  await seed(server, "POST", "/zones", { name: "0/26.2.0.192.in-addr.arpa" });
+  await signIn(page, server);
+  await page.goto(`${server.url}/zones/${encodeURIComponent("0/27.2.0.192.in-addr.arpa.")}`);
+
+  await page.getByRole("link", { name: "0/26.2.0.192.in-addr.arpa." }).click();
+  await expect(page.getByRole("button", { name: "+ New record" })).toBeVisible();
+});
+
 // Working out that 192.168.0.0/16 is 168.192.in-addr.arpa. by hand is the
 // first thing that sends somebody to a manual.
 test("a network becomes the reverse zone that answers for it", async ({ page, server }) => {
