@@ -119,3 +119,16 @@ func TestASlotIsBounded(t *testing.T) {
 		t.Errorf("the finished slot holds %d addresses, want %d", n, keptKeys)
 	}
 }
+
+// A machine may start with its clock a month ahead and have it put right.
+func TestACallerOfAClockThatWasAheadIsForgotten(t *testing.T) {
+	t.Parallel()
+	ta, now := clocked()
+	right := *now
+	*now = right.AddDate(0, 1, 0)
+	ta.Observe(Request{At: *now, Route: Route{"GET", "/zones"}, Caller: Caller{"then", ViaWeg}, Code: 200})
+	*now = right
+	if top := view(t, ta, "24h", 10); len(top.Callers) != 0 {
+		t.Errorf("callers %+v, want nobody", top.Callers)
+	}
+}

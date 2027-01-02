@@ -302,11 +302,13 @@ func (t *Tally) current() *slot {
 	return s
 }
 
-// expire drops the slots that ended a day ago. The bound on their number is
-// for a clock that jumps, which could otherwise start any number of them.
+// expire drops the slots that ended a day ago, and those of a clock that was
+// ahead and has been put right: they would stay until that day came and went.
+// The bound on their number is for a clock that jumps, which could otherwise
+// start any number of them.
 func (t *Tally) expire(now time.Time) {
 	t.slots = slices.DeleteFunc(t.slots, func(s *slot) bool {
-		return !s.start.Add(slotLength).After(now.Add(-keepFor))
+		return !s.start.Add(slotLength).After(now.Add(-keepFor)) || s.start.After(now.Add(slotLength))
 	})
 	if over := len(t.slots) - int(keepFor/slotLength); over > 0 {
 		t.slots = slices.Delete(t.slots, 0, over)

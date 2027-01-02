@@ -47,6 +47,8 @@ public API is unstable and may change without a deprecation period.
   long line could keep the server busy for minutes, and a file of a few kilobytes fill its memory.
 - The live view stays at the 200 queries a second it is meant to show. In the first second of a flood it
   sent several times that, and in the first second after one it left out most of a few queries.
+- Who asked and who called the API is forgotten after a day on a server whose clock was ahead when it
+  started and was then put right. It was kept until a day after the wrong time had come.
 
 ## [0.18.1] - 2027-01-02
 

@@ -302,3 +302,17 @@ func BenchmarkCount(b *testing.B) {
 		ta.count(batch, sampleRate)
 	}
 }
+
+// A machine may start with its clock a month ahead and have it put right.
+func TestAClientOfAClockThatWasAheadIsForgotten(t *testing.T) {
+	t.Parallel()
+	ta, c := tally(t)
+	right := c.at
+	c.at = right.AddDate(0, 1, 0)
+	ta.count([]dns.Event{asked("192.0.2.77", "www.example.com.", 0)}, 1)
+	c.at = right
+	ta.count([]dns.Event{asked("192.0.2.1", "www.example.com.", 0)}, 1)
+	if top := view(t, ta, "24h", 10); len(top.Clients) != 1 || top.Clients[0].Key != "192.0.2.1" {
+		t.Errorf("clients %+v, want the one of today", top.Clients)
+	}
+}
