@@ -242,6 +242,52 @@ test("a long listing pages", async ({ page, server }) => {
   await expect(page.getByRole("button", { name: "Previous" })).toBeEnabled();
 });
 
+// A change leaves the listing on the page it was made on, and reads it once.
+test("a change stays on its page", async ({ page, server }) => {
+  const zone = await seed(server, "POST", "/zones", { name: "brim.example" });
+  await seed(server, "PUT", `/zones/${zone.id}/rrsets`, {
+    rrsets: Array.from({ length: 251 }, (_, i) => ({
+      name: `host${String(i).padStart(3, "0")}.brim.example.`,
+      type: "TXT",
+      ttl: 300,
+      records: [{ data: `"${i}"` }],
+    })),
+  });
+  await signIn(page, server);
+  await page.goto(at(server.url, "brim.example."));
+  await page.getByRole("button", { name: "Next" }).click();
+  const rows = page.getByRole("button", { name: /^Delete / });
+  await expect(rows).toHaveCount(2);
+
+  const read: string[] = [];
+  page.on("request", (r) => r.url().includes("/records?") && read.push(r.url()));
+  /** settled is the zone read again after a change, which used to start the records over. */
+  const settled = () => page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/zones");
+
+  await page.getByRole("button", { name: "Edit host250.brim.example. TXT" }).click();
+  await page.getByRole("dialog").getByLabel("TTL").fill("600");
+  let zoneRead = settled();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await zoneRead;
+  await page.waitForTimeout(300);
+  await expect(page.getByText("page 2", { exact: true })).toBeVisible();
+  expect(read).toHaveLength(1);
+
+  zoneRead = settled();
+  await rows.first().click();
+  await page.getByRole("button", { name: "Delete record" }).click();
+  await zoneRead;
+  await page.waitForTimeout(300);
+  await expect(page.getByText("page 2", { exact: true })).toBeVisible();
+  await expect(rows).toHaveCount(1);
+  expect(read).toHaveLength(2);
+
+  // The last row of the last page takes the page with it.
+  await rows.first().click();
+  await page.getByRole("button", { name: "Delete record" }).click();
+  await expect(rows).toHaveCount(250);
+});
+
 // A name server inside the zone it serves needs an address in that zone, or a
 // resolver referred to it is told the name does not exist. Nothing else about
 // the zone looks wrong, which is what makes it worth saying out loud.

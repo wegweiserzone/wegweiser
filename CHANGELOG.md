@@ -82,6 +82,11 @@ public API is unstable and may change without a deprecation period.
 - Completion offers values for `--type A` and other ones typed in capitals.
 - `weg setup` keeps the comments of a configuration file that holds nothing else.
 
+#### Web interface
+
+- Changing or deleting a record stays on the page of the listing it was on. It went back to the first
+  one and read the records twice.
+
 ## [0.18.1] - 2027-01-02
 
 ### Fixed

@@ -32,6 +32,8 @@
 
   let { data } = $props();
   const zone = $derived(data.zone);
+  /** A change reads the zone again. It is still the same one, and this says so. */
+  const zoneId = $derived(data.zone.id);
   const writable = $derived(standing.writes.allowed);
 
   /**
@@ -99,6 +101,11 @@
       records = answer.items;
       tag = read;
       nextCursor = answer.nextCursor;
+      // The last row of the last page is gone, and the page with it.
+      if (records.length === 0 && pageIndex > 0) {
+        pageIndex--;
+        return load();
+      }
       // Remember what opens the page after this one, so Next can go there and
       // Previous can come back without re-walking from the start.
       if (answer.nextCursor) cursors[pageIndex + 1] = answer.nextCursor;
@@ -158,7 +165,7 @@
     // is untracked because load reads the paging state and restart writes it:
     // an effect that depends on what it changes re-runs itself for ever, and
     // the table sits on "Reading the records…" while it does.
-    void zone.id;
+    void zoneId;
     untrack(() => {
       restart();
       load();
@@ -176,7 +183,6 @@
       conflicts: result.conflicts ?? [],
       missingZones: result.missingZones ?? [],
     };
-    restart();
     await load();
     await checkGlue();
     // The serial moved, and the strip above shows it.
@@ -289,6 +295,7 @@
       newName = "";
       newData = "";
       newTtl = "";
+      restart();
       await afterWrite(result);
     } catch (err) {
       refused = why(err, "The record could not be added.");
@@ -391,6 +398,7 @@
       removing = null;
       written = null;
       await load();
+      await checkGlue();
       await invalidateAll();
     } catch (err) {
       refused = why(err, "The record could not be deleted.");
