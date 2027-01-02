@@ -287,6 +287,10 @@ func newRootCommand(opts *options) *cobra.Command {
 	cmd.InitDefaultCompletionCmd()
 	if completion, _, err := cmd.Find([]string{"completion"}); err == nil && completion != cmd {
 		completion.Short = "Print the script that lets a shell complete weg's commands"
+		// Without something to run, Cobra prints the help before it looks at a
+		// shell it does not know, and calls that a success.
+		completion.Args = usageArgs(cobra.NoArgs)
+		completion.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
 	}
 
 	return cmd

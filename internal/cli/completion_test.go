@@ -3,6 +3,8 @@ package cli
 import (
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 // complete asks the command tree for suggestions the way a shell does: through
@@ -159,4 +161,19 @@ func TestCompletion(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A group handed a word it does not know fails rather than printing its help.
+func TestEveryGroupRuns(t *testing.T) {
+	t.Parallel()
+	var walk func(*cobra.Command)
+	walk = func(c *cobra.Command) {
+		if c.HasSubCommands() && !c.Runnable() {
+			t.Errorf("%s has nothing to run, so a slip in it ends with 0", c.CommandPath())
+		}
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+	}
+	walk(newRootCommand(&options{}))
 }

@@ -87,6 +87,18 @@ func TestUsageErrors(t *testing.T) {
 			wantErr:  "unknown command",
 		},
 		{
+			name:     "unknown command of a group",
+			args:     []string{"settings", "shwo"},
+			wantCode: cli.ExitUsage,
+			wantErr:  "did you mean weg settings show?",
+		},
+		{
+			name:     "unknown shell to complete for",
+			args:     []string{"completion", "bsh"},
+			wantCode: cli.ExitUsage,
+			wantErr:  "unknown command",
+		},
+		{
 			name:     "unexpected argument to a subcommand",
 			args:     []string{"version", "extra"},
 			wantCode: cli.ExitUsage,

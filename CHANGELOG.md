@@ -66,6 +66,8 @@ public API is unstable and may change without a deprecation period.
 - `weg zone create --ns` with a name server outside the zone no longer advises adding its address to the
   zone, which is refused.
 - A rollback to a state the zone is already in names the serial the zone is at.
+- `weg settings` and `weg completion` end with exit code 2 on a word they do not know, as the other groups
+  do. They printed their help and ended with 0.
 
 ## [0.18.1] - 2027-01-02
 

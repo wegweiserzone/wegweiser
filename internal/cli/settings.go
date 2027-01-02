@@ -44,6 +44,7 @@ func newSettingsCommand(opts *options) *cobra.Command {
 		Args: usageArgs(cobra.NoArgs),
 		Example: "  weg settings show\n" +
 			"  weg settings set --transfer-allow 192.0.2.0/24",
+		RunE: func(c *cobra.Command, _ []string) error { return c.Help() },
 	}
 	f.register(cmd)
 	cmd.AddCommand(newSettingsShowCommand(opts, &f))
