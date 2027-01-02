@@ -279,3 +279,15 @@ func TestKnotTakesANotificationSignedOrNot(t *testing.T) {
 		t.Errorf("an unsigned arrangement was given a rule for a key:\n%s", b.String())
 	}
 }
+
+// BIND takes a slash in a file's name for a directory, and has none there.
+func TestAClasslessZoneIsKeptInAFile(t *testing.T) {
+	t.Parallel()
+	got := render(t, secondary.FormatBIND, secondary.Config{
+		Primary: addrPort(t, "192.0.2.1:53"),
+		Zones:   []zone.Name{name(t, "0/26.2.0.192.in-addr.arpa.")},
+	})
+	if want := `file "/var/lib/named/0_26.2.0.192.in-addr.arpa.zone";`; !strings.Contains(got, want) {
+		t.Errorf("want %s in\n%s", want, got)
+	}
+}

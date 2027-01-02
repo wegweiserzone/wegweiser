@@ -208,9 +208,11 @@ func covers(prefixes []netip.Prefix, a netip.Addr) bool {
 
 // zoneFile is where a secondary keeps its copy of a zone. It is joined with
 // slashes rather than with the separator of whatever is running this, because
-// the path belongs to the machine being configured.
+// the path belongs to the machine being configured. A slash in the name itself,
+// which a classless reverse zone has (RFC 2317 §4), is no directory there.
 func zoneFile(dir string, name zone.Name) string {
-	return strings.TrimSuffix(dir, "/") + "/" + strings.TrimSuffix(name.String(), ".") + ".zone"
+	file := strings.ReplaceAll(strings.TrimSuffix(name.String(), "."), "/", "_")
+	return strings.TrimSuffix(dir, "/") + "/" + file + ".zone"
 }
 
 // algorithm writes a TSIG algorithm the way both programs spell it, which is
