@@ -386,3 +386,26 @@ func TestPickRecord(t *testing.T) {
 		})
 	}
 }
+
+// DATA from a variable that is not set names no record.
+func TestEmptyDataNamesNoRecord(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	mustRun(t, srv, "zone", "create", "example.com")
+	mustRun(t, srv, "record", "add", "example.com", "www", "A", "192.0.2.10")
+	before := mustRun(t, srv, "record", "list", "example.com")
+	for _, args := range [][]string{
+		{"delete", "example.com", "www", "A", "", "--yes"},
+		{"update", "example.com", "www", "A", " ", "--ttl", "60"},
+		{"disable", "example.com", "www", "A", ""},
+		{"detach", "example.com", "www", "A", ""},
+		{"canonical", "example.com", "www", "A", ""},
+	} {
+		if code, _, errOut := run(t, srv, append([]string{"record"}, args...)...); code != ExitUsage || !strings.Contains(errOut, "DATA is empty") {
+			t.Errorf("%v: exit code %d, stderr %q, want it refused", args, code, errOut)
+		}
+	}
+	if after := mustRun(t, srv, "record", "list", "example.com"); after != before {
+		t.Errorf("the zone is now\n%s", after)
+	}
+}

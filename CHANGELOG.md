@@ -52,6 +52,11 @@ public API is unstable and may change without a deprecation period.
 - When a token was last used is no longer lost when the database cannot be written at that moment.
 - A finding that begins in the last seconds before the server stops is kept.
 
+#### CLI
+
+- `weg record delete` and the other commands that name a record refuse empty DATA, as from a variable
+  that is not set. It was read as left out, and the only record of that name and type was deleted.
+
 ## [0.18.1] - 2027-01-02
 
 ### Fixed

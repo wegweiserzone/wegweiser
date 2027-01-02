@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -354,8 +355,11 @@ func newRecordDeleteCommand(opts *options, f *clientFlags) *cobra.Command {
 			"  weg record delete example.com www A 192.0.2.10 --yes",
 
 		RunE: func(c *cobra.Command, args []string) error {
-			return runRecordDelete(c.Context(), opts, f, args[0], args[1],
-				strings.ToUpper(args[2]), strings.Join(args[3:], " "), yes)
+			data, err := heldData(args[3:])
+			if err != nil {
+				return err
+			}
+			return runRecordDelete(c.Context(), opts, f, args[0], args[1], strings.ToUpper(args[2]), data, yes)
 		},
 		ValidArgsFunction: completeRecordArgs(f, true),
 	}
@@ -410,6 +414,17 @@ func runRecordDelete(
 		}
 		return printRemoved(w, deleted.Removed)
 	})
+}
+
+// heldData joins the DATA that says which record is meant. Given and empty is
+// not left out: from a variable that is not set, it would be read as naming
+// whichever record the name has.
+func heldData(args []string) (string, error) {
+	data := strings.Join(args, " ")
+	if len(args) > 0 && strings.TrimSpace(data) == "" {
+		return "", usageError{errors.New("DATA is empty; leave it out to mean the only record of that name and type")}
+	}
+	return data, nil
 }
 
 // resolveRecord finds the one record a name, a type and possibly some data

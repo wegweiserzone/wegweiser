@@ -62,8 +62,12 @@ func newRecordUpdateCommand(opts *options, f *clientFlags) *cobra.Command {
 				return usageError{fmt.Errorf(
 					"nothing to change: pass --ttl, --data or --comment")}
 			}
+			held, err := heldData(args[3:])
+			if err != nil {
+				return err
+			}
 			return runRecordEdit(c.Context(), opts, f, args[0], args[1],
-				strings.ToUpper(args[2]), strings.Join(args[3:], " "), in, "updated")
+				strings.ToUpper(args[2]), held, in, "updated")
 		},
 		ValidArgsFunction: completeRecordArgs(f, true),
 	}
@@ -104,9 +108,12 @@ func newRecordSwitchCommand(opts *options, f *clientFlags, disable bool) *cobra.
 			"  weg record %s example.com old TXT", verb, verb),
 
 		RunE: func(c *cobra.Command, args []string) error {
+			data, err := heldData(args[3:])
+			if err != nil {
+				return err
+			}
 			return runRecordEdit(c.Context(), opts, f, args[0], args[1],
-				strings.ToUpper(args[2]), strings.Join(args[3:], " "),
-				gen.UpdateRecord{Disabled: &disable}, past)
+				strings.ToUpper(args[2]), data, gen.UpdateRecord{Disabled: &disable}, past)
 		},
 		ValidArgsFunction: completeRecordArgs(f, true),
 	}
@@ -160,8 +167,11 @@ func newRecordDetachCommand(opts *options, f *clientFlags) *cobra.Command {
 			"  weg record detach 2.0.192.in-addr.arpa 10.2.0.192.in-addr.arpa. PTR",
 
 		RunE: func(c *cobra.Command, args []string) error {
-			return runRecordDetach(c.Context(), opts, f, args[0], args[1],
-				strings.ToUpper(args[2]), strings.Join(args[3:], " "))
+			data, err := heldData(args[3:])
+			if err != nil {
+				return err
+			}
+			return runRecordDetach(c.Context(), opts, f, args[0], args[1], strings.ToUpper(args[2]), data)
 		},
 		ValidArgsFunction: completeRecordArgs(f, true),
 	}
@@ -277,8 +287,11 @@ func newRecordCanonicalCommand(opts *options, f *clientFlags) *cobra.Command {
 			"  weg zone check --reverse 2.0.192.in-addr.arpa.   # what claims what",
 
 		RunE: func(c *cobra.Command, args []string) error {
-			return runRecordCanonical(c.Context(), opts, f, args[0], args[1],
-				strings.ToUpper(args[2]), strings.Join(args[3:], " "))
+			data, err := heldData(args[3:])
+			if err != nil {
+				return err
+			}
+			return runRecordCanonical(c.Context(), opts, f, args[0], args[1], strings.ToUpper(args[2]), data)
 		},
 		ValidArgsFunction: completeRecordArgs(f, false),
 	}
