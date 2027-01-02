@@ -17,8 +17,8 @@
   import Notice from "#lib/components/Notice.svelte";
   import TypeField from "#lib/components/TypeField.svelte";
 
-  let name = $state(page.url.searchParams.get("name") ?? "");
-  let type = $state((page.url.searchParams.get("type") ?? "A").toUpperCase());
+  let name = $state("");
+  let type = $state("A");
 
   let asked = $state<Asked | null>(null);
   let asking = $state(false);
@@ -44,15 +44,21 @@
     }
   }
 
+  /** turn is the newest question. An older one that is answered later is dropped. */
+  let turn = 0;
+
   async function ask(n = name, t = type) {
     const q = n.trim();
     if (!q) return;
+    const mine = ++turn;
     name = q;
     type = (t.trim() || "A").toUpperCase();
     asking = true;
     refused = null;
     try {
-      asked = await api.get("/ask", { query: { name: q, type } });
+      const answer = await api.get("/ask", { query: { name: q, type } });
+      if (mine !== turn) return;
+      asked = answer;
       remember(asked);
       // The question is in the address, so it can be sent to somebody else.
       const url = new URL(page.url.href);
@@ -60,6 +66,7 @@
       url.searchParams.set("type", type);
       void goto(url, { state: page.state, shallow: true, replace: true });
     } catch (err) {
+      if (mine !== turn) return;
       asked = null;
       refused =
         err instanceof ApiError
@@ -68,14 +75,22 @@
             ? "The server did not answer."
             : "The question could not be asked.";
     } finally {
-      asking = false;
+      if (mine === turn) asking = false;
     }
   }
 
-  // Arriving with a question in the address asks it.
+  // Arriving with a question in the address asks it, from a link on this page
+  // or the palette as well. The address ask() writes is shallow, and leaves
+  // page.url alone.
   $effect(() => {
+    const given = page.url.searchParams;
     untrack(() => {
-      if (name) void ask();
+      turn++;
+      name = given.get("name") ?? "";
+      type = (given.get("type") ?? "A").toUpperCase();
+      asked = refused = null;
+      asking = false;
+      void ask();
     });
   });
 

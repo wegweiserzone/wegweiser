@@ -183,6 +183,23 @@ test("the history narrows to one name, and widens again", async ({ page, server 
   await expect(rows.filter({ hasText: "add mail A" }).first()).toBeVisible();
 });
 
+test("an address is followed while the page is open", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.goto(`${server.url}/history?name=www.example.com.`);
+  const rows = page.locator("button").filter({ hasText: /→/ });
+  await expect(rows.filter({ hasText: "add www A 192.0.2.10" }).first()).toBeVisible();
+  await expect(rows.filter({ hasText: "add mail A" })).toHaveCount(0);
+
+  await page.getByLabel("Sections").getByRole("link", { name: "History" }).click();
+  await expect(page).toHaveURL(/\/history$/);
+  await expect(page.getByRole("button", { name: "Show every name again" })).toHaveCount(0);
+  await expect(rows.filter({ hasText: "add mail A" }).first()).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Show every name again" })).toBeVisible();
+  await expect(rows.filter({ hasText: "add mail A" })).toHaveCount(0);
+});
+
 test("the changes shown are those of the commit chosen last", async ({ page, server }) => {
   await signIn(page, server);
   await page.goto(`${server.url}/history?zone=example.com.`);

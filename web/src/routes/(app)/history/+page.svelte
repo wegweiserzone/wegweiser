@@ -54,9 +54,9 @@
   let loading = $state(true);
   let trouble = $state<string | null>(null);
 
-  let zoneFilter = $state(page.url.searchParams.get("zone") ?? "");
+  let zoneFilter = $state("");
   /** One name's history, as a record's row and the Ask page link to it. */
-  let nameFilter = $state(page.url.searchParams.get("name") ?? "");
+  let nameFilter = $state("");
   let kindFilter = $state<CommitKind | "">("");
 
   /**
@@ -69,7 +69,7 @@
   const byPeople: CommitSource[] = ["api", "cli", "import"];
   // A name's history is shown whole: for a reverse entry, what followed is
   // all there is.
-  let showFollowed = $state(Boolean(page.url.searchParams.get("name")));
+  let showFollowed = $state(false);
   let pageIndex = $state(0);
   let pageSize = $state(250);
   let cursors = $state<(string | undefined)[]>([undefined]);
@@ -177,12 +177,22 @@
     }
   }
 
+  // Arriving at an address shows what it names, from a link on this page or the
+  // palette as well. The address applyFilters() writes is shallow, and leaves
+  // page.url alone.
   $effect(() => {
+    const given = page.url.searchParams;
     // The zones first, and waited for: the zone filter is a name in the URL
     // and the API takes an identifier, so arriving at /history?zone=… cannot
     // filter anything until the name has been resolved. Firing both at once
     // meant a link from a zone landed on the unfiltered history.
     untrack(async () => {
+      zoneFilter = given.get("zone") ?? "";
+      nameFilter = given.get("name") ?? "";
+      kindFilter = "";
+      showFollowed = nameFilter !== "";
+      restart();
+      selected = detail = reverted = null;
       await loadZones();
       await load();
     });

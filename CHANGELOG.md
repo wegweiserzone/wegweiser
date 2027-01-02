@@ -88,6 +88,7 @@ public API is unstable and may change without a deprecation period.
   one and read the records twice.
 - Ctrl+K and the other keys do nothing while a dialog is open. The command palette opened behind it, and
   Enter ran its first command.
+- Ask and History follow a link or a command that leads to the page they are already on.
 
 ## [0.18.1] - 2027-01-02
 

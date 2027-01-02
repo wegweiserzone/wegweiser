@@ -90,3 +90,28 @@ test("a name typed into the palette can be asked about", async ({ page, server }
   await expect(page).toHaveURL(/\/ask\?name=www\.ask\.example/);
   await expect(page.getByText("Answered", { exact: true })).toBeVisible();
 });
+
+// The same command, from the page it leads to.
+test("a name typed into the palette on this page is asked about", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.goto(`${server.url}/ask?name=www.ask.example.&type=A`);
+  const name = page.getByLabel("Name to ask about");
+  await expect(page.getByText("Answered", { exact: true })).toBeVisible();
+
+  // Asked by hand meanwhile, which changes the address and not the page.
+  await name.fill("web.ask.example.");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page).toHaveURL(/name=web\.ask\.example/);
+  await expect(name).toHaveValue("web.ask.example.");
+
+  await page.keyboard.press("Control+k");
+  await page.getByRole("textbox", { name: "Command" }).fill("www.ask.example.");
+  await page.keyboard.press("Enter");
+  await expect(name).toHaveValue("www.ask.example.");
+  await expect(page).toHaveURL(/name=www\.ask\.example/);
+  await expect(page.getByLabel("The answer").getByRole("link", { name: /What happened to www/ })).toBeVisible();
+
+  await page.getByLabel("Sections").getByRole("link", { name: "Ask" }).click();
+  await expect(name).toHaveValue("");
+  await expect(page.getByLabel("The answer")).toHaveCount(0);
+});
