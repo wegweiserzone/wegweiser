@@ -109,8 +109,15 @@ func TestHistoryAndRollback(t *testing.T) {
 
 	t.Run("rolling back to where it already is writes nothing", func(t *testing.T) {
 		out := mustRun(t, srv, "zone", "rollback", "example.com", "4", "--yes")
-		if !strings.Contains(out, "already at serial 4") || !strings.Contains(out, "nothing was written") {
+		if !strings.Contains(out, "the state it had at serial 4") || !strings.Contains(out, "nothing was written") {
 			t.Errorf("output = %q, want it to say nothing happened", out)
+		}
+	})
+
+	t.Run("rolling back twice names the serial the zone is at", func(t *testing.T) {
+		out := mustRun(t, srv, "zone", "rollback", "example.com", "2", "--yes")
+		if !strings.Contains(out, "the state it had at serial 2") || !strings.Contains(out, "it stays at serial 4") {
+			t.Errorf("output = %q, want both serials", out)
 		}
 	})
 

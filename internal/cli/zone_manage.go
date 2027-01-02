@@ -714,8 +714,8 @@ func runZoneRollback(
 		if done.Commit == "" {
 			// The zone was already there. Saying "restored" would claim a
 			// commit that does not exist.
-			_, werr := fmt.Fprintf(w, "%s is already at serial %d; nothing was written\n",
-				done.Zone, done.RestoredTo)
+			_, werr := fmt.Fprintf(w, "%s already is in the state it had at serial %d; nothing was written, and it stays at serial %d\n",
+				done.Zone, done.RestoredTo, done.Serial)
 			return werr
 		}
 		if _, werr := fmt.Fprintf(w,

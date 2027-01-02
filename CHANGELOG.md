@@ -63,6 +63,7 @@ public API is unstable and may change without a deprecation period.
   answer either way.
 - `weg zone create --ns` with a name server outside the zone no longer advises adding its address to the
   zone, which is refused.
+- A rollback to a state the zone is already in names the serial the zone is at.
 
 ## [0.18.1] - 2027-01-02
 
