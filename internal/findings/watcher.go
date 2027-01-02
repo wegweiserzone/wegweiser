@@ -117,7 +117,8 @@ const writeWait = 2 * time.Second
 
 // Observe judges one point. A finding is written when it starts, when it gets
 // worse, once a minute while it lasts and when it ends. A point no later than
-// the last one, which only a clock going back makes, is left out.
+// the last one, which only a clock going back makes, is left out. A server that
+// stops still has the finding written, so ctx ending does not end the write.
 func (w *Watcher) Observe(ctx context.Context, at time.Time, p trends.Point) error {
 	w.mu.Lock()
 	if !w.last.IsZero() && !at.After(w.last) {
@@ -147,7 +148,7 @@ func (w *Watcher) Observe(ctx context.Context, at time.Time, p trends.Point) err
 	// The store gives a new finding its id even in a write it then rolls
 	// back, so what to retry is kept as it was before.
 	before := slices.Clone(writes)
-	ctx, cancel := context.WithTimeout(ctx, writeWait)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeWait)
 	defer cancel()
 	err := w.st.Update(ctx, func(tx store.Tx) error {
 		for i := range writes {

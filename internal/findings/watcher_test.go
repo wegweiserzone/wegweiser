@@ -472,3 +472,18 @@ func TestAShareOfNextToNothingIsNoDeviation(t *testing.T) {
 		}
 	}
 }
+
+// The point that starts a finding may be the last before the server stops.
+func TestAFindingIsWrittenWhileTheServerStops(t *testing.T) {
+	t.Parallel()
+	st := openStore(t)
+	w := open(t, st)
+	stopping, stop := context.WithCancel(t.Context())
+	stop()
+	if err := w.Observe(stopping, t0, trends.Point{"cert.days": 2}); err != nil {
+		t.Fatalf("observe: %v", err)
+	}
+	if got, err := w.Since(t.Context(), t0.Add(-time.Hour)); err != nil || len(got) != 1 {
+		t.Errorf("the database has %+v, %v, want the finding", got, err)
+	}
+}
