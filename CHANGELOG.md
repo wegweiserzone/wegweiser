@@ -45,6 +45,8 @@ public API is unstable and may change without a deprecation period.
   number of the line. `TLSA` and some other types were imported with zeros for data.
 - A `$GENERATE` may be 4096 octets long, and all of a file's may make 64 MiB of names and data. One
   long line could keep the server busy for minutes, and a file of a few kilobytes fill its memory.
+- The live view stays at the 200 queries a second it is meant to show. In the first second of a flood it
+  sent several times that, and in the first second after one it left out most of a few queries.
 
 ## [0.18.1] - 2027-01-02
 

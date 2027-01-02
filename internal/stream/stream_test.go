@@ -286,56 +286,52 @@ func TestSamplingStartsAtTheCapAndSaysSo(t *testing.T) {
 			"reacted inside its own second", st.Ratio)
 	}
 
-	// The overshoot that leaves is bounded, and bounded logarithmically: the
-	// ratio rises as the second fills, so a second holding a hundred times the
-	// cap sends about five times it rather than a hundred. Measured at a cap
-	// of 200: 1.5x for a 2x second, 2.9x for 10x, 5.2x for 100x, 7.5x for
-	// 1000x. The second after any of them is held at about the cap.
-	second := at.Add(time.Second)
-	for range maxRate * 100 {
-		h.Observe(event(func(e *dns.Event) { e.At = second }))
+	// A hundred times the cap, for three seconds. The first has the allowance
+	// on top of the rate, and every one after it is held at the rate.
+	flood := func(sec int) uint64 {
+		before := s.Stats().Sent
+		for i := range maxRate * 100 {
+			h.Observe(event(func(e *dns.Event) {
+				e.At = at.Add(time.Duration(sec)*time.Second + time.Duration(i)*time.Millisecond)
+			}))
+			if got := s.Stats().Ratio; i > 20 && got == 1 {
+				t.Fatalf("second %d says at %d ms that it shows everything", sec, i)
+			}
+		}
+		return s.Stats().Sent - before
 	}
-	sent := s.Stats().Sent - uint64(maxRate)
-	if sent > uint64(maxRate)*8 {
-		t.Errorf("%d of %d exchanges were sent in one second at a cap of %d",
-			sent, maxRate*100, maxRate)
+	if got := flood(2); got < maxRate || got > 3*maxRate {
+		t.Errorf("%d exchanges were sent in the first second of a flood, want %d to %d", got, maxRate, 3*maxRate)
 	}
-	if sent < uint64(maxRate) {
-		t.Errorf("only %d exchanges were sent in a second at a cap of %d, "+
-			"which is sampling the stream away", sent, maxRate)
+	for sec := 3; sec < 6; sec++ {
+		if got := flood(sec); got < maxRate/3 || got > maxRate*2 {
+			t.Errorf("%d exchanges were sent in second %d of a flood, want about %d", got, sec, maxRate)
+		}
 	}
-
-	// The second after a steady flood is held at the cap from its first
-	// exchange, because the ratio the flood needed is carried into it.
-	third := at.Add(2 * time.Second)
-	h.Observe(event(func(e *dns.Event) { e.At = third }))
-	st := s.Stats()
-	if st.Ratio != 100 {
-		t.Fatalf("ratio = %d after %d exchanges in a second at a cap of %d, want 100",
-			st.Ratio, maxRate*100, maxRate)
+	if got := s.Stats().Ratio; got < 50 || got > 300 {
+		t.Errorf("ratio = %d at a hundred times the cap", got)
 	}
 
-	// At one in a hundred, a hundred to each one sent, on average: which one
-	// of them it is is drawn, so the count moves a little around the cap.
-	before := st.Sent
-	for range maxRate*100 - 1 {
-		h.Observe(event(func(e *dns.Event) { e.At = third }))
-	}
-	if got := s.Stats().Sent - before; got < maxRate/5 || got > maxRate*2 {
-		t.Errorf("%d of %d exchanges were sent at a ratio of 100, want about %d", got, maxRate*100-1, maxRate)
-	}
-	if s.Stats().Sampled == 0 {
-		t.Error("nothing was counted as sampled, so the stream cannot say what it left out")
+	// A late one of the second before begins no second of its own.
+	h.Observe(event(func(e *dns.Event) { e.At = at.Add(5*time.Second - time.Millisecond) }))
+	if got := s.Stats().Ratio; got < 50 {
+		t.Errorf("ratio = %d after an exchange that came late", got)
 	}
 
-	// And it stops again when the traffic does: the fourth second is quiet,
-	// and the fifth is worked out from it.
-	fourth := at.Add(3 * time.Second)
-	h.Observe(event(func(e *dns.Event) { e.At = fourth }))
-	fifth := at.Add(4 * time.Second)
-	h.Observe(event(func(e *dns.Event) { e.At = fifth }))
-	if got := s.Stats().Ratio; got != 1 {
-		t.Errorf("ratio = %d after a quiet second, want sampling to have stopped", got)
+	// And it stops with the flood: a quiet second is shown whole, and says so.
+	before := s.Stats()
+	for i := range maxRate {
+		h.Observe(event(func(e *dns.Event) { e.At = at.Add(8*time.Second + time.Duration(i)*100*time.Millisecond) }))
+	}
+	if st := s.Stats(); st.Sampled != before.Sampled || st.Ratio != 1 {
+		t.Errorf("%d of %d exchanges were left out after the flood at a ratio of %d", st.Sampled-before.Sampled, maxRate, st.Ratio)
+	}
+
+	// Nor does a clock that is put back leave the stream waiting for it.
+	sent := s.Stats().Sent
+	h.Observe(event(func(e *dns.Event) { e.At = at.Add(-time.Hour) }))
+	if s.Stats().Sent != sent+1 {
+		t.Error("nothing is shown once the clock has been put back")
 	}
 }
 

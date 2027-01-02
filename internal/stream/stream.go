@@ -26,6 +26,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/wegweiserzone/wegweiser/internal/dns"
 	"github.com/wegweiserzone/wegweiser/internal/zone"
@@ -218,22 +219,19 @@ type Subscription struct {
 	sampled atomic.Uint64
 	dropped atomic.Uint64
 
-	// window is the second the rate is being measured over, and count how many
-	// exchanges have matched within it.
-	//
-	// carried is what the second before this one worked out, and ratio what is
-	// in force now: the larger of the carried one and what this second has
-	// already shown itself to be. Without the second half, a burst arriving
-	// into a quiet stream would be sent whole and the sampling would begin a
-	// second too late: measured against a real flood, fifty thousand lines
-	// before it engaged rather than about a thousand.
-	// next is the count at which the next exchange is sent. Spacing rather
-	// than "every nth", because the ratio moves while a second is running and
-	// a modulo against a moving divisor lets far more through than the ratio
-	// it is reporting.
+	// full is when the allowance is used up: every exchange sent moves it on by
+	// a MaxRate-th of a second, and it may be a second ahead of the clock. So a
+	// burst of MaxRate goes out whole, and a flood is held at the rate from
+	// there on.
+	full atomic.Int64
+
+	// What ratio is worked out from: how many exchanges matched in the second
+	// that is running and how many of them were sent, and what the second
+	// before came to. Without that, every second of a flood would begin by
+	// saying that everything is shown.
 	window  atomic.Int64
 	count   atomic.Int64
-	next    atomic.Int64
+	shown   atomic.Int64
 	carried atomic.Int64
 	ratio   atomic.Int64
 }
@@ -314,64 +312,74 @@ func (s *Subscription) offer(ev dns.Event) {
 	}
 }
 
-// admit reports whether this exchange is one of the ones being sent, and moves
-// the sampling window on when the second it belongs to has changed.
+// admit reports whether this exchange is one of the ones being sent, and keeps
+// account of what the stream is sampling at.
 //
-// The clock is not read: the exchange carries the moment it was read, which is
-// what the window is measured in.
+// The clock is not read: the exchange carries the moment it was read, and the
+// readers finish out of turn, so one of the second before may come late.
 func (s *Subscription) admit(ev dns.Event) bool {
 	sec := ev.At.Unix()
-	if last := s.window.Load(); sec != last && s.window.CompareAndSwap(last, sec) {
+	if last := s.window.Load(); (sec > last || sec < last-1) && s.window.CompareAndSwap(last, sec) {
 		// One goroutine closes the window; the others carry on into the new
 		// one. Whoever loses the swap has already counted its event, which is
 		// the right way round for a rate.
-		s.carried.Store(ratioFor(s.count.Swap(0), s.maxRate))
-		s.next.Store(0)
+		matched, shown := s.count.Swap(0), s.shown.Swap(0)
+		if sec != last+1 {
+			matched = 0
+		}
+		s.carried.Store(ratioOf(matched, shown))
 	}
 
-	n := s.count.Add(1)
-	ratio := max(s.carried.Load(), ratioFor(n, s.maxRate))
+	admitted, relaxed := s.take(ev.At.UnixNano())
+	matched := s.count.Add(1)
+	if admitted {
+		s.shown.Add(1)
+	}
+	ratio := int64(1)
+	if !relaxed {
+		ratio = max(s.carried.Load(), ratioOf(matched, s.shown.Load()))
+	}
 	if s.ratio.Load() != ratio {
 		// Stored only when it moves. What the stream is sampling at has to be
 		// readable at any moment (D9), and writing the same number on every
 		// query would be a contended cache line on the hot path for nothing.
 		s.ratio.Store(ratio)
 	}
-	if ratio <= 1 {
-		return true
-	}
+	return admitted
+}
 
-	// The loop turns only when an exchange is actually due, which under
-	// sampling is by definition rare; every other one leaves on the first
-	// load.
+// take uses up a share of the allowance, if there is one left. It is relaxed
+// with half of it or more to spare, which a stream at its limit never has.
+func (s *Subscription) take(at int64) (admitted, relaxed bool) {
+	const allowance = int64(time.Second)
+	share := allowance / int64(s.maxRate)
 	for {
-		next := s.next.Load()
-		if n < next {
-			return false
+		full := s.full.Load()
+		from := max(full, at)
+		if from > at+3*allowance {
+			from = at // no exchange comes that late: the clock was put back
 		}
-		if s.next.CompareAndSwap(next, n+spacing(ratio)) {
-			return true
+		left := at + allowance - from
+		if left < share {
+			return false, false
+		}
+		next := share
+		if left < 2*share {
+			// The last there is for now, and when the next comes is drawn. At an
+			// even pace it would fall in step with traffic that repeats, and of
+			// two clients taking turns it could show only one.
+			next = rand.Int64N(2 * share) //nolint:gosec // G404: which queries are shown is no secret
+		}
+		if s.full.CompareAndSwap(full, from+next) {
+			return true, left >= allowance/2
 		}
 	}
 }
 
-// spacing is how far on the next exchange to send is: ratio on average, and
-// drawn anew each time. Every nth exactly would fall in step with traffic that
-// repeats, and of two clients taking turns it could show only one.
-func spacing(ratio int64) int64 {
-	return 1 + rand.Int64N(2*ratio-1) //nolint:gosec // G404: which queries are shown is no secret
-}
-
-// ratioFor is what to sample at, given how many exchanges matched in the
-// second that just ended.
-func ratioFor(matched int64, maxRate int) int64 {
-	cap64 := int64(maxRate)
-	if cap64 <= 0 || matched <= cap64 {
-		return 1
-	}
-	// Rounded up, so the ratio brings the rate to at most maxRate rather than
-	// to just above it.
-	return (matched + cap64 - 1) / cap64
+// ratioOf is how many exchanges there were to each one shown, rounded up.
+func ratioOf(matched, shown int64) int64 {
+	shown = max(shown, 1)
+	return max((matched+shown-1)/shown, 1)
 }
 
 // Filter selects which exchanges a watcher sees. The zero value matches
