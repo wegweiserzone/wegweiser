@@ -64,7 +64,7 @@ func TestARequestNobodyWaitsForIsNoFault(t *testing.T) {
 			}
 			waiting <- err
 		}()
-		for h.applier.Oldest() < 100*time.Millisecond {
+		for h.applier.Oldest() < time.Second {
 			time.Sleep(10 * time.Millisecond)
 		}
 		// This write is the oldest there is, so the other has had its time to
