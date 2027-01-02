@@ -23,6 +23,8 @@ func TestSetChangesOnlyWhatItIsTold(t *testing.T) {
 		"the example":       string(example),
 		"no file":           "",
 		"an empty section":  "# mine\ndns:\nlog:\n  level: debug # loud\n",
+		"only comments":     "# mine\n\n  # and more",
+		"a marker as well":  "---\n# mine\n",
 		"a cluster already": "cluster:\n  id: ns9\n  listen: \":9054\"\n",
 	} {
 		t.Run(name, func(t *testing.T) {

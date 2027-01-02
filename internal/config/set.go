@@ -29,7 +29,14 @@ func Set(raw []byte, settings []Setting) ([]byte, error) {
 	if err := yaml.Unmarshal(emptyLine.ReplaceAll(raw, []byte(blank+"\n")), &doc); err != nil {
 		return nil, fmt.Errorf("read the configuration to change it: %w", err)
 	}
-	if doc.Kind == 0 {
+	// The parser keeps comments beside what they stand next to, and drops them
+	// where there is nothing.
+	var above []byte
+	if doc.Kind == 0 || doc.Content[0].ShortTag() == "!!null" && doc.Content[0].Value == "" {
+		above = raw
+		if len(raw) > 0 && raw[len(raw)-1] != '\n' {
+			above = append(bytes.Clone(raw), '\n')
+		}
 		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
 	}
 	for _, s := range settings {
@@ -50,7 +57,7 @@ func Set(raw []byte, settings []Setting) ([]byte, error) {
 	if err := enc.Encode(&doc); err != nil {
 		return nil, fmt.Errorf("write the configuration: %w", err)
 	}
-	return blankLine.ReplaceAll(out.Bytes(), nil), enc.Close()
+	return append(bytes.Clone(above), blankLine.ReplaceAll(out.Bytes(), nil)...), enc.Close()
 }
 
 // entry is the value of a key in a mapping, added at its end when it has none.

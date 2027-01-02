@@ -80,6 +80,7 @@ public API is unstable and may change without a deprecation period.
 - `weg history show -o json` has an empty list of events where a commit changed no record, not `null`.
 - Coloured cells no longer push the columns after them out of line.
 - Completion offers values for `--type A` and other ones typed in capitals.
+- `weg setup` keeps the comments of a configuration file that holds nothing else.
 
 ## [0.18.1] - 2027-01-02
 
