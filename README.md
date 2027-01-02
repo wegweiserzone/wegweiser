@@ -4,89 +4,87 @@
 
 **An authoritative DNS server with a web interface you don't need a manual for.**
 
+[![Release](https://img.shields.io/github/v/release/wegweiserzone/wegweiser)](https://github.com/wegweiserzone/wegweiser/releases/latest)
 [![CI](https://github.com/wegweiserzone/wegweiser/actions/workflows/ci.yml/badge.svg)](https://github.com/wegweiserzone/wegweiser/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/wegweiserzone/wegweiser.svg)](https://pkg.go.dev/github.com/wegweiserzone/wegweiser)
+[![Fuzz](https://github.com/wegweiserzone/wegweiser/actions/workflows/fuzz.yml/badge.svg)](https://github.com/wegweiserzone/wegweiser/actions/workflows/fuzz.yml)
 [![License: AGPL v3 or later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 
 </div>
 
----
+Wegweiser answers DNS queries for your own zones: the names in a home network, a lab or a company, or
+a domain on the internet. It is one static binary for Linux with the web interface inside, and a zone
+is set up in the browser or with one command, without editing zone files. *Wegweiser* is German for
+signpost.
 
-Wegweiser is a single static binary that runs an authoritative DNS server. Start it, open the
-web interface, and have a working zone in five minutes without learning zonefile syntax
-first. It is a side project, written by one person who got tired of editing zonefiles by
-hand. *Wegweiser* is German for signpost.
-
-Versions are semantic, and the [changelog](CHANGELOG.md) carries the compatibility note for
-each release. Migrations run at startup and only ever go forward, so a database written by a
-newer build is refused rather than downgraded and the way back is a backup.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/wegweiserzone/wegweiser.zone/main/assets/img/overview-dark.webp">
+  <img src="https://raw.githubusercontent.com/wegweiserzone/wegweiser.zone/main/assets/img/overview-light.webp" alt="The overview of the web interface: the state of the server and its cluster, and queries, failed answers and latency over the last day">
+</picture>
 
 ## What it does
 
-**Reverse zones manage themselves.** Add an `A` record and the matching `PTR` appears in the
-reverse zone responsible for it, IPv6 nibble zones and RFC 2317 classless delegation
-included. Delete the record and the `PTR` goes with it. A conflict is shown, never silently
-overwritten.
+- **Reverse zones fill themselves.** An `A` or `AAAA` record writes the matching `PTR`, IPv6 and
+  RFC 2317 zones included, and takes it along when it is changed or deleted. Where two names claim one
+  address, you are told.
+- **Every change can be taken back.** Each edit is kept with who made it, shown as a diff, and a zone
+  goes back to any earlier state.
+- **Several servers work as one.** A cluster keeps the same zones on every server and takes changes on
+  any of them, with no database beside it.
+- **It says what is wrong.** Queries can be watched as they arrive. Trends, reports and lists of who
+  asks for what are built in, findings name what stands out, and Prometheus can read the metrics.
+- **One API for everything.** The web interface and `weg` on the command line are both clients of the
+  REST API that your own programs use.
+- **Sign-in and HTTPS.** People sign in through OpenID Connect or LDAP, programs with tokens. Other
+  machines reach the API over HTTPS from the first start, with a self-signed certificate until one
+  from ACME, an upload or a signing request replaces it.
+- **Works with other name servers.** Zone files are imported and exported. Secondaries such as BIND and
+  Knot are sent NOTIFY and fetch zones with AXFR or IXFR, signed with TSIG if you set a key.
 
-**Every change is reversible.** Each edit is a journal event, so zone history, a diff of any
-change, an audit trail and rollback to an earlier state all come out of one mechanism.
+**It does not resolve.** No recursion, no forwarding, no cache
+([D17](docs/decisions/d17-no-recursion.md)): a name outside its zones is answered with `REFUSED`. A
+network that also needs the internet [runs a resolver in front](https://wegweiser.zone/docs/resolver-in-front/).
+It does not sign zones with DNSSEC either.
 
-**Two clients, one API.** A dense, keyboard-driven web interface with a command palette and a
-live query stream, and a CLI that reaches everything the interface does. Neither of them
-touches the database: both are clients of the same REST API, and so is anything you write
-yourself.
+What else is in, out or waiting is listed in [docs/conventions.md](docs/conventions.md).
 
-Also here: authoritative UDP and TCP with EDNS0, DNS cookies, zonefile import and export,
-outbound zone transfer to the secondaries you name, signed with TSIG and announced with
-NOTIFY, SQLite persistence, API tokens and sign-in through OpenID Connect and LDAP
-providers, Prometheus metrics. One server, or a few of them as a cluster that keeps itself
-in step without a database beside it.
+## Install
 
-## What it does not do
+Debian, Ubuntu, RHEL and its rebuilds, Fedora and openSUSE install it from the package repository at
+`pkg.wegweiser.zone`. [The commands](https://wegweiser.zone/docs/deployment/#packages) add the repository, which is signed
+with this key:
 
-**It does not resolve.** No recursion, no forwarding, no cache. That one is settled rather
-than pending ([D17](docs/decisions/d17-no-recursion.md)), and a name outside
-its zones is answered with REFUSED. A network that wants both its own zones and the internet
-runs a resolver, hands *that* out over DHCP, and points a stub zone at Wegweiser. Both fit on
-one machine, on different ports.
+```
+1B12 102F 15DD 28E0 A9D0  10C1 BC11 6760 1CAC C922
+```
 
-Everything else it does not do yet is on the scope fence in
-[docs/conventions.md](docs/conventions.md), which says what is in, what is out, and what each
-pending item is waiting on. The fence moves with the code rather than with a tag, so it is
-the list to trust.
+Then `weg setup` asks what it has to know, from the address to answer on to the first zone, and ends
+with a running server. On further machines it joins them to a cluster.
 
-## Getting started
+```console
+$ sudo weg setup
+```
 
-### Install
+Or as a container:
 
-Every release carries a static binary for linux/amd64 and linux/arm64, the licence beside it,
-and a `checksums.txt` over the lot. Take the archive for your architecture and that checksum
-file from the [latest release](https://github.com/wegweiserzone/wegweiser/releases/latest),
-then:
+```console
+$ podman run --rm --cap-add=NET_BIND_SERVICE -p 53:53/udp -p 53:53/tcp \
+    -p 127.0.0.1:8053:8053 -v weg:/var/lib/wegweiser ghcr.io/wegweiserzone/wegweiser:latest
+```
+
+The web interface is then at `https://127.0.0.1:8053`, and the container's output has the token to sign
+in with.
+
+Or as a static binary for linux/amd64 and linux/arm64 from the
+[latest release](https://github.com/wegweiserzone/wegweiser/releases/latest):
 
 ```console
 $ sha256sum -c --ignore-missing checksums.txt
 $ tar xzf weg_*_linux_amd64.tar.gz
-$ ./weg version
 ```
 
-Or as a container, which is `scratch` with the one binary in it:
+## Try it
 
-```console
-$ podman run --rm --cap-add=NET_BIND_SERVICE -p 53:53/udp -p 53:53/tcp -p 8053:8053 \
-    -v weg:/var/lib/wegweiser ghcr.io/wegweiserzone/wegweiser:latest
-```
-
-`--cap-add=NET_BIND_SERVICE` is what binding port 53 needs; the server never wants root.
-
-There are [packages](https://wegweiser.zone/docs/deployment/) for Debian, Ubuntu, Fedora and RHEL as
-well, with a service for systemd. `sudo weg setup` then asks what it has to know, from the address to
-answer on to the first zone, and ends with a running server. On further machines it joins them to a
-cluster.
-
-### First start
-
-Run it somewhere writable, on ports that need no capability at all:
+The binary runs without being installed, here on ports that need no privileges:
 
 ```console
 $ ./weg serve --listen 127.0.0.1:5300 --api-listen 127.0.0.1:8053 --db ./weg.db
@@ -96,121 +94,48 @@ weg: this is the first start. The administrator token is shown once, as the
 line that hands it to weg in another shell:
 
     export WEG_TOKEN=weg_...
-
-Store it now; only its hash is kept.
-The web interface at http://127.0.0.1:8053 signs in with it too.
 ```
 
-Open that address in a browser and paste the token there, or have the CLI keep it:
+The token signs in to the web interface at that address, and the `export` line hands it to `weg` in a
+second terminal:
 
 ```console
-$ weg login --token
-API token for http://127.0.0.1:8053:
-signed in at http://127.0.0.1:8053 as bootstrap, with admin, until weg logout
-$ weg zone create example.com
-$ weg zone create 192.168.0.0/24        # becomes 0.168.192.in-addr.arpa
-$ weg record add example.com www A 192.168.0.10
+$ ./weg zone create example.com
+$ ./weg zone create 192.168.0.0/24        # becomes 0.168.192.in-addr.arpa
+$ ./weg record add example.com www A 192.168.0.10
 added www.example.com. 3600 IN A 192.168.0.10
   generated 10.0.168.192.in-addr.arpa. 3600 IN PTR www.example.com.
-```
-
-Nobody wrote that second line, and it is on the wire:
-
-```console
-$ dig +short @127.0.0.1 -p 5300 www.example.com
-192.168.0.10
 $ dig +short @127.0.0.1 -p 5300 -x 192.168.0.10
 www.example.com.
 ```
 
-The reverse zone had to exist first. Wegweiser fills the reverse zones it holds; it does not
-conjure them behind your back.
+The reverse entry is written because the reverse zone exists. Wegweiser fills the reverse zones it
+holds and creates none on its own.
 
-To see a fuller instance without installing one, `make demo` builds the binary, starts three
-servers as a cluster on unprivileged ports and fills it with what a small network actually
-looks like, reverse zones and all. It keeps two questions a second going to them, so the
-overview and the query stream have something to show without `dig` installed.
-`WEG_DEMO_NODES=1 make demo` runs a single server instead, and `make demo-stop` takes either
-away again. `scripts/demo.sh help` lists the rest, such as switching one server off to watch
-the cluster do without it.
+`make demo` shows more: three servers as a cluster on unprivileged ports, filled with the zones of a
+small network and asked two questions a second. `make demo-stop` takes it away again, and
+`scripts/demo.sh help` lists the rest.
 
-### Signing in as a person
+## Documentation
 
-The token from the first start is for programs, and for setting up whatever comes after it.
-People sign in through an OpenID Connect provider such as Authentik or Keycloak, or through
-a directory such as FreeIPA or Active Directory. Each provider says which of its groups get
-which scope, and a person holds the strongest one their groups give them. Somebody in no
-mapped group is refused, however well they signed in.
+| On [wegweiser.zone](https://wegweiser.zone/docs/) | |
+| --- | --- |
+| [Getting started](https://wegweiser.zone/docs/getting-started/) | From an empty machine to a zone that answers |
+| [Running Wegweiser](https://wegweiser.zone/docs/deployment/) | Packages, systemd, containers, and the database file |
+| [Configuration](https://wegweiser.zone/docs/configuration/) | The settings a server starts with |
+| [A cluster](https://wegweiser.zone/docs/cluster/) | Starting one, joining servers, upgrading. Two servers take a [witness](https://github.com/wegweiserzone/wegwitness) as the third vote |
+| [Signing in](https://wegweiser.zone/docs/sign-in/) | OpenID Connect and LDAP, and which group may do what |
+| [HTTPS and certificates](https://wegweiser.zone/docs/certificates/) | The self-signed certificate, and replacing it |
+| [Monitoring](https://wegweiser.zone/docs/monitoring/) | Findings, trends, reports and metrics |
 
-```console
-$ weg idp add ldap FreeIPA --url ldaps://ipa.example.com \
-      --user-base cn=users,cn=accounts,dc=example,dc=com --user-filter '(uid={username})' \
-      --ca-file /etc/ipa/ca.crt --map admins=admin
-$ weg idp check FreeIPA --username alice
-$ weg login FreeIPA
-```
-
-The check looks alice up the way a sign-in would, without a password, and says which groups
-they are in and what scope those give them. An OpenID Connect provider is added with its
-issuer, its client and the redirect URI registered there. It only says who somebody is at the
-end of a sign-in, so `weg idp check Authentik --sign-in` signs in at it once in a browser and
-opens no session. The interface does all of this under *Providers*, and its sign-in page
-offers each provider that is switched on. A session holds on every member of a cluster and
-survives a restart, as [D51](docs/decisions/d51-accounts-come-from-an-identity-provider.md)
-sets out.
-
-### Running it for real
-
-Debian, Ubuntu, RHEL and its rebuilds, Fedora and openSUSE install it from the project's
-package repository at `pkg.wegweiser.zone`, signed with this key:
-
-```
-1B12 102F 15DD 28E0 A9D0  10C1 BC11 6760 1CAC C922
-```
-
-[Running Wegweiser](https://wegweiser.zone/docs/deployment/#packages) says how to add the
-repository, what installing does and does not do, and how a cluster is upgraded.
-
-Bootstrap settings come from a config file, the environment or a flag, in that order of
-precedence. [docs/wegweiser.example.yaml](docs/wegweiser.example.yaml) documents every one of
-them, the packaging looks for it at `/etc/wegweiser/config.yaml`, and `weg config show`
-prints what a server would start with and where each value came from. Everything else lives
-in the database and is reachable through the API.
-
-The API listens on loopback by default, because it can change every zone this server answers
-for. It speaks TLS itself: a self-signed certificate from the first start, until an upload, a
-request the server writes or ACME replaces it. Plain HTTP is served only to the machine
-itself, and [D55](docs/decisions/d55-the-api-speaks-tls.md) says why. A reverse proxy in front
-is optional. `weg settings set --proxies` names it, so that the clients behind it are told apart
-([D68](docs/decisions/d68-a-proxy-is-believed-when-it-is-named.md)). A sandboxed systemd unit is
-in [packaging/systemd](packaging/systemd/wegweiser.service).
-
-### Running a cluster
-
-A cluster is three or more servers holding the same zones, each answering queries from its
-own copy, with every change going through one log. Two servers make no honest cluster, and
-in a large one only three or five of them vote; [D25](docs/decisions/d25-cluster-shape.md)
-says why, and what to run instead.
-
-Each member's configuration file needs a `cluster` section, with the same secret on every
-one; the [example configuration](docs/wegweiser.example.yaml) describes it. One server
-starts the cluster, and every other one joins from its first start, with an empty database:
-
-```console
-$ weg cluster init                               # on the first server, once
-$ weg serve --join 192.0.2.1:8054                # on each of the others
-$ weg cluster status                             # who the members are, and who leads
-```
-
-A write can be sent to any member, and reaches the one leading. `weg cluster leave` takes a
-member out, and `weg cluster remove` takes out one that is off. A member that has left goes
-on answering what it held; [D46](docs/decisions/d46-a-member-that-has-left.md) says how it
-comes back.
-
-Two servers can have their third vote from a witness instead of a third copy of everything:
-[wegwitness](https://github.com/wegweiserzone/wegwitness) keeps the log, answers nothing, and
-hands leadership to a server whenever it wins an election
-([D39](docs/decisions/d39-the-witness.md)).
+| In this repository | |
+| --- | --- |
+| [Configuration](docs/wegweiser.example.yaml) | Every setting of the configuration file. The environment overrides the file, and a flag overrides both |
+| [Conventions](docs/conventions.md) | What the project is for, its architecture rules and its scope |
+| [Decisions](docs/decisions/) | Every settled question, one record each, with the reasons |
+| [Diagrams](docs/diagrams.md) | The server, a cluster and the witness, and how a query and a change pass through |
+| [Design](docs/design.md) | How the web interface and the command line are built |
+| [Changelog](CHANGELOG.md) | What each release changed, and what to know before upgrading |
 
 ## Building
 
@@ -219,24 +144,10 @@ Needs the Go version in [go.mod](go.mod), or newer. No cgo, no C toolchain.
 ```console
 $ git clone https://github.com/wegweiserzone/wegweiser
 $ cd wegweiser
-$ make build
-$ ./bin/weg version
-```
-
-```console
-$ make check     # the gate: format, tidy, vet, lint, tests, web interface
-$ make test      # tests with the race detector
+$ make build     # bin/weg
+$ make check     # format, tidy, vet, lint, tests, web interface
 $ make help      # all targets
 ```
-
-## Documentation
-
-| Document | What it covers |
-| --- | --- |
-| [Conventions](docs/conventions.md) | Product thesis, architecture invariants, scope fence, the design bar |
-| [Decisions](docs/decisions/) | Every settled question, one record each, and the reasoning |
-| [Configuration](docs/wegweiser.example.yaml) | Every bootstrap setting, and what it is for |
-| [Changelog](CHANGELOG.md) | What each release moved |
 
 ## How this is written
 
@@ -270,9 +181,7 @@ Security issues: please follow [SECURITY.md](SECURITY.md) rather than opening a 
 [GNU Affero General Public License v3.0](LICENSE) or any later version
 (`AGPL-3.0-or-later`).
 
-Chosen deliberately for a network-facing server: if you run a modified Wegweiser as a
-service, its users are entitled to the source. Note that this is more restrictive than
-PowerDNS (GPLv2), Knot DNS (GPLv3) and CoreDNS (Apache-2.0).
+If you run a modified Wegweiser as a service, its users are entitled to the source.
 
 The web interface embeds three typefaces of other people's, Barlow, Barlow Condensed and
 JetBrains Mono, which are under the SIL Open Font License 1.1. Their licences are built
