@@ -1,12 +1,15 @@
 package api
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
+	"github.com/wegweiserzone/wegweiser/internal/store"
 )
 
 func raw(body string) func(*http.Request) {
@@ -100,4 +103,33 @@ func (comments) Read(p []byte) (int, error) {
 		}
 	}
 	return len(p), nil
+}
+
+func TestWhenATokenWasUsedOutlivesAFailedWrite(t *testing.T) {
+	t.Parallel()
+	failed := 0
+	h := newHarness(t, func(c *Config) { c.OnError = func(error) { failed++ } })
+	h.api.tokenUse.drain() // nothing has been asked yet but by the test
+	at := time.Now().Truncate(time.Millisecond)
+
+	var id store.TokenID
+	if err := h.store.View(t.Context(), func(r store.Reader) error {
+		tokens, err := r.ListTokens(t.Context())
+		if err == nil {
+			id = tokens[0].ID
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.api.tokenUse.record(id, at)
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	h.api.flushTokenUse(ended)
+	if failed != 1 {
+		t.Fatalf("%d failures reported, want the one", failed)
+	}
+	if kept := h.api.tokenUse.drain(); !kept[id].Equal(at) {
+		t.Errorf("kept %v, want the use that was not written", kept)
+	}
 }

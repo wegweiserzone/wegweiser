@@ -65,6 +65,10 @@ func (s *Server) flushTokenUse(ctx context.Context) {
 		return nil
 	})
 	if err != nil {
+		// Written with the next ones.
+		for id, at := range seen {
+			s.tokenUse.record(id, at)
+		}
 		s.report(fmt.Errorf("record when tokens were last used: %w", err))
 	}
 }

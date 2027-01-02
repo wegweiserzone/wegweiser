@@ -49,6 +49,7 @@ public API is unstable and may change without a deprecation period.
   sent several times that, and in the first second after one it left out most of a few queries.
 - Who asked and who called the API is forgotten after a day on a server whose clock was ahead when it
   started and was then put right. It was kept until a day after the wrong time had come.
+- When a token was last used is no longer lost when the database cannot be written at that moment.
 
 ## [0.18.1] - 2027-01-02
 
