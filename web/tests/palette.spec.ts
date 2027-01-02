@@ -69,6 +69,24 @@ test("the palette starts things, and the zone on the screen comes first", async 
   await expect(page.getByRole("dialog", { name: "New token" })).toBeVisible();
 });
 
+// Behind a dialog the palette could not be seen, and ran what was typed.
+test("the keys do nothing behind a dialog", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.goto(`${server.url}/zones`);
+  await page.getByRole("button", { name: "+ New zone" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New zone" });
+  await dialog.getByLabel("Name", { exact: true }).fill("typed.example");
+
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog", { name: "Commands" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).focus();
+  await page.keyboard.press("g");
+  await page.keyboard.press("h");
+
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("typed.example");
+  await expect(page).toHaveURL(/\/zones$/);
+});
+
 test("slash focuses whatever this screen filters by", async ({ page, server }) => {
   await signIn(page, server);
   await page.goto(`${server.url}/zones`);

@@ -86,6 +86,8 @@ public API is unstable and may change without a deprecation period.
 
 - Changing or deleting a record stays on the page of the listing it was on. It went back to the first
   one and read the records twice.
+- Ctrl+K and the other keys do nothing while a dialog is open. The command palette opened behind it, and
+  Enter ran its first command.
 
 ## [0.18.1] - 2027-01-02
 

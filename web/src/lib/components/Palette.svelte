@@ -191,9 +191,12 @@
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
       if (open) hide();
-      else void show();
+      else if (!document.querySelector("dialog[open]")) void show();
       return;
     }
+    // A dialog is above everything here, so a key meant for it does nothing
+    // behind it.
+    if (document.querySelector("dialog[open]")) return;
     if (event.key === "Escape" && open) {
       event.preventDefault();
       hide();
