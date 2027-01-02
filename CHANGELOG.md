@@ -32,6 +32,8 @@ public API is unstable and may change without a deprecation period.
   a file name with `_` in place of the slash. BIND took it for a directory, which is not there.
 - A `kind` of zone or change, or a `source`, that does not exist is refused with a 400 instead of
   answered with an empty list.
+- The API answers a path it does not have, and a method a path does not take, with a problem document as
+  it does everything else. A body over the size limit is answered with 413 instead of 400 or 422.
 - A zone file with an `IPSECKEY` record anywhere but on its last line can be imported. That includes the
   ones exported here.
 - A zone file with a line that ends after the type, as one that was cut off has, is refused with the

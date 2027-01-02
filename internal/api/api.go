@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -363,11 +365,32 @@ func (s *Server) apiHandler(authenticate, routed func(http.Handler) http.Handler
 		timeToArrive,
 	)
 
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		writeProblem(w, r, &apiError{
+			status: http.StatusNotFound,
+			kind:   typeNotFound,
+			title:  "Not found",
+			detail: "the API has nothing at this path",
+		})
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) {
+		allowed := slices.DeleteFunc([]string{"GET", "POST", "PUT", "PATCH", "DELETE"}, func(m string) bool {
+			return !r.Match(chi.NewRouteContext(), m, req.URL.Path)
+		})
+		w.Header().Set("Allow", strings.Join(allowed, ", "))
+		writeProblem(w, req, &apiError{
+			status: http.StatusMethodNotAllowed,
+			kind:   typeInvalid,
+			title:  "The method is not allowed here",
+			detail: "this path takes " + strings.Join(allowed, ", "),
+		})
+	})
+
 	strict := gen.NewStrictHandlerWithOptions(s, []gen.StrictMiddlewareFunc{knownFields}, gen.StrictHTTPServerOptions{
 		// A body that does not match the spec is the client's mistake, and an
 		// answer it cannot decode is not an improvement on the one it sent.
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			writeProblem(w, r, badRequest("%v", err))
+			writeProblem(w, r, unreadable(err))
 		},
 		// An error out of a handler is classified before it is answered with.
 		// Wrapping every one of them as internal would turn "no such zone"

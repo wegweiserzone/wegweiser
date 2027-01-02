@@ -47,6 +47,9 @@ func TestWhatCannotBeUsedIsRefused(t *testing.T) {
 			`{"rrsets":[` + strings.Replace(set, "%", "1", 1) + "," +
 				strings.Replace(strings.Replace(set, "%", "2", 1), "www", "WWW", 1) + `]}`,
 			400, "rrsets[0] and rrsets[1] are both the A records of www.example.com."},
+		{"a path there is not", "GET", "/nope", "", 404, "nothing at this path"},
+		{"a method there is not", "DELETE", "/zones", "", 405, "GET, POST"},
+		{"a body too large", "POST", "/zones", `{"name":"` + strings.Repeat("a", maxRequestBody) + `"}`, 413, "1048576 bytes"},
 	} {
 		t.Run(tt.what, func(t *testing.T) {
 			var opts []func(*http.Request)
@@ -66,9 +69,35 @@ func TestWhatCannotBeUsedIsRefused(t *testing.T) {
 			if !strings.Contains(deref(p.Detail, ""), tt.says) {
 				t.Errorf("detail %q, want it to say %q", deref(p.Detail, ""), tt.says)
 			}
+			if allow := resp.Header.Get("Allow"); tt.status == http.StatusMethodNotAllowed && allow != "GET, POST" {
+				t.Errorf("Allow is %q", allow)
+			}
 		})
 	}
 	if got := h.answers("a.example.com.", 1); len(got) != 0 {
 		t.Errorf("the refused record is answered: %v", got)
 	}
+}
+
+func TestAFileTooLargeIsSaidToBe(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	resp := h.do(http.MethodPost, "/zones/import", nil, func(r *http.Request) {
+		r.Body = io.NopCloser(io.LimitReader(comments{}, maxImportBody+1))
+		r.Header.Set("Content-Type", "text/dns")
+	})
+	h.decode(resp, http.StatusRequestEntityTooLarge, nil)
+}
+
+// comments is a zone file of nothing but comments.
+type comments struct{}
+
+func (comments) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = ';'
+		if i%64 == 63 {
+			p[i] = '\n'
+		}
+	}
+	return len(p), nil
 }

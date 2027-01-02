@@ -34,6 +34,7 @@ const (
 	typePreconditionFailed = "/problems/precondition-failed"
 	typeUnauthorized       = "/problems/unauthorized"
 	typeForbidden          = "/problems/forbidden"
+	typeTooLarge           = "/problems/too-large"
 	typeRateLimited        = "/problems/too-many-requests"
 	typeUnavailable        = "/problems/unavailable"
 	typeInternal           = "/problems/internal"
@@ -67,6 +68,19 @@ func badRequest(format string, args ...any) *apiError {
 		title:  "The request could not be used",
 		detail: fmt.Sprintf(format, args...),
 	}
+}
+
+// unreadable reports a request that could not be taken in.
+func unreadable(err error) *apiError {
+	if tooLarge, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return &apiError{
+			status: http.StatusRequestEntityTooLarge,
+			kind:   typeTooLarge,
+			title:  "The request is too large",
+			detail: fmt.Sprintf("the body may be %d bytes long at most", tooLarge.Limit),
+		}
+	}
+	return badRequest("%v", err)
 }
 
 // conflict reports a write that collided with what is already stored.
@@ -106,6 +120,9 @@ func asProblem(err error) *apiError {
 	var ae *apiError
 	if errors.As(err, &ae) {
 		return ae
+	}
+	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+		return unreadable(err)
 	}
 
 	switch {
