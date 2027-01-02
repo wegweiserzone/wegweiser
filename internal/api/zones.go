@@ -12,19 +12,31 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
 
+// paging is the page a listing was asked for.
+func paging(cursor *string, limit *int) (store.Paging, error) {
+	if limit != nil && (*limit < 1 || *limit > store.MaxLimit) {
+		return store.Paging{}, badRequest("limit is between 1 and %d", store.MaxLimit)
+	}
+	return store.Paging{Cursor: store.Cursor(deref(cursor, "")), Limit: deref(limit, 0)}, nil
+}
+
 // ListZones returns one page of zones.
 func (s *Server) ListZones(
 	ctx context.Context, req gen.ListZonesRequestObject,
 ) (gen.ListZonesResponseObject, error) {
+	pages, err := paging(req.Params.Cursor, req.Params.Limit)
+	if err != nil {
+		return nil, err
+	}
 	f := store.ZoneFilter{
-		Paging: store.Paging{
-			Cursor: store.Cursor(deref(req.Params.Cursor, "")),
-			Limit:  deref(req.Params.Limit, 0),
-		},
+		Paging:   pages,
 		Search:   deref(req.Params.Search, ""),
 		Disabled: req.Params.Disabled,
 	}
 	if req.Params.Kind != nil {
+		if !req.Params.Kind.Valid() {
+			return nil, badRequest("%q is not a kind of zone", *req.Params.Kind)
+		}
 		f.Kind = zone.Kind(*req.Params.Kind)
 	}
 	if req.Params.Name != nil {

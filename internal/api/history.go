@@ -14,11 +14,12 @@ import (
 func (s *Server) ListCommits(
 	ctx context.Context, req gen.ListCommitsRequestObject,
 ) (gen.ListCommitsResponseObject, error) {
+	pages, err := paging(req.Params.Cursor, req.Params.Limit)
+	if err != nil {
+		return nil, err
+	}
 	f := store.CommitFilter{
-		Paging: store.Paging{
-			Cursor: store.Cursor(deref(req.Params.Cursor, "")),
-			Limit:  deref(req.Params.Limit, 0),
-		},
+		Paging: pages,
 		ZoneID: zone.ZoneID(deref(req.Params.ZoneId, "")),
 		Actor:  deref(req.Params.Actor, ""),
 		Since:  deref(req.Params.Since, time0),
@@ -27,12 +28,18 @@ func (s *Server) ListCommits(
 	if req.Params.Kind != nil {
 		f.Kinds = make([]journal.Kind, 0, len(*req.Params.Kind))
 		for _, k := range *req.Params.Kind {
+			if !k.Valid() {
+				return nil, badRequest("%q is not a kind of change", k)
+			}
 			f.Kinds = append(f.Kinds, journal.Kind(k))
 		}
 	}
 	if req.Params.Source != nil {
 		f.Sources = make([]journal.Source, 0, len(*req.Params.Source))
 		for _, src := range *req.Params.Source {
+			if !src.Valid() {
+				return nil, badRequest("%q is not where a change comes from", src)
+			}
 			f.Sources = append(f.Sources, journal.Source(src))
 		}
 	}

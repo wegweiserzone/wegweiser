@@ -21,6 +21,7 @@ func TestWhatCannotBeUsedIsRefused(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	z := h.createZone("example.com.")
+	records := "/zones/" + z.Id + "/records"
 	set := `{"name":"www.example.com.","type":"A","records":[{"data":"192.0.2.%"}]}`
 
 	for _, tt := range []struct {
@@ -28,6 +29,14 @@ func TestWhatCannotBeUsedIsRefused(t *testing.T) {
 		status                   int
 		says                     string
 	}{
+		{"no limit", "GET", "/zones?limit=0", "", 400, "between 1 and 1000"},
+		{"a limit too high", "GET", records + "?limit=1001", "", 400, "between 1 and 1000"},
+		{"a negative limit", "GET", "/commits?limit=-5", "", 400, "between 1 and 1000"},
+		{"the highest limit", "GET", "/commits?limit=1000", "", 200, ""},
+		{"a kind of zone there is not", "GET", "/zones?kind=bogus", "", 400, `"bogus"`},
+		{"a kind of change there is not", "GET", "/commits?kind=edit&kind=bogus", "", 400, `"bogus"`},
+		{"a source there is not", "GET", "/commits?source=bogus", "", 400, `"bogus"`},
+		{"a kind there is", "GET", "/zones?kind=forward", "", 200, ""},
 		{"one set twice", "PUT", "/zones/" + z.Id + "/rrsets",
 			`{"rrsets":[` + strings.Replace(set, "%", "1", 1) + "," +
 				strings.Replace(strings.Replace(set, "%", "2", 1), "www", "WWW", 1) + `]}`,

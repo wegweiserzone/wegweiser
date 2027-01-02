@@ -8,6 +8,13 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
+### Changed
+
+#### Server and API
+
+- A `limit` outside 1 to 1000 on the lists of zones, records and changes is refused with a 400, as on
+  the top lists. It was adjusted without a word.
+
 ### Fixed
 
 #### Server and API
@@ -16,6 +23,8 @@ public API is unstable and may change without a deprecation period.
   request failed with a 404.
 - The configuration written for BIND gives a classless reverse zone such as `0/26.2.0.192.in-addr.arpa`
   a file name with `_` in place of the slash. BIND took it for a directory, which is not there.
+- A `kind` of zone or change, or a `source`, that does not exist is refused with a 400 instead of
+  answered with an empty list.
 
 ## [0.18.1] - 2027-01-02
 

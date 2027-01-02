@@ -18,11 +18,12 @@ import (
 func (s *Server) ListRecords(
 	ctx context.Context, req gen.ListRecordsRequestObject,
 ) (gen.ListRecordsResponseObject, error) {
+	pages, err := paging(req.Params.Cursor, req.Params.Limit)
+	if err != nil {
+		return nil, err
+	}
 	f := store.RecordFilter{
-		Paging: store.Paging{
-			Cursor: store.Cursor(deref(req.Params.Cursor, "")),
-			Limit:  deref(req.Params.Limit, 0),
-		},
+		Paging: pages,
 		ZoneID: zone.ZoneID(req.ZoneId),
 	}
 	if req.Params.Search != nil {
