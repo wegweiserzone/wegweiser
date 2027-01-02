@@ -8,7 +8,12 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+#### Server and API
+
+- `PUT /zones/{zoneId}/rrsets` refuses a request that names one set twice. The two were mixed, or the
+  request failed with a 404.
 
 ## [0.18.1] - 2027-01-02
 

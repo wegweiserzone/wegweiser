@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
@@ -502,6 +503,10 @@ func (s *Server) ReplaceRRsets(
 		op, oerr := rrsetOp(z, req.Body.Rrsets[i])
 		if oerr != nil {
 			return nil, fmt.Errorf("rrsets[%d]: %w", i, oerr)
+		}
+		if first := slices.Index(keys, op.Key); first >= 0 {
+			return nil, badRequest("rrsets[%d] and rrsets[%d] are both the %s records of %s; give a set once, with all its records",
+				first, i, op.Key.Type, op.Key.Name)
 		}
 		ops = append(ops, op)
 		keys = append(keys, op.Key)
