@@ -833,8 +833,8 @@ export interface paths {
         /**
          * Change the server-wide settings
          * @description A field that is absent is left alone, so a client may send only what it
-         *     means to change. Changing `proxies` takes the `admin` scope, and the rest
-         *     `write`.
+         *     means to change. Changing `proxies` or `transferAllow` takes the `admin`
+         *     scope, and the rest `write`.
          */
         patch: operations["updateSettings"];
         trace?: never;

@@ -150,7 +150,7 @@ func newSettingsSetCommand(opts *options, f *clientFlags) *cobra.Command {
 	registerFlagCompletion(cmd, "reverse-conflict-policy", completeStatic(reversePolicies...))
 	cmd.Flags().StringSliceVar(&allow, "transfer-allow", nil,
 		"who may transfer a zone, whole or incrementally, "+
-			"as `addresses` or CIDR prefixes; empty is nobody")
+			"as `addresses`, CIDR prefixes or key:NAME; empty is nobody. Takes the admin scope")
 	cmd.Flags().StringSliceVar(&notify, "notify", nil,
 		"who is told when a zone changes, as `addresses` with an optional port and "+
 			"an optional key:NAME after each; empty is nobody")

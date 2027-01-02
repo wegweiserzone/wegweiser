@@ -40,7 +40,10 @@
   const amiss = $derived(missing(via));
 
   const writable = $derived(standing.writes.allowed);
-  /** Whoever is trusted here can claim to be anybody (docs/decisions/ D68). */
+  /**
+   * Who is trusted as a proxy can claim to be anybody, and who may transfer goes
+   * on reading without a token (docs/decisions/ D68, D26).
+   */
   const administers = $derived(writable && session.can("admin"));
 
   $effect(() => {
@@ -86,7 +89,7 @@
    * button rather than on every keystroke.
    */
   async function saveAllow() {
-    if (!writable) return;
+    if (!administers) return;
     savingAllow = true;
     refused = null;
     try {
@@ -278,10 +281,13 @@
           stored={settings.transferAllow}
           reads="Transfers go to"
           empty="nobody"
-          disabled={!writable}
+          disabled={!administers}
           saving={savingAllow}
           onsave={saveAllow}
         />
+        {#if writable && !administers}
+          <p class="text-sm text-ink-faint">Changing it needs the admin scope.</p>
+        {/if}
         <p class="text-sm text-ink-faint">
           Addresses or CIDR prefixes, separated by commas. A bare address means that host alone.
         </p>

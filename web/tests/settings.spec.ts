@@ -236,6 +236,17 @@ test("the trusted proxies are an administrator's to change", async ({ page, serv
   await expect(page.getByLabel("Resolvers")).toBeEnabled();
 });
 
+// Whoever is named there reads every zone from then on, with no token to revoke.
+test("who may transfer is an administrator's to change", async ({ page, server }) => {
+  const writer = await seed(server, "POST", "/tokens", { name: "another writer", scopes: ["write"] });
+  await signIn(page, server, writer.secret as string);
+  await page.goto(`${server.url}/settings`);
+  await expect(page.getByLabel("Allowed clients")).toBeDisabled();
+  const section = page.getByRole("region", { name: "Zone transfer" });
+  await expect(section.getByText("Changing it needs the admin scope")).toBeVisible();
+  await expect(page.getByLabel("Resolvers")).toBeEnabled();
+});
+
 // D50: behind a resolver every query comes from the resolver, and only one
 // listed here is trusted about the client it asks for.
 test("the trusted resolvers start at nobody and can be listed", async ({

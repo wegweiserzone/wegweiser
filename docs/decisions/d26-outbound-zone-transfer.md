@@ -107,6 +107,10 @@ Both pieces this record left for later exist. NOTIFY is [D27](d27-notify.md), an
 [D28](d28-tsig.md), which makes an entry in the transfer list a key as well as a prefix.
 The decision itself is unchanged: the list starts empty and has no wildcard.
 
+Changing the list takes the `admin` scope, where most other settings take `write`. Every token
+may read the zones, but only until it is revoked or runs out. An entry here goes on working after
+that, so somebody who may only write could otherwise keep the zones for good.
+
 The bound this record called owed is built. `maxTransfers` limits how many transfers run at
 once, inside the connections `maxTCPClients` allows, and it defaults to eight. A transfer
 arriving when they are all in use is answered SERVFAIL with the extended error "Not Ready",

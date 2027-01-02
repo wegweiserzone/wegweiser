@@ -34,14 +34,20 @@ func (s *Server) GetSettings(
 }
 
 // UpdateSettings changes them. A field the request leaves out is left alone,
-// so a client may send only what it means to change. Naming a proxy takes more
-// than the rest: whoever is named can claim to be any client, and so gets past
-// the limit on failed sign-ins (D68).
+// so a client may send only what it means to change. Two lists take more than
+// the rest. A named proxy can claim to be any client, and so gets past the limit
+// on failed sign-ins (D68). Whoever may transfer goes on taking every zone after
+// the token that let them is revoked (D26).
 func (s *Server) UpdateSettings(
 	ctx context.Context, req gen.UpdateSettingsRequestObject,
 ) (gen.UpdateSettingsResponseObject, error) {
 	if req.Body != nil && req.Body.Proxies != nil {
 		if err := requireAdmin(ctx, "changing the trusted proxies"); err != nil {
+			return nil, err
+		}
+	}
+	if req.Body != nil && req.Body.TransferAllow != nil {
+		if err := requireAdmin(ctx, "changing who may transfer a zone"); err != nil {
 			return nil, err
 		}
 	}

@@ -12,6 +12,9 @@ public API is unstable and may change without a deprecation period.
 
 - The API refuses a request body with a field the operation does not have. It used to ignore one, so a
   client that sends back whole objects it has read, `id` and all, has to leave out what cannot be set.
+- Changing who may transfer a zone takes the `admin` scope, in the API, with
+  `weg settings set --transfer-allow` and on the settings page. A script that does it with a `write`
+  token needs another one. What is on the list stays as it is.
 
 ### Changed
 
@@ -21,6 +24,8 @@ public API is unstable and may change without a deprecation period.
   published the record it was meant to hold back.
 - A `limit` outside 1 to 1000 on the lists of zones, records and changes is refused with a 400, as on
   the top lists. It was adjusted without a word.
+- Changing `transferAllow` in the settings takes the `admin` scope, as `proxies` does. Somebody with a
+  `write` token could name their own address and go on copying every zone after the token was revoked.
 
 #### CLI
 
