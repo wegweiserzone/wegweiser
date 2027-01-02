@@ -59,6 +59,8 @@ public API is unstable and may change without a deprecation period.
 - `weg record delete` deletes nothing when the record was changed while its question was open.
 - `weg idp set` keeps what somebody else changed while a secret was being typed.
 - `--map` of `weg idp` takes a group named by its DN, as in `cn=admins,dc=example,dc=com=admin`.
+- A second Ctrl-C ends `weg` at once, at a question too, and so does a second `SIGTERM`. It did nothing,
+  and a server that hung while stopping had to be killed.
 - `weg record canonical` says so when it wrote no reverse entry. It claimed the record was the reverse
   answer either way.
 - `weg zone create --ns` with a name server outside the zone no longer advises adding its address to the
