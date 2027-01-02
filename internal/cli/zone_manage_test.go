@@ -295,7 +295,9 @@ func TestZoneNameServerAddress(t *testing.T) {
 	// A name server outside the zone needs nothing from us: it is resolved the
 	// ordinary way, which is what an off-site secondary is for.
 	t.Run("an off-site name server is not a defect", func(t *testing.T) {
-		mustRun(t, srv, "zone", "create", "offsite.example", "--ns", "ns1.elsewhere.example.")
+		if out := mustRun(t, srv, "zone", "create", "offsite.example", "--ns", "ns1.elsewhere.example."); strings.Contains(out, "no address yet") {
+			t.Errorf("output = %q, want nothing said about an address that belongs elsewhere", out)
+		}
 
 		shown := mustRun(t, srv, "zone", "show", "offsite.example")
 		if strings.Contains(shown, "warning:") {

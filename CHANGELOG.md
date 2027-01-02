@@ -61,6 +61,8 @@ public API is unstable and may change without a deprecation period.
 - `--map` of `weg idp` takes a group named by its DN, as in `cn=admins,dc=example,dc=com=admin`.
 - `weg record canonical` says so when it wrote no reverse entry. It claimed the record was the reverse
   answer either way.
+- `weg zone create --ns` with a name server outside the zone no longer advises adding its address to the
+  zone, which is refused.
 
 ## [0.18.1] - 2027-01-02
 

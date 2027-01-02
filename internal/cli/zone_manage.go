@@ -17,6 +17,7 @@ import (
 	"github.com/wegweiserzone/wegweiser/internal/api/gen"
 	"github.com/wegweiserzone/wegweiser/internal/cli/output"
 	"github.com/wegweiserzone/wegweiser/internal/suggest"
+	"github.com/wegweiserzone/wegweiser/internal/zone"
 )
 
 // pageSize is how many zones or records are asked for at a time.
@@ -444,7 +445,7 @@ func runZoneCreate(
 				return werr
 			}
 		}
-		if len(created.NameServer) == 0 {
+		if len(created.NameServer) == 0 && within(created.PrimaryNs, created.Zone) {
 			// Said once, here, because this is the moment it can be fixed in
 			// one command rather than diagnosed later from a resolver's logs.
 			if _, werr := fmt.Fprintf(w,
@@ -457,6 +458,13 @@ func runZoneCreate(
 		_, werr := fmt.Fprintf(w, "it is answering now; `weg record add` puts something in it\n")
 		return werr
 	})
+}
+
+// within says whether a name lies in a zone, where its address would go.
+func within(name, apex string) bool {
+	n, nerr := zone.ParseName(name)
+	a, aerr := zone.ParseName(apex)
+	return nerr == nil && aerr == nil && n.IsSubDomainOf(a)
 }
 
 // addNameServer writes the address records of a new zone's primary name server.
