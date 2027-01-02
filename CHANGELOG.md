@@ -59,6 +59,8 @@ public API is unstable and may change without a deprecation period.
 - `weg record delete` deletes nothing when the record was changed while its question was open.
 - `weg idp set` keeps what somebody else changed while a secret was being typed.
 - `--map` of `weg idp` takes a group named by its DN, as in `cn=admins,dc=example,dc=com=admin`.
+- `weg record canonical` says so when it wrote no reverse entry. It claimed the record was the reverse
+  answer either way.
 
 ## [0.18.1] - 2027-01-02
 

@@ -234,8 +234,9 @@ func TestAnAddressWhoseReverseNameIsElsewhere(t *testing.T) {
 	if out := mustRun(t, srv, "record", "add", "example.com", "www", "A", "10.1.2.3"); !strings.Contains(out, delegated) {
 		t.Errorf("adding it says %q, want %q", out, delegated)
 	}
-	if out := mustRun(t, srv, "record", "canonical", "example.com", "www", "A"); !strings.Contains(out, delegated) {
-		t.Errorf("making it canonical says %q, want %q", out, delegated)
+	if out := mustRun(t, srv, "record", "canonical", "example.com", "www", "A"); !strings.Contains(out, delegated) ||
+		!strings.HasPrefix(out, "wrote no reverse entry for www.example.com.") {
+		t.Errorf("making it canonical says %q, want no entry and %q", out, delegated)
 	}
 	alias := "the reverse name of 10.2.0.1 is an alias of 1.0-25.0.2.10.in-addr.arpa., so no entry was made for mail.example.com."
 	if out := mustRun(t, srv, "record", "add", "example.com", "mail", "A", "10.2.0.1"); !strings.Contains(out, alias) {

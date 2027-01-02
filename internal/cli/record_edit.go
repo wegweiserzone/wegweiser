@@ -320,7 +320,11 @@ func runRecordCanonical(
 	if resp.JSON200 == nil {
 		return apiError(resp.HTTPResponse.StatusCode, resp.Body)
 	}
-	return printRecordChange(opts, recordWritten(resp.JSON200), "now the reverse answer")
+	changed, past := recordWritten(resp.JSON200), "now the reverse answer"
+	if len(changed.Generated) == 0 {
+		past = "wrote no reverse entry for"
+	}
+	return printRecordChange(opts, changed, past)
 }
 
 // recordRemoved is a record the server took away by itself because of a
