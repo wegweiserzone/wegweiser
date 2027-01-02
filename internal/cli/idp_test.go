@@ -125,3 +125,30 @@ func TestIdentityProviders(t *testing.T) {
 		}
 	})
 }
+
+// What somebody else changes while a password is typed is kept.
+func TestAProviderChangedWhileASecretIsTyped(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	mustRun(t, srv, "idp", "add", "ldap", "FreeIPA", "--url", "ldaps://ipa.example.com",
+		"--user-base", "dc=example,dc=com", "--user-filter", "(uid={username})", "--map", "admins=admin", "--map", "helpdesk=admin")
+
+	if _, _, err := runWith(t, &options{stdin: &atTheQuestion{
+		func() { mustRun(t, srv, "idp", "set", "FreeIPA", "--map", "dns=admin") }, strings.NewReader("s3cret\n"),
+	}}, "idp", "set", "FreeIPA", "--bind-dn", "uid=weg", "--bind-password-file", "-", "--server", srv.addr, "--token", srv.token); err != nil {
+		t.Fatal(err)
+	}
+	var shown struct {
+		Mappings []struct{ Group, Scope string }
+		Ldap     struct{ BindDn string }
+	}
+	if err := json.Unmarshal([]byte(mustRun(t, srv, "idp", "show", "FreeIPA", "--output", "json")), &shown); err != nil {
+		t.Fatal(err)
+	}
+	if len(shown.Mappings) != 1 || shown.Mappings[0].Group != "dns" {
+		t.Errorf("the mappings are %+v, want only dns", shown.Mappings)
+	}
+	if shown.Ldap.BindDn != "uid=weg" {
+		t.Errorf("the bind DN is %q", shown.Ldap.BindDn)
+	}
+}

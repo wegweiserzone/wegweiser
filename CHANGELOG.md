@@ -57,6 +57,7 @@ public API is unstable and may change without a deprecation period.
 - `weg record delete` and the other commands that name a record refuse empty DATA, as from a variable
   that is not set. It was read as left out, and the only record of that name and type was deleted.
 - `weg record delete` deletes nothing when the record was changed while its question was open.
+- `weg idp set` keeps what somebody else changed while a secret was being typed.
 
 ## [0.18.1] - 2027-01-02
 

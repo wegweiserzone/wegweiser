@@ -215,6 +215,8 @@ type idpFlags struct {
 	userBase, userFilter, nameAttribute string
 	groups, groupBase, groupFilter      string
 
+	clientSecret, bindPassword *string
+
 	// dryRun checks the provider as it would be saved and saves nothing,
 	// looking up username in a directory when one is given.
 	dryRun   bool
@@ -286,8 +288,30 @@ func (fl *idpFlags) registerLDAP(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&fl.groupFilter, "group-filter", "", "for a search, the filter naming a person's groups, holding {dn} or {username}")
 }
 
+// readSecrets reads the secrets the flags name, and says whether there was one.
+func (fl *idpFlags) readSecrets(cmd *cobra.Command, opts *options) (bool, error) {
+	read := false
+	for _, s := range []struct {
+		flag, path string
+		to         **string
+	}{
+		{"client-secret-file", fl.clientSecretFile, &fl.clientSecret},
+		{"bind-password-file", fl.bindPasswordFile, &fl.bindPassword},
+	} {
+		if !cmd.Flags().Changed(s.flag) {
+			continue
+		}
+		secret, err := readSecret(opts, "--"+s.flag, s.path)
+		if err != nil {
+			return read, err
+		}
+		*s.to, read = &secret, true
+	}
+	return read, nil
+}
+
 // apply writes the flags that were given onto in.
-func (fl *idpFlags) apply(cmd *cobra.Command, opts *options, in *gen.IdentityProviderInput) error {
+func (fl *idpFlags) apply(cmd *cobra.Command, in *gen.IdentityProviderInput) error {
 	changed := cmd.Flags().Changed
 	if changed("ca-file") {
 		raw, err := os.ReadFile(fl.caFile)
@@ -322,12 +346,8 @@ func (fl *idpFlags) apply(cmd *cobra.Command, opts *options, in *gen.IdentityPro
 	if o := in.Oidc; o != nil {
 		setFlag(changed, "issuer", &o.Issuer, fl.issuer)
 		setFlag(changed, "client-id", &o.ClientId, fl.clientID)
-		if changed("client-secret-file") {
-			secret, err := readSecret(opts, "--client-secret-file", fl.clientSecretFile)
-			if err != nil {
-				return err
-			}
-			o.ClientSecret = &secret
+		if fl.clientSecret != nil {
+			o.ClientSecret = fl.clientSecret
 		}
 		if changed("scopes") {
 			o.Scopes = ptr(fl.scopes)
@@ -344,12 +364,8 @@ func (fl *idpFlags) apply(cmd *cobra.Command, opts *options, in *gen.IdentityPro
 			d.StartTls = ptr(fl.startTLS)
 		}
 		setFlagPtr(changed, "bind-dn", &d.BindDn, fl.bindDN)
-		if changed("bind-password-file") {
-			secret, err := readSecret(opts, "--bind-password-file", fl.bindPasswordFile)
-			if err != nil {
-				return err
-			}
-			d.BindPassword = &secret
+		if fl.bindPassword != nil {
+			d.BindPassword = fl.bindPassword
 		}
 		setFlag(changed, "user-base", &d.UserBase, fl.userBase)
 		setFlag(changed, "user-filter", &d.UserFilter, fl.userFilter)
@@ -416,7 +432,10 @@ func newIDPAddCommand(opts *options, f *clientFlags, kind gen.IdentityProviderKi
 			if err := fl.refuseStrayUsername(); err != nil {
 				return err
 			}
-			if err := fl.apply(c, opts, &in); err != nil {
+			if _, err := fl.readSecrets(c, opts); err != nil {
+				return err
+			}
+			if err := fl.apply(c, &in); err != nil {
 				return err
 			}
 			client, err := f.client()
@@ -516,8 +535,18 @@ func newIDPSetCommand(opts *options, f *clientFlags) *cobra.Command {
 			if kerr := refuseOtherKind(p, given); kerr != nil {
 				return kerr
 			}
+			read, err := fl.readSecrets(c, opts)
+			if err != nil {
+				return err
+			}
+			if read {
+				// Typing one takes a while, and everything is sent back.
+				if p, err = pickIDP(c.Context(), client, args[0]); err != nil {
+					return err
+				}
+			}
 			in := inputOf(p)
-			if aerr := fl.apply(c, opts, &in); aerr != nil {
+			if aerr := fl.apply(c, &in); aerr != nil {
 				return aerr
 			}
 			if fl.dryRun {
