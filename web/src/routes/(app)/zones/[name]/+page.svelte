@@ -546,7 +546,7 @@
 
   <Table {columns} items={records} key={(r) => r.id}>
     {#snippet row(record: Record_)}
-      {@const index = records.indexOf(record)}
+      {const index = $derived(records.indexOf(record))}
       <td class="num py-1.5 pr-3 pl-5 text-base">
         {#if repeats(index)}
           <span class="text-ink-faint" title={record.name}>⌐</span>

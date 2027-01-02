@@ -404,9 +404,9 @@
 
     <Table {columns} items={status.members} key={(m) => m.id}>
       {#snippet row(m: Member)}
-        {@const shown = log(m)}
-        {@const contact = m.progress?.leaderContactMs}
-        {@const seen = contacts[m.id] ?? []}
+        {const shown = $derived(log(m))}
+        {const contact = $derived(m.progress?.leaderContactMs)}
+        {const seen = $derived(contacts[m.id] ?? [])}
         <td class="py-1.5 pr-3 pl-5 whitespace-nowrap">
           {m.id}
           {#if m.id === status?.self.id}

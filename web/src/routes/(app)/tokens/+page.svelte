@@ -207,7 +207,7 @@
   {#if allowed}
     <Table {columns} items={tokens} key={(t) => t.id}>
       {#snippet row(token: Token)}
-        {@const shown = condition(token)}
+        {const shown = $derived(condition(token))}
         <td class="py-1.5 pr-3 pl-5 {token.revokedAt ? 'text-ink-faint' : ''}">
           {token.name}
           {#if session.who?.name === token.name}

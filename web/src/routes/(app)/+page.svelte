@@ -362,7 +362,7 @@
                 {ago(f.started)}, {f.ended ? `ended ${ago(f.ended)}` : "still open"}
               </span>
               {#if f.signal}
-                {@const who = whoAround(f.signal, new Date(f.started))}
+                {const who = $derived(whoAround(f.signal, new Date(f.started)))}
                 <span class="flex gap-4 text-sm text-ink-mute sm:justify-self-end">
                   {#if who}
                     <a href={who.href} class="underline-offset-2 hover:text-ink hover:underline">{who.label}</a>

@@ -382,7 +382,7 @@
       </thead>
       <tbody>
         {#each drawn as d (d.name)}
-          {@const s = summarise(d.s)}
+          {const s = $derived(summarise(d.s))}
           <tr>
             <td class="py-0.5">{d.label}</td>
             <td class="py-0.5 text-right">{value(s.min, unit)}</td>

@@ -199,7 +199,7 @@
 
       <form class="flex flex-col gap-2.5" onsubmit={submit}>
         {#each offered as p (p.id)}
-          {@const expanded = open === p.id}
+          {const expanded = $derived(open === p.id)}
           <div
             class="overflow-hidden rounded-md border bg-surface transition-colors
                    {expanded ? 'border-signal' : 'border-line hover:border-ink-faint'}"

@@ -213,7 +213,7 @@
                 </th>
               </tr>
               {#each section.rows as r, i (i)}
-                {@const next = target(r)}
+                {const next = $derived(target(r))}
                 <tr class="border-b border-line-soft">
                   <td class="num py-1.5 pr-3 pl-5 align-top">
                     <button

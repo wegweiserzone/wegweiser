@@ -155,7 +155,7 @@
             {group.label}
           </li>
           {#each group.types as type (type)}
-            {@const index = flat.indexOf(type)}
+            {const index = $derived(flat.indexOf(type))}
             <li role="presentation">
               <button
                 type="button"

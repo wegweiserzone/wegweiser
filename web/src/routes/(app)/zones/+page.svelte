@@ -425,7 +425,7 @@
 
     <td class="px-3 py-1.5 text-sm">
       {#if copies.get(zone.name)}
-        {@const c = copies.get(zone.name)!}
+        {const c = $derived(copies.get(zone.name)!)}
         <a
           href="/secondaries"
           title={c.states.join("\n")}

@@ -949,7 +949,7 @@
           </ol>
 
           {#if checked.person}
-            {@const person = checked.person}
+            {const person = $derived(checked.person)}
             <div class="flex flex-col gap-3 rounded-md border border-line bg-surface p-3">
               <div class="flex flex-col gap-0.5">
                 <p class="flex flex-wrap items-center gap-2 text-base">
