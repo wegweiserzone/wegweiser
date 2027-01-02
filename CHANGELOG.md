@@ -37,6 +37,8 @@ public API is unstable and may change without a deprecation period.
 - `TLSA`, `SMIMEA`, `HIP`, `ZONEMD` and unknown types keep their hex digits in lower case, so the same
   data in the other case is no longer a second record. What is stored already stays as it is until it is
   written again.
+- A zone whose `SOA` mailbox has a blank in it, as in `john\ doe.example.com.`, can be imported and rolled
+  back.
 - A zone file with an `IPSECKEY` record anywhere but on its last line can be imported. That includes the
   ones exported here.
 - A zone file with a line that ends after the type, as one that was cut off has, is refused with the

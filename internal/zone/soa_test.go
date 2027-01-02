@@ -152,6 +152,14 @@ func TestParseSOAData(t *testing.T) {
 			},
 		},
 		{
+			name: "a blank in the mailbox",
+			in:   `ns1.example.com. john\ doe.example.com. 42 3600 900 1209600 3600`,
+			want: zone.SOA{
+				NS: zone.MustParseName("ns1.example.com."), Mbox: zone.MustParseName(`john\032doe.example.com.`),
+				Serial: zone.NewSerial(42), Refresh: 3600, Retry: 900, Expire: 1209600, Minimum: 3600,
+			},
+		},
+		{
 			name: "a serial at the top of its range",
 			in:   "ns1.example. hostmaster.example. 4294967295 3600 900 1209600 3600",
 			want: zone.SOA{

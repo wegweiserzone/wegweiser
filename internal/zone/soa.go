@@ -127,10 +127,37 @@ func (s SOA) RData() string {
 // MNAME, RNAME and the five 32-bit counters (RFC 1035 §3.3.13).
 const soaFields = 7
 
+// splitFields is [strings.Fields] for text in which a blank can be escaped, as
+// in a mailbox (RFC 1035 §5.1).
+func splitFields(s string) []string {
+	var fields []string
+	start := -1
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case ' ', '\t', '\r', '\n':
+			if start >= 0 {
+				fields = append(fields, s[start:i])
+			}
+			start = -1
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+		if s[i] == '\\' {
+			i++
+		}
+	}
+	if start >= 0 {
+		fields = append(fields, s[start:])
+	}
+	return fields
+}
+
 // ParseSOAData reads the presentation form of an SOA's record data back into
 // the parameters it came from.
 func ParseSOAData(s string) (SOA, error) {
-	f := strings.Fields(s)
+	f := splitFields(s)
 	if len(f) != soaFields {
 		return SOA{}, fmt.Errorf(
 			"%w: an SOA carries %d values (MNAME, RNAME and five counters), %q has %d",
