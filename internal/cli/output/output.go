@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 	"sigs.k8s.io/yaml"
@@ -107,6 +109,11 @@ func (p *Printer) Paint(c Color, s string) string {
 	}
 	return "\x1b[" + string(c) + "m" + s + "\x1b[0m"
 }
+
+var painted = regexp.MustCompile("\x1b\\[\\d+m")
+
+// Width is how many characters s takes on a terminal, colours left out.
+func Width(s string) int { return utf8.RuneCountInString(painted.ReplaceAllString(s, "")) }
 
 // Out returns the writer results are printed to.
 func (p *Printer) Out() io.Writer { return p.out }
