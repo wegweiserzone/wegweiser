@@ -514,9 +514,14 @@ func TestSetupCutOffAfterTheServerTookTheToken(t *testing.T) {
 		defer interrupt()
 		h.machine.systemctl = func(ctx context.Context, args ...string) (string, error) {
 			if args[0] == "show" {
-				if _, _, err := runWith(t, &options{}, "zone", "list", "--server", h.api, "--token", first(h)); err == nil {
-					interrupt()
+				// Not before the server answers, and before setup asks it: a look that
+				// came too early would let setup go through.
+				for up := time.Now().Add(15 * time.Second); time.Now().Before(up); time.Sleep(20 * time.Millisecond) {
+					if _, _, err := runWith(t, &options{}, "zone", "list", "--server", h.api, "--token", first(h)); err == nil {
+						break
+					}
 				}
+				interrupt()
 			}
 			return h.systemctl(ctx, args...)
 		}
