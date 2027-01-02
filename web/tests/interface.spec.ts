@@ -117,6 +117,63 @@ test("signing out ends the session", async ({ page, server }) => {
   await expect(page.getByLabel("API token")).toBeVisible();
 });
 
+// A session ends after hours or with the server, and never at a good moment.
+test("what was typed outlives the session", async ({ page, server, context }) => {
+  await seed(server, "POST", "/zones", { name: "kept.example", comment: "before" });
+  await signIn(page, server);
+  await page.goto(`${server.url}/zones/kept.example.`);
+  await page.getByRole("button", { name: "+ New record" }).click();
+  const dialog = page.getByRole("dialog", { name: "New record" });
+  await dialog.getByLabel("Name", { exact: true }).fill("typed");
+  await dialog.getByLabel("Address", { exact: true }).fill("192.0.2.7");
+
+  await context.clearCookies();
+  await page.getByRole("button", { name: "Add record" }).click();
+  const again = page.getByRole("dialog", { name: "Sign in again" });
+  await expect(again.getByText("Your session has ended.")).toBeVisible();
+  // Nothing leads around it.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(again).toBeVisible();
+
+  await again.getByLabel("API token").fill(server.token);
+  await again.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(again).toHaveCount(0);
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("typed");
+  await expect(dialog.getByText("Your session had ended. Try again.")).toBeVisible();
+  await page.getByRole("button", { name: "Add record" }).click();
+  await expect(page.getByRole("cell", { name: "192.0.2.7" })).toBeVisible();
+
+  // A page of settings as well, which is no dialog. Another tab signs in.
+  await page.goto(`${server.url}/zones/kept.example./settings`);
+  await page.getByLabel("Comment").fill("typed too");
+  await context.clearCookies();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(again).toBeVisible();
+  const other = await context.newPage();
+  await signIn(other, server);
+  await other.close();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(again).toHaveCount(0);
+  await expect(page.getByLabel("Comment")).toHaveValue("typed too");
+});
+
+test("what somebody typed is not there for the next one", async ({ page, server, context }) => {
+  const reader = await seed(server, "POST", "/tokens", { name: "next", scopes: ["read"] });
+  await signIn(page, server);
+  await page.goto(`${server.url}/zones`);
+  await page.getByRole("button", { name: "+ New zone" }).first().click();
+  await page.getByLabel("Name", { exact: true }).fill("typed.example");
+  await context.clearCookies();
+  await page.getByRole("button", { name: "Create zone" }).click();
+
+  const again = page.getByRole("dialog", { name: "Sign in again" });
+  await again.getByLabel("API token").fill(reader.secret as string);
+  await again.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByText("Read only")).toBeVisible();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+});
+
 // Credentials need the admin scope even to be listed. A session without it is
 // told so once, not again as a failure and a third time as an empty list.
 test("a session that may only read is told once why it sees no credentials", async ({

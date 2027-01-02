@@ -30,6 +30,11 @@ export type Status =
   | "anonymous"
   /** There is a session. Show the interface. */
   | "authenticated"
+  /**
+   * The session ended while something was being filled in. Show the sign-in
+   * over the interface, which stays as it was for the same person to go on.
+   */
+  | "ended"
   /** The server could not be reached at all, which is not the same thing. */
   | "unreachable";
 
@@ -38,22 +43,39 @@ let who = $state<Session | null>(null);
 let refused = $state<string | null>(null);
 let busy = $state(false);
 
+/** typed is the field somebody typed into last. It is gone once its form is. */
+let typed: Element | null = null;
+
 // One place notices a session ending. Without it every open view would have to
 // recognise a 401 for itself and agree on what to do about it.
 onSessionEnded(() => {
+  if (status === "ended") return;
+  if (status === "authenticated" && typed?.isConnected) {
+    status = "ended";
+    return;
+  }
   status = "anonymous";
   who = null;
 });
+
+/** enter shows the interface to whoever a session has just been opened for. */
+async function enter(by: Session) {
+  const goesOn = status === "ended" && typed?.isConnected && by.name === who?.name;
+  // What somebody else had open is not theirs.
+  if (status === "ended" && !goesOn) status = "anonymous";
+  who = by;
+  // What the page loads was refused while nobody was signed in. A form that is
+  // kept was loaded before, and would be filled in afresh.
+  if (!goesOn) await invalidateAll();
+  status = "authenticated";
+}
 
 /** attempt opens a session one way, and says why not if it does not work. */
 async function attempt(open: () => Promise<Session>, notAccepted: string): Promise<boolean> {
   busy = true;
   refused = null;
   try {
-    who = await open();
-    // What the page loads was refused while nobody was signed in.
-    await invalidateAll();
-    status = "authenticated";
+    await enter(await open());
     return true;
   } catch (err) {
     if (err instanceof NetworkError) {
@@ -114,6 +136,25 @@ export const session = {
         return;
       }
       status = "anonymous";
+    }
+  },
+
+  /** typing notes a field somebody is filling in, for when the session ends. */
+  typing(field: EventTarget | null) {
+    if (status !== "authenticated" || !(field instanceof Element)) return;
+    // A search is asked again in a moment, and no reason to keep a page.
+    if (field.matches('input:not([aria-label^="Search"], [aria-label^="Filter"]), textarea')) {
+      typed = field;
+    }
+  },
+
+  /** resume goes on after a session that ended, if another tab has opened one. */
+  async resume(): Promise<void> {
+    if (status !== "ended") return;
+    try {
+      await enter(await whoami());
+    } catch {
+      // Still nobody, or no server to ask.
     }
   },
 

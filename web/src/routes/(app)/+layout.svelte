@@ -24,6 +24,16 @@
   // The Cluster page says the same thing at its top, and better.
   const stopped = $derived(standing.stopped && page.url.pathname !== "/cluster");
 
+  /**
+   * cover puts the sign-in above whatever dialog is open, and gives the field
+   * that had the focus its focus back.
+   */
+  function cover(dialog: HTMLDialogElement) {
+    const before = document.activeElement;
+    dialog.showModal();
+    return () => before instanceof HTMLElement && before.focus();
+  }
+
   /** menu is the rail opened over a narrow screen; going anywhere closes it. */
   let menu = $state(false);
   $effect(() => {
@@ -35,6 +45,8 @@
 <!-- Paper is light, whatever the screen is. -->
 <svelte:window
   onkeydown={(e) => e.key === "Escape" && (menu = false)}
+  oninput={(e) => session.typing(e.target)}
+  onfocus={() => session.resume()}
   onbeforeprint={() => (document.documentElement.dataset.theme = "light")}
   onafterprint={() => theme.set(theme.choice)}
 />
@@ -132,4 +144,16 @@
   </div>
 
   <Palette />
+
+  {#if session.status === "ended"}
+    <dialog
+      {@attach cover}
+      aria-label="Sign in again"
+      oncancel={(e) => e.preventDefault()}
+      onclose={(e) => e.currentTarget.showModal()}
+      class="m-0 size-full max-h-none max-w-none overflow-auto bg-ground p-0 text-ink"
+    >
+      <SignIn again />
+    </dialog>
+  {/if}
 {/if}

@@ -21,6 +21,13 @@
   import Field from "./Field.svelte";
   import Mark from "./Mark.svelte";
 
+  let {
+    again = false,
+  }: {
+    /** The session ended over a page that is still there underneath. */
+    again?: boolean;
+  } = $props();
+
   let token = $state("");
   let health = $state<Health | null>(null);
   let reachable = $state(true);
@@ -75,6 +82,15 @@
         health = null;
       });
   });
+
+  /**
+   * Leaving for a provider would lose the page underneath, so it gets a tab of
+   * its own then, and this one goes on when it has the focus again.
+   */
+  function leave(providerId: string) {
+    if (again) window.open(oidcStart(providerId), "_blank", "noopener");
+    else window.location.assign(oidcStart(providerId));
+  }
 
   function toggle(which: string) {
     open = open === which ? null : which;
@@ -161,7 +177,9 @@
       <div class="flex flex-col gap-1">
         <h2 class="font-cond text-2xl font-bold tracking-[0.08em] uppercase">Sign in</h2>
         <p class="text-base text-ink-mute">
-          {#if tokenOnly}
+          {#if again}
+            Your session has ended. What you typed is still here when you are back.
+          {:else if tokenOnly}
             With an API token. Accounts come from an identity provider once one is set up.
           {:else}
             With the account you already have.
@@ -190,7 +208,7 @@
               type="button"
               aria-label="Sign in with {p.name}"
               aria-expanded={p.kind === "ldap" ? expanded : undefined}
-              onclick={() => (p.kind === "oidc" ? window.location.assign(oidcStart(p.id)) : toggle(p.id))}
+              onclick={() => (p.kind === "oidc" ? leave(p.id) : toggle(p.id))}
               class="group flex w-full cursor-pointer items-center gap-3.5 px-4 py-3.5 text-left"
             >
               <span
@@ -204,7 +222,11 @@
               <span class="flex min-w-0 flex-1 flex-col">
                 <span class="truncate text-[15px] text-ink">{p.name}</span>
                 <span class="text-sm text-ink-faint">
-                  {p.kind === "oidc" ? "Single sign-on, in your browser" : "Directory: name and password"}
+                  {p.kind === "ldap"
+                    ? "Directory: name and password"
+                    : again
+                      ? "Single sign-on, in a new tab. Come back here afterwards."
+                      : "Single sign-on, in your browser"}
                 </span>
               </span>
               <svg

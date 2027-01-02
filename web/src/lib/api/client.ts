@@ -385,6 +385,9 @@ export class Client {
       };
     }
 
+    // Read once somebody has signed in again, with the form still open.
+    if (response.status === 401) problem.detail = "Your session had ended. Try again.";
+
     const err = new ApiError(problem);
     if (err.unauthenticated) this.#onUnauthenticated?.();
     return err;
