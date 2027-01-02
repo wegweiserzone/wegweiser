@@ -71,6 +71,7 @@ public API is unstable and may change without a deprecation period.
 - `weg settings` and `weg completion` end with exit code 2 on a word they do not know, as the other groups
   do. They printed their help and ended with 0.
 - `weg cluster status --watch -o yaml` starts each answer with `---`.
+- `weg history show -o json` has an empty list of events where a commit changed no record, not `null`.
 - Coloured cells no longer push the columns after them out of line.
 
 ## [0.18.1] - 2027-01-02

@@ -256,3 +256,18 @@ func TestHistoryListFiltersByCause(t *testing.T) {
 		t.Errorf("an unknown cause was accepted: code %d, stderr: %s", code, errOut)
 	}
 }
+
+// A script reads the records of a commit without asking whether there are any.
+func TestACommitWithoutRecordsHasAnEmptyList(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	mustRun(t, srv, "zone", "create", "example.com")
+	mustRun(t, srv, "zone", "update", "example.com", "--ttl", "60")
+	var commits []commitListed
+	if err := json.Unmarshal([]byte(mustRun(t, srv, "history", "list", "--output", "json")), &commits); err != nil {
+		t.Fatal(err)
+	}
+	if out := mustRun(t, srv, "history", "show", commits[0].ID, "--output", "json"); !strings.Contains(out, `"events": []`) {
+		t.Errorf("no empty list in\n%s", out)
+	}
+}

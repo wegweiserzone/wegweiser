@@ -341,7 +341,7 @@ func runHistoryShow(ctx context.Context, opts *options, f *clientFlags, id strin
 	}
 	c := resp.JSON200
 
-	shown := commitShown{commitListed: listCommit(c)}
+	shown := commitShown{commitListed: listCommit(c), Events: []commitEvent{}}
 	for _, e := range deref(c.Events, nil) {
 		shown.Events = append(shown.Events, commitEvent{
 			Op: string(e.Op), Name: e.Name, TTL: e.Ttl,
