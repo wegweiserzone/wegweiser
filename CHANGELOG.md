@@ -22,6 +22,10 @@ public API is unstable and may change without a deprecation period.
 - A `limit` outside 1 to 1000 on the lists of zones, records and changes is refused with a 400, as on
   the top lists. It was adjusted without a word.
 
+#### CLI
+
+- `weg history list` has a column with the identifier `weg history show` takes.
+
 ### Fixed
 
 #### Server and API

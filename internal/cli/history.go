@@ -217,7 +217,7 @@ func runHistoryList(
 			return werr
 		}
 
-		t := newTable(w, "WHEN", "ZONE", "SERIAL", "KIND", "WHO", "COMMENT")
+		t := newTable(w, "WHEN", "ZONE", "SERIAL", "KIND", "WHO", "COMMIT", "COMMENT")
 		for i := range listed {
 			c := &listed[i]
 			who := c.Actor
@@ -236,6 +236,7 @@ func runHistoryList(
 				fmt.Sprintf("%d→%d", c.SerialFrom, c.SerialTo),
 				c.Kind,
 				who,
+				c.ID,
 				comment,
 			)
 		}

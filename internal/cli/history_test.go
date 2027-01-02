@@ -76,6 +76,12 @@ func TestHistoryAndRollback(t *testing.T) {
 		t.Fatalf("decoded %d commits, want 3", len(commits))
 	}
 
+	t.Run("the listing names what show takes", func(t *testing.T) {
+		if out := mustRun(t, srv, "history", "list", "example.com"); !strings.Contains(out, commits[0].ID) {
+			t.Errorf("the identifier %s is not in\n%s", commits[0].ID, out)
+		}
+	})
+
 	t.Run("show prints the change as a diff", func(t *testing.T) {
 		// The newest commit is the second address being added.
 		out := mustRun(t, srv, "history", "show", commits[0].ID)
