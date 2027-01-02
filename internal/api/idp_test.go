@@ -110,16 +110,19 @@ func TestIdentityProvidersNeedTheAdminScope(t *testing.T) {
 	}), http.StatusCreated, &minted)
 	as := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+minted.Secret) }
 
-	for _, tc := range []struct{ method, path string }{
-		{http.MethodGet, "/identity-providers"},
-		{http.MethodPost, "/identity-providers"},
-		{http.MethodGet, "/identity-providers/01ARZ3NDEKTSV4RRFFQ69G5FAV"},
-		{http.MethodPut, "/identity-providers/01ARZ3NDEKTSV4RRFFQ69G5FAV"},
-		{http.MethodDelete, "/identity-providers/01ARZ3NDEKTSV4RRFFQ69G5FAV"},
-		{http.MethodPost, "/identity-providers/01ARZ3NDEKTSV4RRFFQ69G5FAV/end-sessions"},
-		{http.MethodPost, "/identity-providers/01ARZ3NDEKTSV4RRFFQ69G5FAV/try-sign-in"},
+	for _, tc := range []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodGet, "/identity-providers", nil},
+		{http.MethodPost, "/identity-providers", authentikInput()},
+		{http.MethodGet, "/identity-providers/01ARZ3NDEKTSV4RRFFQ69G5FAV", nil},
+		{http.MethodPut, "/identity-providers/01ARZ3NDEKTSV4RRFFQ69G5FAV", authentikInput()},
+		{http.MethodDelete, "/identity-providers/01ARZ3NDEKTSV4RRFFQ69G5FAV", nil},
+		{http.MethodPost, "/identity-providers/01ARZ3NDEKTSV4RRFFQ69G5FAV/end-sessions", struct{}{}},
+		{http.MethodPost, "/identity-providers/01ARZ3NDEKTSV4RRFFQ69G5FAV/try-sign-in", struct{}{}},
 	} {
-		resp := h.do(tc.method, tc.path, authentikInput(), as)
+		resp := h.do(tc.method, tc.path, tc.body, as)
 		if resp.StatusCode != http.StatusForbidden {
 			t.Errorf("%s %s is %d, want 403", tc.method, tc.path, resp.StatusCode)
 		}

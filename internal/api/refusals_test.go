@@ -37,6 +37,12 @@ func TestWhatCannotBeUsedIsRefused(t *testing.T) {
 		{"a kind of change there is not", "GET", "/commits?kind=edit&kind=bogus", "", 400, `"bogus"`},
 		{"a source there is not", "GET", "/commits?source=bogus", "", 400, `"bogus"`},
 		{"a kind there is", "GET", "/zones?kind=forward", "", 200, ""},
+		{"a misspelled field", "POST", records, `{"name":"a.example.com.","type":"A","data":"192.0.2.1","disbled":true}`,
+			400, `"disbled" is not a field`},
+		{"a field inside a list", "PUT", "/zones/" + z.Id + "/rrsets",
+			`{"rrsets":[{"name":"www.example.com.","type":"A","records":[{"data":"192.0.2.1","coment":"x"}]}]}`,
+			400, `"coment" is not a field`},
+		{"a setting there is not", "PATCH", "/settings", `{"nope":1}`, 400, `"nope" is not a field`},
 		{"one set twice", "PUT", "/zones/" + z.Id + "/rrsets",
 			`{"rrsets":[` + strings.Replace(set, "%", "1", 1) + "," +
 				strings.Replace(strings.Replace(set, "%", "2", 1), "www", "WWW", 1) + `]}`,
@@ -61,5 +67,8 @@ func TestWhatCannotBeUsedIsRefused(t *testing.T) {
 				t.Errorf("detail %q, want it to say %q", deref(p.Detail, ""), tt.says)
 			}
 		})
+	}
+	if got := h.answers("a.example.com.", 1); len(got) != 0 {
+		t.Errorf("the refused record is answered: %v", got)
 	}
 }

@@ -8,10 +8,17 @@ public API is unstable and may change without a deprecation period.
 
 ## [Unreleased]
 
+### Upgrading
+
+- The API refuses a request body with a field the operation does not have. It used to ignore one, so a
+  client that sends back whole objects it has read, `id` and all, has to leave out what cannot be set.
+
 ### Changed
 
 #### Server and API
 
+- A field the operation does not have is refused with a 400 that names it. A misspelled `disabled`
+  published the record it was meant to hold back.
 - A `limit` outside 1 to 1000 on the lists of zones, records and changes is refused with a 400, as on
   the top lists. It was adjusted without a word.
 

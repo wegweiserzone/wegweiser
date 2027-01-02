@@ -363,7 +363,7 @@ func (s *Server) apiHandler(authenticate, routed func(http.Handler) http.Handler
 		timeToArrive,
 	)
 
-	strict := gen.NewStrictHandlerWithOptions(s, nil, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(s, []gen.StrictMiddlewareFunc{knownFields}, gen.StrictHTTPServerOptions{
 		// A body that does not match the spec is the client's mistake, and an
 		// answer it cannot decode is not an improvement on the one it sent.
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -380,7 +380,8 @@ func (s *Server) apiHandler(authenticate, routed func(http.Handler) http.Handler
 		},
 	})
 
-	perRoute := []gen.MiddlewareFunc{timed}
+	// The last is the outermost, so a body that is forwarded is not kept here.
+	perRoute := []gen.MiddlewareFunc{keepBody, timed}
 	if routed != nil {
 		perRoute = append(perRoute, routed)
 	}
