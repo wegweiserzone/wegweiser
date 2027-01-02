@@ -140,8 +140,9 @@ func listTSIGKey(k *gen.TSIGKey) tsigListed {
 
 func newTSIGCreateCommand(opts *options, f *clientFlags) *cobra.Command {
 	var (
-		algorithm string
-		secret    string
+		algorithm  string
+		secret     string
+		secretFile string
 	)
 
 	cmd := &cobra.Command{
@@ -149,15 +150,15 @@ func newTSIGCreateCommand(opts *options, f *clientFlags) *cobra.Command {
 		Aliases: []string{"add", "new"},
 		Short:   "Create a key",
 		Long: "Create a key and print its secret.\n\n" +
-			"Without --secret one is generated, at least as long as the hash output\n" +
-			"of the algorithm, which is what an operator configuring both ends\n" +
+			"Without --secret-file one is generated, at least as long as the hash\n" +
+			"output of the algorithm, which is what an operator configuring both ends\n" +
 			"wants. Pass one to match a secondary that already has a key.\n\n" +
 			"Creating a key does not let it transfer anything. The command that puts\n" +
 			"it on the transfer list, beside what is there, is printed with it.",
 		Args: usageArgs(cobra.ExactArgs(1)),
 		Example: "  weg tsig create secondary.example.com.\n" +
 			"  weg tsig create ns2.example.com. --algorithm hmac-sha512\n" +
-			"  weg tsig create ns3.example.com. --secret \"$(cat secret.b64)\"",
+			"  weg tsig create ns3.example.com. --secret-file secret.b64",
 
 		RunE: func(c *cobra.Command, args []string) error {
 			name, err := zone.ParseName(args[0])
@@ -174,6 +175,14 @@ func newTSIGCreateCommand(opts *options, f *clientFlags) *cobra.Command {
 				}
 				in.Algorithm = ptr(gen.TSIGAlgorithm(alg))
 			}
+			if c.Flags().Changed("secret-file") {
+				if secret, err = readSecret(opts, "--secret-file", secretFile); err != nil {
+					return err
+				}
+			}
+			if c.Flags().Changed("secret") {
+				fmt.Fprintln(opts.stderr, "--secret is deprecated, because every process on this machine can read it there. Use --secret-file.")
+			}
 			if secret != "" {
 				in.Secret = &secret
 			}
@@ -183,8 +192,15 @@ func newTSIGCreateCommand(opts *options, f *clientFlags) *cobra.Command {
 
 	cmd.Flags().StringVar(&algorithm, "algorithm", "",
 		"the keyed hash it signs with: "+tsigAlgorithmNames()+" (default hmac-sha256)")
-	cmd.Flags().StringVar(&secret, "secret", "",
-		"the shared secret, base64; generated when left out")
+	cmd.Flags().StringVar(&secretFile, "secret-file", "",
+		"a file holding the shared secret in base64, or - for standard input; generated when left out")
+	cmd.Flags().StringVar(&secret, "secret", "", "the shared secret, base64")
+	// Not MarkDeprecated, whose notice would end up in front of the secret on
+	// standard output.
+	if err := cmd.Flags().MarkHidden("secret"); err != nil {
+		panic(err)
+	}
+	cmd.MarkFlagsMutuallyExclusive("secret", "secret-file")
 	registerFlagCompletion(cmd, "algorithm", completeStatic(tsigAlgorithms()...))
 	return cmd
 }

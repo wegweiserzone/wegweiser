@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -38,5 +40,23 @@ func TestTheCommandForANewKeyKeepsTheTransferList(t *testing.T) {
 	if again := printed("tsig", "show", "ns2.example.com."); command.MatchString(again) ||
 		!strings.Contains(again, "It is on the transfer list") {
 		t.Errorf("a key that is on the list is shown with %q", again)
+	}
+}
+
+// A secret of one's own is read from a file, so that no process list shows it.
+func TestAKeyTakesItsSecretFromAFile(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	const secret = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+	path := filepath.Join(t.TempDir(), "secret.b64")
+	if err := os.WriteFile(path, []byte(secret+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := mustRun(t, srv, "tsig", "create", "ns2.example.com.", "--secret-file", path); !strings.Contains(out, secret) {
+		t.Errorf("the key was made with another secret:\n%s", out)
+	}
+	code, out, errOut := run(t, srv, "tsig", "create", "ns3.example.com.", "--secret", secret)
+	if code != ExitOK || !strings.Contains(out, secret) || !strings.Contains(errOut, "--secret-file") {
+		t.Errorf("--secret: exit code %d, %q, %q, want it to work and name --secret-file", code, out, errOut)
 	}
 }

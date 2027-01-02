@@ -24,6 +24,8 @@ public API is unstable and may change without a deprecation period.
 
 #### CLI
 
+- `weg tsig create` takes a secret of your own with `--secret-file`, or from standard input with `-`.
+  `--secret` still works and is deprecated, because every process on the machine can read it there.
 - `weg history list` has a column with the identifier `weg history show` takes.
 
 ### Fixed
