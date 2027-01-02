@@ -73,6 +73,7 @@ public API is unstable and may change without a deprecation period.
 - `weg cluster status --watch -o yaml` starts each answer with `---`.
 - `weg history show -o json` has an empty list of events where a commit changed no record, not `null`.
 - Coloured cells no longer push the columns after them out of line.
+- Completion offers values for `--type A` and other ones typed in capitals.
 
 ## [0.18.1] - 2027-01-02
 

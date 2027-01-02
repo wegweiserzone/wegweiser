@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -161,6 +162,15 @@ func TestCompletion(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestCompletionIgnoresCase(t *testing.T) {
+	t.Parallel()
+	for _, prefix := range []string{"A", "a"} {
+		if got, _ := completeStatic(recordTypes...)(nil, nil, prefix); !slices.Equal(got, []string{"A", "AAAA"}) {
+			t.Errorf("%q offers %v, want A and AAAA", prefix, got)
+		}
+	}
 }
 
 // A group handed a word it does not know fails rather than printing its help.

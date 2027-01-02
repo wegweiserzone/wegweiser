@@ -261,7 +261,7 @@ func completeStatic(values ...string) cobra.CompletionFunc {
 	return func(_ *cobra.Command, _ []string, prefix string) ([]string, cobra.ShellCompDirective) {
 		var out []string
 		for _, v := range values {
-			if strings.HasPrefix(v, strings.ToLower(prefix)) {
+			if strings.HasPrefix(strings.ToLower(v), strings.ToLower(prefix)) {
 				out = append(out, v)
 			}
 		}
