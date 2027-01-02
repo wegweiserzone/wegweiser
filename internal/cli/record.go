@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -391,14 +392,18 @@ func runRecordDelete(
 		return err
 	}
 
+	var params gen.DeleteRecordParams
 	if !yes {
 		if cerr := confirm(opts, fmt.Sprintf("delete %s %d IN %s %s",
 			target.Name, target.Ttl, target.Type, target.Data)); cerr != nil {
 			return cerr
 		}
+		if params.IfMatch, err = unchanged(ctx, client, target); err != nil {
+			return err
+		}
 	}
 
-	resp, err := client.DeleteRecordWithResponse(ctx, target.Id, nil)
+	resp, err := client.DeleteRecordWithResponse(ctx, target.Id, &params)
 	if err != nil {
 		return err
 	}
@@ -414,6 +419,23 @@ func runRecordDelete(
 		}
 		return printRemoved(w, deleted.Removed)
 	})
+}
+
+// unchanged reads a record again that somebody has just agreed to delete, and
+// answers with the tag that keeps it so until it goes.
+func unchanged(ctx context.Context, client *gen.ClientWithResponses, asked *gen.Record) (*gen.IfMatch, error) {
+	resp, err := client.GetRecordWithResponse(ctx, asked.Id)
+	if err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		return nil, apiError(resp.HTTPResponse.StatusCode, resp.Body)
+	}
+	if now := resp.JSON200; !reflect.DeepEqual(now, asked) {
+		return nil, fmt.Errorf("the record was changed while you were asked, so it was not deleted; it is now %s %d IN %s %s",
+			now.Name, now.Ttl, now.Type, now.Data)
+	}
+	return ptr(resp.HTTPResponse.Header.Get("ETag")), nil
 }
 
 // heldData joins the DATA that says which record is meant. Given and empty is

@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -384,6 +385,48 @@ func TestPickRecord(t *testing.T) {
 				t.Errorf("picked %s, want %s", got.Data, tc.want)
 			}
 		})
+	}
+}
+
+// atTheQuestion is somebody's answer, before which something else happens.
+type atTheQuestion struct {
+	before func()
+	answer io.Reader
+}
+
+func (a *atTheQuestion) Read(p []byte) (int, error) {
+	if a.before != nil {
+		a.before()
+		a.before = nil
+	}
+	return a.answer.Read(p)
+}
+
+// What is deleted is what the question named.
+func TestARecordChangedAtTheQuestionStays(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	mustRun(t, srv, "zone", "create", "example.com")
+	mustRun(t, srv, "record", "add", "example.com", "www", "A", "192.0.2.10")
+	remove := func(before func()) error {
+		_, _, err := runWith(t, &options{stdin: &atTheQuestion{before, strings.NewReader("y\n")}},
+			"record", "delete", "example.com", "www", "A", "--server", srv.addr, "--token", srv.token)
+		return err
+	}
+
+	err := remove(func() { mustRun(t, srv, "record", "update", "example.com", "www", "A", "--data", "192.0.2.99") })
+	if err == nil || !strings.Contains(err.Error(), "192.0.2.99") {
+		t.Errorf("error = %v, want what the record is now", err)
+	}
+	if out := mustRun(t, srv, "record", "list", "example.com", "--name", "www"); !strings.Contains(out, "192.0.2.99") {
+		t.Fatalf("the changed record is gone:\n%s", out)
+	}
+	// A change to another record is no reason to ask again.
+	if err := remove(func() { mustRun(t, srv, "record", "add", "example.com", "mail", "A", "192.0.2.11") }); err != nil {
+		t.Errorf("deleting an unchanged record: %v", err)
+	}
+	if out := mustRun(t, srv, "record", "list", "example.com", "--name", "www"); strings.Contains(out, "192.0.2.99") {
+		t.Errorf("the record is still there:\n%s", out)
 	}
 }
 
