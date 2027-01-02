@@ -159,6 +159,31 @@ func TestParseRefusals(t *testing.T) {
 			says: "",
 		},
 		{
+			name: "a line cut off after the type",
+			in:   "$ORIGIN example.com.\n" + soa + "; fine so far\n_443._tcp 60 IN TLSA ; the rest\n",
+			says: "5: the TLSA record has no data",
+		},
+		{
+			name: "a file cut off after the type",
+			in:   "$ORIGIN example.com.\n" + soa + "www 60 A 192.0.2.1\n\tCAA",
+			says: "5: the CAA record has no data",
+		},
+		{
+			name: "a mistake behind an IPSECKEY",
+			in:   "$ORIGIN example.com.\n" + soa + "a 60 IPSECKEY 10 1 2 192.0.2.38 AQID\nwww 60 A nonsense\n",
+			says: "5:",
+		},
+		{
+			name: "a $GENERATE as long as a file",
+			in:   "$ORIGIN example.com.\n" + soa + "$GENERATE 1-2 h$ TXT (\n" + strings.Repeat("x ;\n", 200_000) + ")\n",
+			says: "octets long at most",
+		},
+		{
+			name: "a small file that makes a lot of data",
+			in:   "$ORIGIN example.com.\n" + soa + "$GENERATE 1-65535 h$ TXT" + strings.Repeat(" "+strings.Repeat("x", 250), 12) + "\n",
+			says: "64 MiB",
+		},
+		{
 			name: "an empty file",
 			in:   "",
 			says: "fragment",
@@ -327,4 +352,39 @@ func lines(recs []zone.Record) string {
 		b.WriteByte('\n')
 	}
 	return b.String()
+}
+
+// The library reads on past the end of an IPSECKEY.
+func TestWhatFollowsAnIPSECKEYIsRead(t *testing.T) {
+	t.Parallel()
+	const head = "$ORIGIN example.com.\n$TTL 300\n@ IN SOA ns1.example.net. h.example.com. 1 7200 900 1209600 3600\n@ NS ns1.example.net.\n"
+	for _, key := range []string{
+		"a IPSECKEY 10 1 2 192.0.2.38 AQID\n",
+		"a IPSECKEY 10 3 2 gw.example.com. AQID ; ours\r\n",
+		"a IPSECKEY ( 10 1 2\n 192.0.2.38 ; (\n AQ ID )\n",
+		"ipseckey TXT \"IPSECKEY\nand on\"\n",
+	} {
+		got, err := zonefile.Parse(strings.NewReader(head+key+key+"b A 192.0.2.7\n"), zonefile.Options{})
+		if err != nil {
+			t.Errorf("%q: %v", key, err)
+			continue
+		}
+		if n := len(got.Records); n != 4 || got.Records[3].RData.String() != "192.0.2.7" || got.Records[1].Type == zone.TypeA {
+			t.Errorf("%q: read %v", key, got.Records)
+		}
+	}
+}
+
+// What only looks like a line without data is none.
+func TestALineWithDataIsNotTakenForOneWithout(t *testing.T) {
+	t.Parallel()
+	const head = "$ORIGIN example.com.\n$TTL 300\n@ IN SOA ns1.example.net. h.example.com. 1 7200 900 1209600 3600\n@ NS ns1.example.net.\n"
+	for _, line := range []string{
+		"a TXT TXT\n", "TXT TXT TXT\n", "a CNAME mx\n", "a TXT (\n TXT\n )\n", "a TXT \"\n MX\n\"\n",
+		"$ORIGIN mx.example.com.\na TXT x\n", "a IN 60 NS a\n", "\n \na UID 0\n",
+	} {
+		if _, err := zonefile.Parse(strings.NewReader(head+line), zonefile.Options{}); err != nil {
+			t.Errorf("%q: %v", line, err)
+		}
+	}
 }

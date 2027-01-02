@@ -20,6 +20,7 @@ package zonefile
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	wire "github.com/miekg/dns"
@@ -35,6 +36,11 @@ import (
 // docs/decisions/ D12 designs for, so a file that produces more than that is
 // past what this server is built to hold either way.
 const DefaultMaxRecords = 1_000_000
+
+// maxGenerated bounds the names and the data the $GENERATE lines of a file make,
+// in octets. The records have a bound of their own, and a few kilobytes of file
+// could fill memory within it.
+const maxGenerated = 64 << 20
 
 // Content is what a zonefile holds, once read.
 //
@@ -93,7 +99,7 @@ func Parse(r io.Reader, opts Options) (*Content, error) {
 	// resolve $INCLUDE. $INCLUDE stays disabled; it is off by default, and it
 	// has to be: a file arriving over the API that could pull in a path would
 	// read this server's filesystem out loud.
-	src := newGenerateTTL(r, uint32(opts.DefaultTTL))
+	src := newSource(r, uint32(opts.DefaultTTL))
 	zp := wire.NewZoneParser(src, origin, "")
 	if opts.DefaultTTL != 0 {
 		zp.SetDefaultTTL(uint32(opts.DefaultTTL))
@@ -107,6 +113,8 @@ func Parse(r io.Reader, opts Options) (*Content, error) {
 	var (
 		out     Content
 		haveSOA bool
+
+		generated int
 	)
 	for rr, ok := zp.Next(); ok; rr, ok = zp.Next() {
 		src.last(rr.Header().Ttl)
@@ -135,10 +143,19 @@ func Parse(r io.Reader, opts Options) (*Content, error) {
 		if err != nil {
 			return nil, err
 		}
+		if src.generating {
+			if generated += len(rec.Name.String()) + len(rec.RData.String()); generated > maxGenerated {
+				return nil, fmt.Errorf("%w: what the file has $GENERATE make is over %d MiB",
+					zone.ErrInvalid, maxGenerated>>20)
+			}
+		}
 		out.Records = append(out.Records, rec)
 	}
+	if src.err != nil {
+		return nil, src.err
+	}
 	if err := zp.Err(); err != nil {
-		return nil, fmt.Errorf("%w: %s", zone.ErrInvalid, cleanError(err))
+		return nil, fmt.Errorf("%w: %s", zone.ErrInvalid, cleanError(err, src.added))
 	}
 
 	if !haveSOA {
@@ -213,11 +230,16 @@ func recordFrom(rr wire.RR) (zone.Record, error) {
 	return rec, nil
 }
 
-// cleanError makes the library's parse errors readable.
-func cleanError(err error) string {
+// cleanError makes the library's parse errors readable. Its lines are counted
+// with the ones [source] added in front.
+func cleanError(err error, added int) string {
 	msg := strings.TrimPrefix(err.Error(), "dns: ")
 	if at := strings.LastIndex(msg, " at line: "); at >= 0 {
-		return msg[at+len(" at line: "):] + ": " + msg[:at]
+		line, column, _ := strings.Cut(msg[at+len(" at line: "):], ":")
+		if n, nerr := strconv.Atoi(line); nerr == nil {
+			line = strconv.Itoa(n - added)
+		}
+		return line + ":" + column + ": " + msg[:at]
 	}
 	return msg
 }
