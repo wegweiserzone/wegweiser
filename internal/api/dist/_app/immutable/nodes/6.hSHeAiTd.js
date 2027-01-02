@@ -1,1 +1,0 @@
-import{t as e}from"../chunks/P3Pd_6ND.js";import{t}from"../chunks/D9UsffsJ.js";var n=e({load:()=>r}),r=()=>{t(404,`No such page`)};export{n as universal};
