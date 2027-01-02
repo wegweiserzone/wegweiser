@@ -255,6 +255,21 @@ func TestTwoServersBecomeACluster(t *testing.T) {
 		}
 	})
 
+	t.Run("each answer of a watch is a YAML document of its own", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), watchInterval*3/2)
+		defer cancel()
+		var stdout, stderr syncBuffer
+		if code := Execute(ctx, []string{
+			"cluster", "status", "--watch", "--server", b.APIAddress, "--token", token, "--output", "yaml",
+		}, &stdout, &stderr); code != ExitOK {
+			t.Fatalf("exit code %d; stderr: %s", code, stderr.String())
+		}
+		out := stdout.String()
+		if got := strings.Count("\n"+out, "\n---\n"); got < 2 || !strings.HasPrefix(out, "---\n") {
+			t.Errorf("%d documents, want at least 2:\n%s", got, out)
+		}
+	})
+
 	t.Run("a cluster is started once", func(t *testing.T) {
 		var stdout, stderr syncBuffer
 		if code := Execute(t.Context(), []string{

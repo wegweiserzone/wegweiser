@@ -119,18 +119,18 @@ func newClusterStatusCommand(opts *options, f *clientFlags) *cobra.Command {
 			if watch {
 				return watchClusterStatus(c.Context(), opts, f)
 			}
-			return runClusterStatus(c.Context(), opts, f)
+			st, err := clusterStatus(c.Context(), f)
+			if err != nil {
+				return err
+			}
+			return showClusterStatus(opts, st)
 		},
 	}
 	cmd.Flags().BoolVarP(&watch, "watch", "w", false, "ask again every two seconds until interrupted")
 	return cmd
 }
 
-func runClusterStatus(ctx context.Context, opts *options, f *clientFlags) error {
-	st, err := clusterStatus(ctx, f)
-	if err != nil {
-		return err
-	}
+func showClusterStatus(opts *options, st *gen.ClusterStatus) error {
 	p := opts.Printer()
 	return p.Print(st, func(w io.Writer) error { return printClusterStatus(w, p, st) })
 }
@@ -166,9 +166,16 @@ func watchClusterStatus(ctx context.Context, opts *options, f *clientFlags) erro
 		if redraw {
 			fmt.Fprint(opts.stdout, "\033[H\033[2J")
 		}
+		st, err := clusterStatus(ctx, f)
+		if err == nil {
+			if opts.Printer().Format() == output.FormatYAML {
+				fmt.Fprintln(opts.stdout, "---") // each answer is a document of its own
+			}
+			err = showClusterStatus(opts, st)
+		}
 		// An interrupt in the middle of asking is caught below, with the rest.
-		if err := runClusterStatus(ctx, opts, f); err != nil && ctx.Err() == nil {
-			fmt.Fprintf(opts.stderr, "weg: %v\n", err)
+		if err != nil && ctx.Err() == nil {
+			fmt.Fprintf(opts.stderr, "weg: %s\n", output.Clean(err.Error()))
 		}
 		select {
 		case <-ctx.Done():
