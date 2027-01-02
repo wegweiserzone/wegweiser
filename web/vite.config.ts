@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 
 import adapter from "@sveltejs/adapter-static";
 import { sveltekit } from "@sveltejs/kit/vite";
@@ -7,9 +8,26 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type Plugin } from "vite";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as {
-  version: string;
   dependencies: Record<string, string>;
 };
+
+/**
+ * sources names what is being built: a hash of everything the build reads from
+ * this repository, and so the same for two builds of the same sources.
+ */
+function sources(): string {
+  const files = ["src", "static"].flatMap((top) =>
+    (readdirSync(new URL(`./${top}/`, import.meta.url), { recursive: true }) as string[]).map(
+      (name) => `${top}/${name.replaceAll("\\", "/")}`,
+    ),
+  );
+  const hash = createHash("sha256");
+  for (const name of [...files, "package-lock.json", "vite.config.ts"].sort()) {
+    const at = new URL(`./${name}`, import.meta.url);
+    if (statSync(at).isFile()) hash.update(name).update(readFileSync(at));
+  }
+  return hash.digest("hex").slice(0, 16);
+}
 
 /**
  * fontLicences puts the licence of every font the interface ships beside the
@@ -81,12 +99,14 @@ export default defineConfig({
           "object-src": ["none"],
         },
       },
-      // Pinned, so that two builds of the same sources produce the same
-      // bytes. SvelteKit's default is a timestamp, which lands in the document
-      // as the name of a global and would make the committed build differ on
-      // every run, and `make web-check` could then never be green.
+      // Another name for other sources, which is how a tab left open over an
+      // upgrade finds out that the pages it would load are gone, and loads the
+      // new ones. The same name for the same sources: SvelteKit's default is a
+      // timestamp, which lands in the document as the name of a global and
+      // would make the committed build differ on every run, and
+      // `make web-check` could then never be green.
       version: {
-        name: pkg.version,
+        name: sources(),
       },
     }),
     fontLicences(),

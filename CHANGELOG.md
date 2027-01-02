@@ -90,6 +90,8 @@ public API is unstable and may change without a deprecation period.
   Enter ran its first command.
 - Ask and History follow a link or a command that leads to the page they are already on.
 - "Did you mean" leads to a zone with a slash in its name, such as `0/26.2.0.192.in-addr.arpa`.
+- A tab left open over an upgrade loads the new interface when the next page is opened, instead of
+  showing "Internal Error" until it is reloaded.
 - What has been typed into a form is still there after the session ended and the same account signed in
   again. An identity provider opens in a new tab then.
 - Tab leaves the type of a record for the next field. It went through the list of suggestions first.

@@ -174,6 +174,27 @@ test("what somebody typed is not there for the next one", async ({ page, server,
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
 
+// An upgrade takes the files away that a tab left open would load next. The
+// build names itself after its sources, which is how the tab finds out.
+test("a tab left open over an upgrade loads the new pages", async ({ page, server }) => {
+  await signIn(page, server);
+  const version = await page.request.get(`${server.url}/_app/version.json`);
+  expect(((await version.json()) as { version: string }).version).toMatch(/^[0-9a-f]{16}$/);
+
+  let upgraded = true;
+  await page.route("**/_app/version.json", (route) => route.fulfill({ json: { version: "another" } }));
+  await page.route("**/_app/immutable/nodes/*", (route) =>
+    upgraded ? route.fulfill({ status: 404, contentType: "text/plain", body: "404 page not found\n" }) : route.continue(),
+  );
+  page.on("request", (request) => {
+    if (request.isNavigationRequest()) upgraded = false;
+  });
+  await page.getByLabel("Sections").getByRole("link", { name: "Trends" }).click();
+  await expect(page).toHaveURL(/\/trends$/);
+  await expect(page.getByRole("heading", { name: "Trends" })).toBeVisible();
+  expect(upgraded, "the page was loaded afresh").toBe(false);
+});
+
 // Credentials need the admin scope even to be listed. A session without it is
 // told so once, not again as a failure and a third time as an empty list.
 test("a session that may only read is told once why it sees no credentials", async ({
