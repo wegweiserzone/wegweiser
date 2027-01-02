@@ -42,7 +42,7 @@ func TestParseRDataCanonical(t *testing.T) {
 		{"ipseckey gateway as an address", zone.RRType(dns.TypeIPSECKEY), "10 1 2 192.0.2.38 AQID", "10 1 2 192.0.2.38 AQID"},
 		{"amtrelay is folded", zone.RRType(dns.TypeAMTRELAY), "10 1 3 Relay.Example.COM.", "10 1 3 relay.example.com."},
 		{"hip servers are folded", zone.RRType(dns.TypeHIP), "2 200100107B1A74DF365639CC39F1D578 AQID RVS1.Example.COM. rvs2.example.com.",
-			"2 200100107B1A74DF365639CC39F1D578 AQID rvs1.example.com. rvs2.example.com."},
+			"2 200100107b1a74df365639cc39f1d578 AQID rvs1.example.com. rvs2.example.com."},
 
 		// Character data is not a name and keeps its case.
 		{"txt keeps case", zone.TypeTXT, `"Keep.This.Case."`, `"Keep.This.Case."`},
@@ -62,7 +62,7 @@ func TestParseRDataCanonical(t *testing.T) {
 		{"txt", zone.TypeTXT, "\"caf\xe9\"", `"caf\233"`},
 
 		// RFC 3597 §5.
-		{"unknown type in hex form", zone.RRType(65280), `\# 4 0A0B0C0D`, `\# 4 0A0B0C0D`},
+		{"unknown type in hex form", zone.RRType(65280), `\# 4 0A0B0C0D`, `\# 4 0a0b0c0d`},
 		{"unknown type of zero length", zone.RRType(65280), `\# 0`, `\# 0`},
 		{"known type given in hex form is converted", zone.TypeA, `\# 4 C0000201`, "192.0.2.1"},
 	}
@@ -500,5 +500,33 @@ func TestReplicatedRDataIsReadAsItWasWritten(t *testing.T) {
 		if got, err := zone.ParseReplicatedRData(typ, zone.ClassIN, in); err != nil || got.String() != in {
 			t.Errorf("ParseReplicatedRData(%s, %q) = %q, %v; want it unchanged", typ, in, got, err)
 		}
+	}
+}
+
+// Hex in either case is one and the same data (docs/decisions/ D18).
+func TestHexIsOneDataInEitherCase(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ typ, upper, lower string }{
+		{"TLSA", "3 1 1 ABCD", "3 1 1 abcd"},
+		{"SMIMEA", "3 1 1 ABCD", "3 1 1 abcd"},
+		{"SSHFP", "2 1 ABCD", "2 1 abcd"},
+		{"ZONEMD", "1 1 1 ABCD", "1 1 1 abcd"},
+		{"CDS", "1 8 2 ABCD", "1 8 2 abcd"},
+		{"HIP", "2 2001AB AQIDab== a.b.", "2 2001ab AQIDab== a.b."},
+		{"EID", "ABCD", "abcd"},
+		{"NIMLOC", "ABCD", "abcd"},
+		{"TYPE65280", `\# 2 ABCD`, `\# 2 abcd`},
+	} {
+		typ, err := zone.ParseRRType(tt.typ)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a, b := zone.MustParseRData(typ, zone.ClassIN, tt.upper), zone.MustParseRData(typ, zone.ClassIN, tt.lower); !a.Equal(b) {
+			t.Errorf("%s: %q and %q", tt.typ, a, b)
+		}
+	}
+	// What only looks like it keeps its case.
+	if got := zone.MustParseRData(zone.TypeTXT, zone.ClassIN, `"\# 2 ABCD"`); got.String() != `"# 2 ABCD"` {
+		t.Errorf("the text became %s", got)
 	}
 }

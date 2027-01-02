@@ -34,6 +34,9 @@ public API is unstable and may change without a deprecation period.
   answered with an empty list.
 - The API answers a path it does not have, and a method a path does not take, with a problem document as
   it does everything else. A body over the size limit is answered with 413 instead of 400 or 422.
+- `TLSA`, `SMIMEA`, `HIP`, `ZONEMD` and unknown types keep their hex digits in lower case, so the same
+  data in the other case is no longer a second record. What is stored already stays as it is until it is
+  written again.
 - A zone file with an `IPSECKEY` record anywhere but on its last line can be imported. That includes the
   ones exported here.
 - A zone file with a line that ends after the type, as one that was cut off has, is refused with the

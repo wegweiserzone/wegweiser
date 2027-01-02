@@ -63,7 +63,23 @@ func ParseRData(t RRType, c Class, s string) (RData, error) {
 		return RData{}, fmt.Errorf("%w: %s data %q cannot be sent: %s",
 			ErrInvalidRData, t, s, cleanParserError(serr))
 	}
+	r.text = lowerHex(t, r.text)
 	return r, nil
+}
+
+// lowerHex writes hex digits in lower case in the types that are rendered with
+// the case they were given in. The others have one of their own.
+func lowerHex(t RRType, text string) string {
+	switch {
+	case strings.HasPrefix(text, `\# `), t == RRType(dns.TypeTLSA), t == RRType(dns.TypeSMIMEA), t == RRType(dns.TypeZONEMD):
+		return strings.ToLower(text) // hex and numbers are all there is
+	case t == RRType(dns.TypeHIP):
+		if f := strings.SplitN(text, " ", 3); len(f) == 3 {
+			f[1] = strings.ToLower(f[1])
+			return strings.Join(f, " ")
+		}
+	}
+	return text
 }
 
 // escapeBytes writes every byte outside ASCII as \DDD (RFC 1035 §5.1). Most types
