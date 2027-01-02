@@ -323,10 +323,12 @@ func (fl *idpFlags) apply(cmd *cobra.Command, in *gen.IdentityProviderInput) err
 	if changed("map") {
 		mappings := make([]gen.GroupMapping, 0, len(fl.mappings))
 		for _, m := range fl.mappings {
-			group, scope, ok := strings.Cut(m, "=")
-			if !ok || strings.TrimSpace(group) == "" {
+			// The last one: a directory's group may be named by its DN.
+			at := strings.LastIndex(m, "=")
+			if at < 0 || strings.TrimSpace(m[:at]) == "" {
 				return usageError{fmt.Errorf("--map %q: write it GROUP=SCOPE, such as dns-admins=admin", m)}
 			}
+			group, scope := m[:at], m[at+1:]
 			switch gen.Scope(scope) {
 			case gen.ScopeRead, gen.ScopeWrite, gen.ScopeAdmin:
 			default:

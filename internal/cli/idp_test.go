@@ -126,6 +126,17 @@ func TestIdentityProviders(t *testing.T) {
 	})
 }
 
+// A group may be named by its DN, which has equals signs of its own.
+func TestAGroupIsNamedByItsDN(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	mustRun(t, srv, "idp", "add", "ldap", "FreeIPA", "--url", "ldaps://ipa.example.com",
+		"--user-base", "dc=example,dc=com", "--user-filter", "(uid={username})", "--map", "cn=admins,dc=example,dc=com=admin")
+	if out := mustRun(t, srv, "idp", "list"); !strings.Contains(out, "cn=admins,dc=example,dc=com=admin") {
+		t.Errorf("the group is not mapped:\n%s", out)
+	}
+}
+
 // What somebody else changes while a password is typed is kept.
 func TestAProviderChangedWhileASecretIsTyped(t *testing.T) {
 	t.Parallel()
