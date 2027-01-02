@@ -473,6 +473,20 @@ test("the type list closes when a type is picked", async ({ page, server }) => {
   await expect(list).toBeVisible();
 });
 
+test("Tab leaves the type for the next field", async ({ page, server }) => {
+  await signIn(page, server);
+  await page.goto(at(server.url, "example.com."));
+
+  await page.getByRole("button", { name: "+ New record" }).click();
+  await page.getByLabel("Name", { exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("combobox", { name: "Type", exact: true })).toBeFocused();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("listbox")).toBeHidden();
+  await expect(page.getByRole("dialog").getByLabel("Address", { exact: true })).toBeFocused();
+});
+
 // An address that is not one is said so as the field is left, in the words
 // the server would use, rather than after a round trip.
 test("an address that is not one is said so before it is sent", async ({ page, server }) => {

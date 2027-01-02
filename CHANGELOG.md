@@ -90,6 +90,7 @@ public API is unstable and may change without a deprecation period.
   Enter ran its first command.
 - Ask and History follow a link or a command that leads to the page they are already on.
 - "Did you mean" leads to a zone with a slash in its name, such as `0/26.2.0.192.in-addr.arpa`.
+- Tab leaves the type of a record for the next field. It went through the list of suggestions first.
 
 ## [0.18.1] - 2027-01-02
 

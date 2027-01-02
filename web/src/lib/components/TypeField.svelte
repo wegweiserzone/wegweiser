@@ -83,6 +83,10 @@
       choose(picked);
       return;
     }
+    if (event.key === "Tab") {
+      open = false;
+      return;
+    }
     if (event.key === "Escape" && open) {
       event.preventDefault();
       open = false;
@@ -156,6 +160,7 @@
               <button
                 type="button"
                 role="option"
+                tabindex="-1"
                 aria-selected={type === value}
                 onmouseenter={() => (cursor = index)}
                 onclick={() => choose(type)}
